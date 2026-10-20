@@ -1,93 +1,156 @@
-# smart-cs-assistant
+# Smart CS Assistant
 
+AI-powered assistant system for Computer Science students.
 
+## Documentation
 
-## Getting started
+- [CONTRIBUTING.md](CONTRIBUTING.md) - Quick start guide for Git workflow
+- [docs/GITFLOW.md](docs/GITFLOW.md) - Detailed GitFlow workflow for team
+- [docs/MCP-Integration-Guide.md](docs/MCP-Integration-Guide.md) - MCP integration guide
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+## Quick Start
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+### 1. Clone Repository
 
-## Add your files
-
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
-
-```
-cd existing_repo
-git remote add origin https://gitlab.com/freyja-06-group/smart-cs-assistant.git
-git branch -M main
-git push -uf origin main
+```bash
+git clone https://gitlab.com/freyja-06-group/smart-cs-assistant.git
+cd smart-cs-assistant
 ```
 
-## Integrate with your tools
+### 2. Checkout Develop Branch
 
-* [Set up project integrations](https://gitlab.com/freyja-06-group/smart-cs-assistant/-/settings/integrations)
+```bash
+git checkout develop
+git pull origin develop
+```
 
-## Collaborate with your team
+### 3. Setup AI Service
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+```bash
+cd ai-service
 
-## Test and Deploy
+# Create virtual environment
+python -m venv .venv
 
-Use the built-in continuous integration in GitLab.
+# Activate virtual environment
+# Windows:
+.venv\Scripts\activate
+# Linux/Mac:
+source .venv/bin/activate
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+# Install dependencies
+pip install -r requirements.txt
 
-***
+# Configure environment
+cp .env.example .env
+# Edit .env with your API keys
 
-# Editing this README
+# Run service
+python -m app.main
+```
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+Service runs at: `http://localhost:8000`
 
-## Suggestions for a good README
+### 4. Start Working
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+```bash
+# Create new branch for your task
+git checkout -b feat/feature-name
 
-## Name
-Choose a self-explaining name for your project.
+# Code, test, commit, push
+git add .
+git commit -m "feat: short description"
+git push origin feat/feature-name
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+# Create Merge Request on GitLab
+```
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+## Project Structure
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+```
+smart-cs-assistant/
+├── ai-service/           # Backend API service (FastAPI + LangChain)
+│   ├── app/
+│   │   ├── api/         # REST API endpoints
+│   │   ├── services/    # Business logic & AI agents
+│   │   ├── core/        # Core functionality
+│   │   └── utils/       # Utilities
+│   ├── tests/           # Unit tests
+│   └── requirements.txt
+├── docs/                # Documentation & reports
+├── .gitignore
+├── CONTRIBUTING.md
+└── README.md
+```
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+## Git Workflow
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+**Main Branches:**
+- `main` - Stable version for demo and submission
+- `develop` - Integration branch
+
+**Working Branches:**
+- `feat/*` - New features
+- `fix/*` - Bug fixes
+- `docs/*` - Documentation
+
+**Rules:**
+- Never push directly to `main` or `develop`
+- Create Merge Request and wait for review
+- Pull `develop` regularly to avoid conflicts
+
+Details: [docs/GITFLOW.md](docs/GITFLOW.md)
+
+## Tech Stack
+
+**Backend (AI Service):**
+- Framework: FastAPI
+- AI/ML: LangChain, LangGraph
+- LLM: OpenAI GPT, Anthropic Claude
+- Testing: pytest
+
+**Frontend:** TBD
+
+## Development
+
+### API Endpoints
+
+```
+GET  /health              # Health check
+POST /api/v1/chat         # Chat with AI assistant
+POST /api/v1/embedding    # Generate embeddings
+```
+
+API Documentation: `http://localhost:8000/docs` (when service is running)
+
+### Testing
+
+```bash
+cd ai-service
+pytest tests/
+```
+
+### Code Style
+
+- Python: PEP8 (use `black` and `flake8`)
+- Commit message format: `<type>: <description>`
+  - Types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`
+
+## Team
+
+Freyja-06 Group - 5 members
 
 ## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+- Issues: Create issue on GitLab
+- Questions: Ask in group chat
+- Git problems: See [docs/GITFLOW.md](docs/GITFLOW.md) Troubleshooting section
 
 ## License
-For open source projects, say how it is licensed.
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+MIT License - See [ai-service/LICENSE](ai-service/LICENSE)
+
+---
+
+Last Updated: 21/10/2026  
+Version: 0.1.0 (Development)
