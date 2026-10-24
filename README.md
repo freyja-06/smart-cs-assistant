@@ -1,156 +1,265 @@
-# Smart CS Assistant
+# Smart Customer Support & Knowledge Base
 
-AI-powered assistant system for Computer Science students.
+A microservices-based intelligent customer support system with AI-powered chatbot, knowledge base management, and automated ticket handling.
 
-## Documentation
+## 🏗️ Architecture
 
-- [CONTRIBUTING.md](CONTRIBUTING.md) - Quick start guide for Git workflow
-- [docs/GITFLOW.md](docs/GITFLOW.md) - Detailed GitFlow workflow for team
-- [docs/MCP-Integration-Guide.md](docs/MCP-Integration-Guide.md) - MCP integration guide
-
-## Quick Start
-
-### 1. Clone Repository
-
-```bash
-git clone https://gitlab.com/freyja-06-group/smart-cs-assistant.git
-cd smart-cs-assistant
+```
+┌─────────────┐     ┌─────────────┐     ┌─────────────┐
+│   Frontend  │────▶│   Backend   │────▶│ AI Service  │
+│ React+Vite  │     │   NestJS    │     │   FastAPI   │
+│   Port 5173 │     │   Port 3000 │     │   Port 8000 │
+└─────────────┘     └──────┬──────┘     └──────┬──────┘
+                           │                   │
+                           └────────┬──────────┘
+                                    │
+                           ┌────────▼──────────┐
+                           │   PostgreSQL      │
+                           │   + pgvector      │
+                           │   Port 5432       │
+                           └───────────────────┘
 ```
 
-### 2. Checkout Develop Branch
-
-```bash
-git checkout develop
-git pull origin develop
-```
-
-### 3. Setup AI Service
-
-```bash
-cd ai-service
-
-# Create virtual environment
-python -m venv .venv
-
-# Activate virtual environment
-# Windows:
-.venv\Scripts\activate
-# Linux/Mac:
-source .venv/bin/activate
-
-# Install dependencies
-pip install -r requirements.txt
-
-# Configure environment
-cp .env.example .env
-# Edit .env with your API keys
-
-# Run service
-python -m app.main
-```
-
-Service runs at: `http://localhost:8000`
-
-### 4. Start Working
-
-```bash
-# Create new branch for your task
-git checkout -b feat/feature-name
-
-# Code, test, commit, push
-git add .
-git commit -m "feat: short description"
-git push origin feat/feature-name
-
-# Create Merge Request on GitLab
-```
-
-## Project Structure
+## 📁 Project Structure
 
 ```
 smart-cs-assistant/
-├── ai-service/           # Backend API service (FastAPI + LangChain)
-│   ├── app/
-│   │   ├── api/         # REST API endpoints
-│   │   ├── services/    # Business logic & AI agents
-│   │   ├── core/        # Core functionality
-│   │   └── utils/       # Utilities
-│   ├── tests/           # Unit tests
-│   └── requirements.txt
-├── docs/                # Documentation & reports
-├── .gitignore
-├── CONTRIBUTING.md
-└── README.md
+├── frontend/               # React + Vite + Tailwind CSS
+│   ├── src/
+│   │   ├── pages/         # Page components
+│   │   ├── services/      # API services
+│   │   └── types/         # TypeScript types
+│   └── Dockerfile
+├── backend/               # NestJS Backend
+│   ├── src/
+│   │   ├── database/      # Entities & migrations
+│   │   ├── modules/       # Feature modules
+│   │   └── main.ts
+│   └── Dockerfile
+├── ai-service/            # FastAPI AI Service
+│   ├── src/
+│   │   ├── agents/        # LangGraph agents
+│   │   ├── mcp_server/    # MCP server
+│   │   └── main.py
+│   └── Dockerfile
+├── docker-compose.yml     # Orchestration
+└── docs/                  # Documentation
 ```
 
-## Git Workflow
+## 🚀 Phase 1: Minimal Working Skeleton (CURRENT)
 
-**Main Branches:**
-- `main` - Stable version for demo and submission
-- `develop` - Integration branch
+### Implemented Features
 
-**Working Branches:**
-- `feat/*` - New features
-- `fix/*` - Bug fixes
-- `docs/*` - Documentation
+✅ **Infrastructure**
+- Docker Compose setup with all services
+- PostgreSQL with pgvector extension
+- Health checks for all services
 
-**Rules:**
-- Never push directly to `main` or `develop`
-- Create Merge Request and wait for review
-- Pull `develop` regularly to avoid conflicts
+✅ **Backend (NestJS)**
+- Basic project structure
+- TypeORM integration
+- Products module with CRUD operations
+- Swagger API documentation
+- CORS configuration
 
-Details: [docs/GITFLOW.md](docs/GITFLOW.md)
+✅ **Frontend (React)**
+- Vite + React + TypeScript
+- Tailwind CSS integration
+- Product listing page
+- API service layer
 
-## Tech Stack
+✅ **AI Service (FastAPI)**
+- Health check endpoint
+- MCP server foundation
+- Ready for agent integration
 
-**Backend (AI Service):**
-- Framework: FastAPI
-- AI/ML: LangChain, LangGraph
-- LLM: OpenAI GPT, Anthropic Claude
-- Testing: pytest
+### Quick Start
 
-**Frontend:** TBD
+#### Prerequisites
+- Docker & Docker Compose
+- Node.js 20+ (for local development)
+- Python 3.11+ (for local development)
 
-## Development
+#### Option 1: Docker (Recommended)
 
-### API Endpoints
+1. **Setup environment files**
+   ```bash
+   # Windows
+   .\scripts\setup-dev.bat
 
+   # Linux/Mac
+   chmod +x scripts/setup-dev.sh
+   ./scripts/setup-dev.sh
+   ```
+
+2. **Edit `.env` and add your API keys**
+   ```env
+   GOOGLE_API_KEY=your-key-here
+   ```
+
+3. **Start all services**
+   ```bash
+   docker-compose up --build
+   ```
+
+4. **Access the applications**
+   - Frontend: http://localhost:5173
+   - Backend API: http://localhost:3000/api/v1/products
+   - Swagger Docs: http://localhost:3000/api/docs
+   - AI Service: http://localhost:8000/docs
+
+#### Option 2: Local Development
+
+**Backend:**
+```bash
+cd backend
+npm install
+npm run start:dev
 ```
-GET  /health              # Health check
-POST /api/v1/chat         # Chat with AI assistant
-POST /api/v1/embedding    # Generate embeddings
+
+**Frontend:**
+```bash
+cd frontend
+npm install
+npm run dev
 ```
 
-API Documentation: `http://localhost:8000/docs` (when service is running)
-
-### Testing
-
+**AI Service:**
 ```bash
 cd ai-service
-pytest tests/
+uv sync
+uv run fastapi dev src/main.py
 ```
 
-### Code Style
+**Database:**
+```bash
+docker run -d \
+  --name smart-cs-postgres \
+  -e POSTGRES_PASSWORD=postgres \
+  -e POSTGRES_DB=smart_cs_db \
+  -p 5432:5432 \
+  pgvector/pgvector:pg16
+```
 
-- Python: PEP8 (use `black` and `flake8`)
-- Commit message format: `<type>: <description>`
-  - Types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`
+## 📚 API Endpoints
 
-## Team
+### Backend (Port 3000)
 
-Freyja-06 Group - 5 members
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/v1/health` | Health check |
+| GET | `/api/v1/products` | List all products |
+| GET | `/api/v1/products/:id` | Get product by ID |
+| POST | `/api/v1/products` | Create new product |
+| PATCH | `/api/v1/products/:id` | Update product |
+| DELETE | `/api/v1/products/:id` | Delete product |
 
-## Support
+### AI Service (Port 8000)
 
-- Issues: Create issue on GitLab
-- Questions: Ask in group chat
-- Git problems: See [docs/GITFLOW.md](docs/GITFLOW.md) Troubleshooting section
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/health` | Health check |
+| POST | `/chat` | Chat with AI (coming in Phase 2) |
 
-## License
+## 🧪 Testing the Setup
 
-MIT License - See [ai-service/LICENSE](ai-service/LICENSE)
+1. **Check health endpoints**
+   ```bash
+   curl http://localhost:3000/api/v1/health
+   curl http://localhost:8000/health
+   ```
+
+2. **Create a test product**
+   ```bash
+   curl -X POST http://localhost:3000/api/v1/products \
+     -H "Content-Type: application/json" \
+     -d '{
+       "modelCode": "LG-OLED55C3",
+       "name": "LG C3 OLED 55 inch",
+       "category": "tv",
+       "description": "4K OLED Smart TV",
+       "manufacturer": "LG"
+     }'
+   ```
+
+3. **View products in frontend**
+   - Open http://localhost:5173
+   - You should see the product you just created
+
+## 📖 Documentation
+
+- [Architecture Overview](./docs/ARCHITECTURE.md) - Detailed system design
+- [Development Guide](./docs/DEVELOPMENT.md) - Development workflows (coming soon)
+- [API Documentation](http://localhost:3000/api/docs) - Swagger UI (when running)
+
+## 🗓️ Development Roadmap
+
+### Phase 1: Skeleton ✅ (Current - 1 week)
+- [x] Project setup & Docker configuration
+- [x] Basic backend with Products module
+- [x] Basic frontend with product listing
+- [x] Database integration
+- [x] Health checks
+
+### Phase 2: Core Features (2-3 weeks)
+- [ ] Authentication & Authorization (TV2)
+- [ ] Document management with vector store (TV1)
+- [ ] AI Chat integration (TV1)
+- [ ] Ticket management system (TV2)
+- [ ] Admin dashboard (TV3)
+
+### Phase 3: Advanced Features (2-3 weeks)
+- [ ] RAG implementation
+- [ ] Multi-language support
+- [ ] Analytics dashboard
+- [ ] Email notifications
+- [ ] File attachments
+
+### Phase 4: Production Ready (1-2 weeks)
+- [ ] Performance optimization
+- [ ] Security hardening
+- [ ] Monitoring & logging
+- [ ] CI/CD pipeline
+- [ ] Production deployment
+
+## 👥 Team
+
+- **TV1 (AI Specialist)**: AI Service, RAG, Agent development
+- **TV2 (Backend Developer)**: NestJS backend, APIs, business logic
+- **TV3 (Frontend Developer)**: React frontend, UI/UX
+
+## 📝 Contributing
+
+See [DEVELOPMENT.md](./docs/DEVELOPMENT.md) for development guidelines.
+
+## 📄 License
+
+[Your License Here]
+
+## 🆘 Troubleshooting
+
+### Port already in use
+```bash
+# Check what's using the port
+netstat -ano | findstr :3000
+
+# Kill the process or change ports in docker-compose.yml
+```
+
+### Database connection issues
+```bash
+# Check if PostgreSQL is running
+docker ps | grep postgres
+
+# View logs
+docker logs smart-cs-postgres
+```
+
+### Frontend not connecting to backend
+- Check CORS settings in backend/src/main.ts
+- Verify VITE_API_URL in frontend/.env
+- Check network in docker-compose.yml
 
 ---
 
-Last Updated: 21/10/2026  
-Version: 0.1.0 (Development)
+**Status**: Phase 1 Complete ✅ | **Next**: Phase 2 - Core Features

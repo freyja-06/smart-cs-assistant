@@ -1,0 +1,90 @@
+stages:
+  - lint
+  - test
+  - build
+  - deploy
+
+variables:
+  PYTHON_VERSION: "3.9"
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+
+cache:
+  paths:
+    - .cache/pip
+    - ai-service/.venv/
+
+before_script:
+  - cd ai-service
+  - python -m venv .venv
+  - source .venv/bin/activate
+  - pip install --upgrade pip
+  - pip install -r requirements.txt
+
+lint:
+  stage: lint
+  image: python:${PYTHON_VERSION}
+  script:
+    - pip install black flake8 isort
+    - black --check app tests
+    - isort --check-only app tests
+    - flake8 app tests
+  only:
+    - merge_requests
+    - develop
+    - main
+
+test:
+  stage: test
+  image: python:${PYTHON_VERSION}
+  script:
+    - pip install pytest pytest-cov
+    - pytest tests/ -v --cov=app --cov-report=term-missing --cov-report=xml
+  coverage: '/(?i)total.*? (100(?:\.0+)?\%|[1-9]?\d(?:\.\d+)?\%)$/'
+  artifacts:
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage.xml
+    paths:
+      - htmlcov/
+    expire_in: 1 week
+  only:
+    - merge_requests
+    - develop
+    - main
+
+build:
+  stage: build
+  image: docker:latest
+  services:
+    - docker:dind
+  script:
+    - docker build -t smart-cs-assistant:${CI_COMMIT_SHORT_SHA} ./ai-service
+    - docker tag smart-cs-assistant:${CI_COMMIT_SHORT_SHA} smart-cs-assistant:latest
+  only:
+    - develop
+    - main
+
+deploy:staging:
+  stage: deploy
+  script:
+    - echo "Deploy to staging environment"
+    # Add your deployment commands here
+  environment:
+    name: staging
+    url: https://staging.example.com
+  only:
+    - develop
+  when: manual
+
+deploy:production:
+  stage: deploy
+  script:
+    - echo "Deploy to production environment"
+    # Add your deployment commands here
+  environment:
+    name: production
+    url: https://production.example.com
+  only:
+    - main
+  when: manual

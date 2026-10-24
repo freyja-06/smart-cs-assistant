@@ -34,7 +34,7 @@ Các sàn thương mại điện tử, hãng thiết bị gia dụng – điện
 │     DATABASE LAYER (Dockerized)     │  │   AI & RAG SERVICE (FastAPI)      │
 │  • PostgreSQL: Lưu Sản phẩm, Ticket │  │  • LangGraph (HAgentService)      │
 │  • pgvector / Qdrant: Lưu Vector    │  │  • MCP Server (Expose CS Tools)   │
-│    Embeddings của Manual & Chính sách│  │  • Embedding (Google / Ollama)   │
+│   Embeddings của Manual & Chính sách│  │  • Embedding (Google / Ollama)    │
 └─────────────────────────────────────┘  └───────────────────────────────────┘
 ```
 

@@ -1,5 +1,5 @@
 # ========================================
-# Root .gitignore cho Smart CS Assistant
+# Root .gitignore for Smart CS Assistant
 # ========================================
 
 # Python
@@ -12,17 +12,27 @@ dist/
 build/
 eggs/
 *.egg
+.eggs/
+*.manifest
+*.spec
+pip-log.txt
+pip-delete-this-directory.txt
 
 # Virtual Environment
 .venv/
 venv/
 ENV/
 env/
+.virtualenv/
+.python-version
 
-# Environment files - QUAN TRỌNG: Không commit credentials
+# Environment files - CRITICAL: Never commit credentials
 .env
 .env.local
 .env.*.local
+.env.production
+.env.development
+.env.test
 *.env
 
 # IDE & Editors
@@ -31,64 +41,228 @@ env/
 *.swp
 *.swo
 *~
-.DS_Store
+.project
+.pydevproject
+.settings/
+*.sublime-project
+*.sublime-workspace
 
 # OS
 .DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
 Thumbs.db
 desktop.ini
+$RECYCLE.BIN/
 
 # Logs
 *.log
 logs/
 *.log.*
+log/
 
-# Testing
+# Testing & Coverage
 .pytest_cache/
 .coverage
+.coverage.*
 htmlcov/
 .tox/
+.nox/
 coverage/
 *.cover
+.hypothesis/
+.cache
+nosetests.xml
+coverage.xml
+*.coveragerc
+junit/
+test-results/
+
+# Type checking
+.mypy_cache/
+.dmypy.json
+dmypy.json
+.pyre/
+.pytype/
+
+# Linting
+.ruff_cache/
 
 # Docker
 .docker/
 docker-compose.override.yml
+*.dockerfile.swp
 
 # Database
 *.db
 *.sqlite
 *.sqlite3
+*.db-shm
+*.db-wal
+db.sqlite3
+local.db
 
 # Temporary files
 *.tmp
 *.temp
 *.bak
 *.cache
+*.swp
+*~.nib
+.~lock.*
 
-# AI & MCP tools (nếu không cần sync giữa các thành viên)
+# AI & MCP tools
 opencode.json
 .cursor/
 .continue/
+.aider*
 
 # Build artifacts
 *.pyc
 *.pyo
+*.pyd
+.Python
+pip-wheel-metadata/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
 
 # Documentation build
 docs/_build/
 docs/.doctrees/
+site/
+.sphinx/
 
-# Node modules (nếu có frontend)
+# Node modules (if frontend exists)
 node_modules/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+.npm
+.yarn/
+.pnp.*
 
 # Package files
 *.tar.gz
 *.zip
 *.rar
+*.7z
+
+# Jupyter Notebook
+.ipynb_checkpoints
+*.ipynb
+
+# pyenv
+.python-version
+
+# Celery
+celerybeat-schedule
+celerybeat.pid
+
+# SageMath parsed files
+*.sage.py
+
+# Spyder project settings
+.spyderproject
+.spyproject
+
+# Rope project settings
+.ropeproject
+
+# mkdocs documentation
+/site
+
+# Pyre type checker
+.pyre/
+
+# pytype static type analyzer
+.pytype/
+
+# Cython debug symbols
+cython_debug/
+
+# ChromaDB data
+data/chromadb/
+chroma_data/
+*.chroma
+
+# Vector database data
+*.faiss
+*.index
+embeddings/
+vector_store/
+
+# Model files (usually too large for git)
+*.h5
+*.pkl
+*.pickle
+*.joblib
+*.model
+*.pth
+*.onnx
+models/
+checkpoints/
+
+# Data files (add specific patterns if needed)
+data/raw/
+data/processed/
+*.csv.gz
+*.parquet
+
+# Secrets and keys
+*.pem
+*.key
+*.cert
+*.crt
+secret.txt
+secrets/
+credentials/
+.secrets/
+
+# Pre-commit
+.pre-commit-config.yaml.backup
 
 # Project specific
 G.md
+core-docs/
+scratch/
+experiments/
+notebooks/archive/
+
+# Backup files
+*.bak
+*.backup
+*~
+*.orig
+
+# profiling data
+.prof
+*.prof
+
+# Local configuration
+local_settings.py
+local_config.py
+
+# Backend (NestJS)
+backend/dist/
+backend/node_modules/
+backend/.env
+backend/*.log
+
+# Frontend (React + Vite)
+frontend/dist/
+frontend/node_modules/
+frontend/.env
+frontend/.env.local
+
+# Uploads
+uploads/
+*.pdf
+*.docx
+
+# PostgreSQL data
+postgres_data/
