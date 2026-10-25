@@ -2,9 +2,8 @@
 Central router — collects all sub-routers in one place.
 """
 
-from fastapi import APIRouter
-
 from app.api import chat, embedding, health
+from fastapi import APIRouter
 
 api_router = APIRouter()
 

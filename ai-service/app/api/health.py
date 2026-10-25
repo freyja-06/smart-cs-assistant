@@ -5,10 +5,9 @@ Backend calls this to verify the AI service is running.
 Returns 200 ``{"status": "ok", ...}`` when healthy.
 """
 
-from fastapi import APIRouter, Depends
-
 from app.config import Settings, get_settings
 from app.schemas.response import HealthResponse
+from fastapi import APIRouter, Depends
 
 router = APIRouter(tags=["System"])
 

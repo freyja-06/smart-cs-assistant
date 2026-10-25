@@ -24,13 +24,13 @@ so the API layer never needs to change.
 import logging
 import time
 from typing import Any, AsyncIterator
-from langgraph.graph import END, START, StateGraph
 
 from app.config import Settings
-from app.services.base import AgentService
-from app.services.agents.llm_factory import _create_llm
 from app.services.agents.graph.h_agent_state import HAgentState
 from app.services.agents.graph.workflow import build_process_graph
+from app.services.agents.llm_factory import _create_llm
+from app.services.base import AgentService
+from langgraph.graph import END, START, StateGraph
 
 logger = logging.getLogger(__name__)
 
@@ -94,9 +94,9 @@ class HAgentService(AgentService):
             "processed_message": "",
             "metadata": {},
         }
-        
+
         result = await self.process_graph.ainvoke(process_state)
-        
+
         return {
             "processed_message": result.get("processed_message", state["message"]),
             "metadata": result.get("metadata", {}),
@@ -108,18 +108,18 @@ class HAgentService(AgentService):
 
         This node simply extracts the response from metadata
         that was populated by the process graph.
-        
+
         Extend here for:
             - Output validation / guardrails
             - Response formatting
             - Post-processing
         """
         metadata = state.get("metadata", {})
-        
+
         response_content = metadata.get("response_content", "")
         model_name = metadata.get("model", "unknown")
         usage = metadata.get("usage", {})
-        
+
         logger.info(
             "Respond node executing",
             extra={"response_length": len(response_content)},
@@ -188,7 +188,7 @@ class HAgentService(AgentService):
 
         # Get LLM instance via singleton factory
         llm = _create_llm(self.settings)
-        
+
         async for chunk in llm.astream(message):
             if chunk.content:
                 yield chunk.content

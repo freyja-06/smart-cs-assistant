@@ -13,6 +13,7 @@ def _utcnow() -> datetime:
 
 # ── Chat ─────────────────────────────────────────────────────────────────
 
+
 class ChatResponse(BaseModel):
     """Successful response from POST /chat."""
 
@@ -26,6 +27,7 @@ class ChatResponse(BaseModel):
 
 # ── Embedding ────────────────────────────────────────────────────────────
 
+
 class EmbeddingResponse(BaseModel):
     """Successful response from POST /embedding."""
 
@@ -38,6 +40,7 @@ class EmbeddingResponse(BaseModel):
 
 # ── Health ───────────────────────────────────────────────────────────────
 
+
 class HealthResponse(BaseModel):
     """Response from GET /health."""
 
@@ -48,6 +51,7 @@ class HealthResponse(BaseModel):
 
 
 # ── Error ────────────────────────────────────────────────────────────────
+
 
 class ErrorResponse(BaseModel):
     """Standardised error envelope returned by all exception handlers."""

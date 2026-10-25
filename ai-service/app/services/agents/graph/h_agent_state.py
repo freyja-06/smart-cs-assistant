@@ -2,13 +2,13 @@
 HAgentState — State definition for the Hackathon Agent graph.
 """
 
-from typing import TypedDict, Any
+from typing import Any, TypedDict
 
 
 class HAgentState(TypedDict):
     """
     State schema for HAgentService LangGraph.
-    
+
     Fields:
         message: User input message
         processed_message: Message after processing (from process graph)
@@ -16,6 +16,7 @@ class HAgentState(TypedDict):
         model: Model name used
         metadata: Additional metadata (usage, etc.)
     """
+
     message: str
     processed_message: str
     response: str

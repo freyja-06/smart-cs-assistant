@@ -11,15 +11,13 @@ Swagger UI:
 from asyncio import TimeoutError as AsyncTimeoutError
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
-
 from app.api.router import api_router
 from app.config import get_settings
 from app.core.exceptions import general_exception_handler, timeout_handler
 from app.core.middleware import RequestLoggingMiddleware
 from app.utils.logger import setup_logging
-
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 # ── Lifespan (startup / shutdown) ────────────────────────────────────────
 

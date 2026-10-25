@@ -10,10 +10,9 @@ Tests validate:
 from unittest.mock import AsyncMock
 
 import pytest
-from httpx import ASGITransport, AsyncClient
-
 from app.core.dependencies import get_agent_service
 from app.main import app
+from httpx import ASGITransport, AsyncClient
 
 
 @pytest.mark.anyio

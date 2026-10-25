@@ -6,12 +6,11 @@ Used by backend to create embeddings for RAG / Vector DB storage.
 This endpoint depends ONLY on the BaseEmbeddingService abstraction.
 """
 
-from fastapi import APIRouter, Depends
-
 from app.core.dependencies import get_embedding_service
 from app.schemas.request import EmbeddingRequest
 from app.schemas.response import EmbeddingResponse, ErrorResponse
 from app.services.base import BaseEmbeddingService
+from fastapi import APIRouter, Depends
 
 router = APIRouter(tags=["Embedding"])
 

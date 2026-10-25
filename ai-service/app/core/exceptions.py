@@ -14,10 +14,9 @@ Status codes:
 import logging
 from asyncio import TimeoutError as AsyncTimeoutError
 
+from app.schemas.response import ErrorResponse
 from fastapi import Request
 from fastapi.responses import JSONResponse
-
-from app.schemas.response import ErrorResponse
 
 logger = logging.getLogger(__name__)
 

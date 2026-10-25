@@ -9,13 +9,12 @@ Changing the underlying agent requires ZERO changes here.
 
 import json
 
-from fastapi import APIRouter, Depends
-from sse_starlette.sse import EventSourceResponse
-
 from app.core.dependencies import get_agent_service
 from app.schemas.request import ChatRequest
 from app.schemas.response import ChatResponse, ErrorResponse
 from app.services.base import AgentService
+from fastapi import APIRouter, Depends
+from sse_starlette.sse import EventSourceResponse
 
 router = APIRouter(prefix="/chat", tags=["Chat"])
 
