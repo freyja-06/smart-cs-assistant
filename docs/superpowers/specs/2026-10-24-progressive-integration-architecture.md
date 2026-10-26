@@ -308,34 +308,10 @@ CREATE TABLE knowledge_documents (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- Support tickets table
--- Simplified workflow (per brainstorming decision): no assigned agent, no priority,
--- no auto-notification. Admin reviews list and updates status manually.
-CREATE TABLE support_tickets (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    conversation_id UUID REFERENCES chat_conversations(id), -- Chat conversation that produced this ticket
-    user_id UUID REFERENCES users(id),
-    product_id UUID REFERENCES products(id),
-    error_code VARCHAR(50),
-    issue_description TEXT NOT NULL,
-    steps_already_tried TEXT,
-    status VARCHAR(50) DEFAULT 'open', -- 'open', 'in_progress', 'closed'
-    created_by_ai BOOLEAN DEFAULT TRUE,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
--- Ticket messages table (dedicated admin <-> customer thread per ticket,
--- separate from the AI chat conversation; customer polls this for new replies)
-CREATE TABLE ticket_messages (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    ticket_id UUID REFERENCES support_tickets(id) ON DELETE CASCADE,
-    sender VARCHAR(50) NOT NULL, -- 'admin', 'user'
-    content TEXT NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
 -- Chat conversations table
+-- NOTE: created before support_tickets because support_tickets.conversation_id
+-- has a FK to this table — DDL must respect creation order (Postgres requires
+-- the referenced table to exist before ADD/CREATE with a FK to it).
 CREATE TABLE chat_conversations (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID REFERENCES users(id),
@@ -352,6 +328,37 @@ CREATE TABLE chat_messages (
     role VARCHAR(50) NOT NULL, -- 'user', 'assistant', 'system'
     content TEXT NOT NULL,
     sources JSONB, -- Array of citation sources
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Support tickets table
+-- Simplified workflow (per brainstorming decision): no assigned agent, no priority,
+-- no auto-notification. Admin reviews list and updates status manually.
+CREATE TABLE support_tickets (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    conversation_id UUID REFERENCES chat_conversations(id), -- Chat conversation that produced this ticket
+    user_id UUID REFERENCES users(id),
+    product_id UUID REFERENCES products(id),
+    error_code VARCHAR(50),
+    issue_description TEXT NOT NULL,
+    steps_already_tried TEXT, -- nullable: AI may not always capture this; see API note below
+    status VARCHAR(50) DEFAULT 'open', -- 'open', 'in_progress', 'closed'
+    created_by_ai BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Ticket messages table (dedicated admin <-> customer thread per ticket,
+-- separate from the AI chat conversation; customer polls this for new replies).
+-- `sender` must be derived server-side from the authenticated JWT — never
+-- accepted from the request body — to prevent a user from spoofing an
+-- 'admin' message. The handler must also verify the caller owns the ticket
+-- (admin: any ticket; user: only tickets where ticket.user_id == jwt.userId).
+CREATE TABLE ticket_messages (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    ticket_id UUID REFERENCES support_tickets(id) ON DELETE CASCADE,
+    sender VARCHAR(50) NOT NULL, -- 'admin', 'user' — set from req.user.role, not client input
+    content TEXT NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 ```
@@ -525,6 +532,11 @@ Response: SSE stream
 
   event: done
   data: {"conversationId": "xxx", "messageId": "yyy", "fullResponse": "...", "safetyWarning": "..."}
+  // `safetyWarning` is extracted by the Agent from its own generated response (e.g. the
+  // sentence(s) matching the system-prompt-mandated safety-notice pattern), NOT produced
+  // by a separate guardrail/post-check node (none exists — see Section 1 decision log and
+  // Section "Known limitations"). If the LLM omits the warning in its text, this field will
+  // be empty/null. Do not treat a non-empty value here as proof a guardrail enforced it.
 
   event: error
   data: {"message": "..."}
@@ -540,6 +552,14 @@ Note: `productId` is no longer passed by the client — the Agent detects the pr
 
 #### Tickets
 
+Authorization for all `/tickets*` endpoints: the caller's identity and role come from the
+JWT (`req.user`), never from the request body.
+- `GET /tickets`, `GET/POST /tickets/:id/messages`: a `user` may only read/write tickets
+  where `support_tickets.user_id == req.user.id`; an `admin` may access any ticket.
+- `PATCH /tickets/:id/status`: admin only.
+- `POST /tickets/:id/messages`: `sender` is set from `req.user.role` server-side; it is
+  never accepted as a client-supplied field (prevents a user from spoofing an admin reply).
+
 ```typescript
 // Created only after the customer confirms the Agent's `suggested_action: "create_ticket"`
 POST /tickets/confirm
@@ -548,11 +568,13 @@ Request: {
   productModel: string;
   errorCode?: string;
   issueDescription: string;
-  stepsAlreadyTried: string;
+  stepsAlreadyTried?: string;   // optional: the Agent may not always have this when the
+                                 // customer confirms (e.g. they described symptoms but
+                                 // skipped stating which steps they tried)
 }
 Response: SupportTicket
 
-GET /tickets                 // admin: all tickets; user: own tickets only
+GET /tickets                 // admin: all tickets; user: own tickets only (see authorization note above)
 Response: {
   data: SupportTicket[];
   total: number;
@@ -564,7 +586,7 @@ Response: SupportTicket
 
 // Dedicated admin <-> customer thread per ticket (separate from the AI chat conversation)
 POST /tickets/:id/messages
-Request: { content: string }
+Request: { content: string }   // `sender` is NOT part of the request body — derived from JWT (see authorization note above)
 Response: TicketMessage
 
 GET /tickets/:id/messages    // polled by the customer for new admin replies
@@ -579,7 +601,7 @@ interface SupportTicket {
   productId?: string;
   errorCode?: string;
   issueDescription: string;
-  stepsAlreadyTried?: string;
+  stepsAlreadyTried?: string;   // optional — matches nullable `steps_already_tried` column; see POST /tickets/confirm note above
   status: 'open' | 'in_progress' | 'closed';
   createdByAi: boolean;
   createdAt: string;
@@ -680,6 +702,11 @@ Response: SSE stream (see event list in section 5.1 — includes `suggested_acti
 ```
 
 #### Ingest (Phase 3) — single shared table for all document types
+
+Internal-only endpoint: reachable solely from `backend` over the Docker Compose internal
+network (`ai-service:8000`). It must not be published on a host port in `docker-compose.yml`
+and must not be exposed through any public ingress/reverse proxy — there is no end-user
+auth on this endpoint, and it assumes the caller is the trusted Backend service.
 
 ```typescript
 POST /ingest
