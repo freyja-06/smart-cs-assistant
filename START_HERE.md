@@ -447,6 +447,43 @@ git push origin develop
 
 **You're ready to build Phase 2!** 🚀
 
+## 6. API Contracts giữa các Service
+
+### 6.1. Backend ↔ AI Service
+
+```
+POST /api/v1/ingest
+  body: { document_id, chunks: [{ content, metadata }] }
+  response: { status: "success", chunks_indexed: number }
+
+POST /api/v1/chat/stream        (SSE)
+  body: { conversation_id, message, history: [...] }
+  response (SSE events):
+    event: token              data: { content: string }
+    event: citation           data: { file_name, page_number, doc_type }
+    event: suggested_action   data: { action: "create_ticket", payload: {...} }
+    event: done                data: { full_response, safety_warning }
+    event: error                data: { message }
+```
+
+### 6.2. Frontend ↔ Backend
+
+```
+POST   /auth/login, /auth/register
+GET    /products, POST /products                      (admin)
+POST   /documents/upload                                (admin, multipart)
+GET    /documents/:id/status                            (polling progress)
+GET    /documents                                       (admin, list + filter theo product)
+POST   /chat/stream                                      (forward SSE từ AI Service)
+GET    /conversations/:id/messages
+POST   /tickets/confirm                                  (khách xác nhận tạo ticket từ suggested_action)
+GET    /tickets                                           (admin: tất cả, user: chỉ của mình)
+PATCH  /tickets/:id/status                                (admin)
+POST   /tickets/:id/messages                              (thread reply: admin & user)
+GET    /tickets/:id/messages                              (polling cho user xem reply mới)
+```
+
+
 ---
 
 **Questions?** Check `docs/QUICKSTART.md` or the architecture spec at `docs/superpowers/specs/`.
