@@ -1,4 +1,4 @@
-FROM python:3.9-slim
+FROM python:3.11-slim
 
 WORKDIR /app
 
@@ -26,4 +26,8 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
     CMD python -c "import requests; requests.get('http://localhost:8000/health')"
 
 # Run application
-CMD ["python", "-m", "app.main"]
+# app/main.py exposes a module-level `app = FastAPI(...)` with no `if __name__ == "__main__"`
+# entrypoint (its own docstring prescribes `uvicorn app.main:app --reload`), so `python -m
+# app.main` would import the module and exit immediately without ever binding port 8000,
+# causing the HEALTHCHECK above to fail forever. Must run via the uvicorn ASGI server.
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
