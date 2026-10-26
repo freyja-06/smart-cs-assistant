@@ -18,7 +18,15 @@ This document specifies the architecture and implementation roadmap for integrat
 - **Communication**: HTTP/REST initially, optional MCP stdio upgrade in Phase 4
 - **AI Service Structure**: Shared `core/` functions for both REST and future MCP
 - **Frontend**: Vite + React 18 + TypeScript + Tailwind CSS
-- **Backend**: NestJS + TypeScript + TypeORM
+- **Backend**: NestJS + TypeScript + TypeORM (kept as-is from Phase 1, no switch to Prisma)
+- **LLM & Embedding Provider**: Factory Pattern — switchable between `shopaikey` (OpenAI-compatible) and local Ollama via `.env` (`LLM_PROVIDER`, `EMBEDDING_PROVIDER`)
+- **Error code lookup**: Hybrid search (keyword/structured match + vector semantic), no dedicated `error_codes` table
+- **Document ingestion**: Simple async/await in NestJS, no Redis/BullMQ — adequate for the assignment's 15-25 document scale
+- **Auth**: JWT with 2 roles only — `admin` and `user` (no separate `support` role)
+- **Support ticket workflow**: Simple — AI proposes the action, customer must confirm on the UI before the ticket is actually created; admin manages status manually (`open` → `in_progress` → `closed`); admin replies live in a dedicated thread per ticket (`ticket_messages`), separate from the AI chat conversation; customer receives replies via polling (no WebSocket)
+- **Safety warnings**: Enforced via system prompt only, no mandatory post-check node — tracked as a known limitation for QA evaluation
+
+See `docs/superpowers/specs/2026-10-26-business-logic-tech-stack-design.md` for the full business-logic detail (flows, MCP tool schemas, data model, API contracts) this architecture spec aligns with.
 
 ---
 
@@ -160,10 +168,20 @@ smart-cs-assistant/
 │   │   ├── mcp/                # MCP Server (Phase 4 only)
 │   │   │   ├── server.py
 │   │   │   └── tools/
-│   │   │       ├── search_manuals.py
-│   │   │       ├── lookup_error_code.py
-│   │   │       ├── check_warranty.py
-│   │   │       └── create_ticket.py
+│   │   │       ├── search_user_manuals.py
+│   │   │       ├── lookup_error_code.py       (hybrid search)
+│   │   │       ├── check_warranty_policy.py
+│   │   │       └── create_support_ticket.py   (invoked only after customer UI confirmation)
+│   │   ├── llm/                 # Factory Pattern: shopaikey / ollama providers
+│   │   │   ├── base.py
+│   │   │   ├── shopaikey_provider.py
+│   │   │   ├── ollama_provider.py
+│   │   │   └── factory.py
+│   │   ├── embedding/           # Factory Pattern: shopaikey / ollama providers
+│   │   │   ├── base.py
+│   │   │   ├── shopaikey_provider.py
+│   │   │   ├── ollama_provider.py
+│   │   │   └── factory.py
 │   │   ├── models/             # Pydantic models
 │   │   └── main.py
 │   ├── tests/
@@ -250,7 +268,7 @@ CREATE TABLE users (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     email VARCHAR(255) UNIQUE NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
-    role VARCHAR(50) NOT NULL DEFAULT 'customer', -- 'admin', 'customer', 'support'
+    role VARCHAR(50) NOT NULL DEFAULT 'user', -- 'admin', 'user' (only 2 roles, per brainstorming decision)
     full_name VARCHAR(255),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -291,22 +309,30 @@ CREATE TABLE knowledge_documents (
 );
 
 -- Support tickets table
+-- Simplified workflow (per brainstorming decision): no assigned agent, no priority,
+-- no auto-notification. Admin reviews list and updates status manually.
 CREATE TABLE support_tickets (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    ticket_number VARCHAR(50) UNIQUE NOT NULL,
-    customer_id UUID REFERENCES users(id),
+    conversation_id UUID REFERENCES chat_conversations(id), -- Chat conversation that produced this ticket
+    user_id UUID REFERENCES users(id),
     product_id UUID REFERENCES products(id),
     error_code VARCHAR(50),
-    subject VARCHAR(255) NOT NULL,
-    description TEXT NOT NULL,
-    status VARCHAR(50) DEFAULT 'open', -- 'open', 'in_progress', 'resolved', 'closed'
-    priority VARCHAR(50) DEFAULT 'medium', -- 'low', 'medium', 'high', 'urgent'
-    created_by_ai BOOLEAN DEFAULT FALSE,
-    conversation_id UUID, -- Link to chat conversation that created this
-    assigned_to UUID REFERENCES users(id),
+    issue_description TEXT NOT NULL,
+    steps_already_tried TEXT,
+    status VARCHAR(50) DEFAULT 'open', -- 'open', 'in_progress', 'closed'
+    created_by_ai BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    resolved_at TIMESTAMP
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Ticket messages table (dedicated admin <-> customer thread per ticket,
+-- separate from the AI chat conversation; customer polls this for new replies)
+CREATE TABLE ticket_messages (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    ticket_id UUID REFERENCES support_tickets(id) ON DELETE CASCADE,
+    sender VARCHAR(50) NOT NULL, -- 'admin', 'user'
+    content TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
 -- Chat conversations table
@@ -486,17 +512,22 @@ Content-Type: text/event-stream
 Request: {
   conversationId?: string;
   message: string;
-  productId?: string;
 }
 Response: SSE stream
   event: token
   data: {"content": "Hello"}
-  
-  event: source
-  data: {"fileName": "manual.pdf", "page": 24}
-  
+
+  event: citation
+  data: {"fileName": "manual.pdf", "pageNumber": 24, "docType": "user_manual"}
+
+  event: suggested_action
+  data: {"action": "create_ticket", "payload": {"productModel": "...", "errorCode": "E10", "issueDescription": "...", "stepsAlreadyTried": "..."}}
+
   event: done
-  data: {"conversationId": "xxx", "messageId": "yyy"}
+  data: {"conversationId": "xxx", "messageId": "yyy", "fullResponse": "...", "safetyWarning": "..."}
+
+  event: error
+  data: {"message": "..."}
 
 GET /chat/conversations
 Response: {
@@ -505,23 +536,62 @@ Response: {
 }
 ```
 
-#### Tickets (Phase 2)
+Note: `productId` is no longer passed by the client — the Agent detects the product model via NLU from the message/conversation history.
+
+#### Tickets
 
 ```typescript
-POST /tickets
+// Created only after the customer confirms the Agent's `suggested_action: "create_ticket"`
+POST /tickets/confirm
 Request: {
-  productId: string;
+  conversationId: string;
+  productModel: string;
   errorCode?: string;
-  subject: string;
-  description: string;
-  conversationId?: string;
+  issueDescription: string;
+  stepsAlreadyTried: string;
 }
 Response: SupportTicket
 
-GET /tickets
+GET /tickets                 // admin: all tickets; user: own tickets only
 Response: {
   data: SupportTicket[];
   total: number;
+}
+
+PATCH /tickets/:id/status (Admin only)
+Request: { status: 'open' | 'in_progress' | 'closed' }
+Response: SupportTicket
+
+// Dedicated admin <-> customer thread per ticket (separate from the AI chat conversation)
+POST /tickets/:id/messages
+Request: { content: string }
+Response: TicketMessage
+
+GET /tickets/:id/messages    // polled by the customer for new admin replies
+Response: {
+  data: TicketMessage[];
+}
+
+interface SupportTicket {
+  id: string;
+  conversationId?: string;
+  userId: string;
+  productId?: string;
+  errorCode?: string;
+  issueDescription: string;
+  stepsAlreadyTried?: string;
+  status: 'open' | 'in_progress' | 'closed';
+  createdByAi: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface TicketMessage {
+  id: string;
+  ticketId: string;
+  sender: 'admin' | 'user';
+  content: string;
+  createdAt: string;
 }
 ```
 
@@ -604,11 +674,23 @@ Content-Type: text/event-stream
 Request: {
   conversationId: string;
   message: string;
-  productId?: string;
   history?: Array<{role: string; content: string}>;
 }
-Response: SSE stream (same format as NestJS endpoint)
+Response: SSE stream (see event list in section 5.1 — includes `suggested_action` for ticket creation)
 ```
+
+#### Ingest (Phase 3) — single shared table for all document types
+
+```typescript
+POST /ingest
+Request: {
+  documentId: string;
+  chunks: Array<{ content: string; metadata: { productModel, category, docType, pageNumber, fileName, sectionTitle? } }>;
+}
+Response: { status: "success", chunksIndexed: number }
+```
+
+Both `user_manual` and `warranty_policy` chunks are stored in a single `document_chunks` table (distinguished via `metadata.docType`) rather than separate tables per type — decided for simplicity and easy extension to future document types.
 
 ---
 
@@ -697,8 +779,8 @@ Response: SSE stream (same format as NestJS endpoint)
 
 **TV2 (Backend) - 7 days:**
 - [ ] Connect document upload to AI Service ingestion pipeline
-- [ ] Implement async job queue (BullMQ or simple Promise) for processing
-- [ ] Update document status (pending → processing → indexed)
+- [ ] Implement simple async/await processing in NestJS (no Redis/BullMQ — decided sufficient for the 15-25 document scale of this assignment)
+- [ ] Update document status (pending → processing → indexed) via `status`/`progress` columns, polled by the frontend
 - [ ] Add progress tracking for admin UI
 - [ ] Create search endpoint that calls AI Service
 - [ ] Add error handling and retry logic
@@ -723,27 +805,33 @@ Response: SSE stream (same format as NestJS endpoint)
 **Goal**: Complete chat interface with SSE streaming, LangGraph workflow
 
 **TV1 (AI Service) - 7 days:**
-- [ ] Implement LangGraph workflow with intent classification
-- [ ] Integrate MCP tools (`search_manuals`, `lookup_error_code`, `check_warranty`, `create_ticket`)
-- [ ] Add safety guardrails (no hallucination, mandatory safety warnings)
+- [ ] Implement a single LangGraph Agent node (ReAct/tool-calling) bound to all 4 MCP tools — no separate hard-coded intent-classification node (decided: more flexible, fewer LLM round-trips)
+- [ ] Integrate MCP tools (`search_user_manuals`, `lookup_error_code` using hybrid search, `check_warranty_policy`, `create_support_ticket`)
+- [ ] Add safety guardrails via system prompt (mandatory safety warnings are prompt-driven only, no post-check node — tracked as a known limitation)
+- [ ] Implement out-of-scope handling: when retrieval similarity is below threshold, explicitly decline to answer and suggest creating a ticket
+- [ ] Implement product-model detection via NLU from the question/conversation history (no manual dropdown)
+- [ ] Implement `create_support_ticket` as a *suggested action* only — the Agent returns `suggested_action: "create_ticket"` with a prepared payload; it must NOT call the tool directly. The actual ticket is created only after the customer confirms on the UI (`POST /tickets/confirm` on the Backend)
 - [ ] Implement SSE streaming endpoint
 - [ ] Add conversation history management
+- [ ] Implement LLM & Embedding Provider as a Factory Pattern (`BaseLLMProvider`/`BaseEmbeddingProvider` with `ShopaikeyProvider` and `OllamaProvider` implementations, switchable via `.env`)
 - [ ] Optional: Setup MCP stdio server
 
 **TV2 (Backend) - 5 days:**
 - [ ] Implement SSE proxy from AI Service to Frontend
 - [ ] Save conversation history to database
 - [ ] Extract citations from AI responses and store separately
-- [ ] Implement ticket creation from chat conversations
+- [ ] Implement `POST /tickets/confirm` — creates the ticket only after customer confirmation of the Agent's `suggested_action`
+- [ ] Implement ticket thread endpoints (`POST`/`GET /tickets/:id/messages`) for the dedicated admin↔customer thread, separate from the AI chat conversation
 - [ ] Add rate limiting for chat endpoint
 
 **TV3 (Frontend) - 5 days:**
 - [ ] Create streaming chat interface with typing effect
 - [ ] Display safety warnings prominently
 - [ ] Show citation tags inline with responses
+- [ ] Render a confirmation button when the Agent returns `suggested_action: "create_ticket"`; only call `/tickets/confirm` after the customer clicks it
+- [ ] Build the "My Tickets" page with a dedicated reply thread per ticket, polling for new admin replies
 - [ ] Add quick prompts UI (common error codes)
-- [ ] Add product selector dropdown
-- [ ] Polish customer portal UI
+- [ ] Polish customer portal UI (no product-selector dropdown needed — the AI detects the product model via NLU)
 
 **TV4 & TV5:**
 - [ ] Complete all 3 reports
@@ -1067,12 +1155,16 @@ test('renders product list', async () => {
 
 | Risk | Impact | Mitigation |
 |------|--------|------------|
-| pgvector performance issues | High | Phase 3 benchmarking; fallback to Qdrant if needed |
-| API key quota exhausted | High | Use Ollama as fallback; implement caching |
+| pgvector performance issues | High | Phase 3 benchmarking; acceptable for the assignment's < 100k chunk scale |
+| API key quota exhausted / provider outage | High | LLM/Embedding Factory Pattern allows switching to local Ollama via `.env` without code changes |
+| Embedding dimension mismatch when switching provider | Medium | Fixed at `vector(768)`; pick an Ollama model with matching output dim, or re-embed all documents if dimension changes |
+| Safety warning omitted by LLM (prompt-only guardrail, no post-check) | Medium | Track omission rate in TV5's ground-truth evaluation; documented as a known limitation |
+| AI misidentifies product model via NLU (no manual selector) | Medium | Cover near-duplicate model names in the ground-truth test set; documented as a known limitation |
 | File upload size limits | Medium | Implement chunked upload; set 50MB limit |
+| Simple async ingestion (no queue) overwhelmed by many concurrent uploads | Low | Acceptable at the 15-25 document scale of this assignment; admin re-uploads on failure |
 | SSE streaming not working in production | Medium | Test early in Phase 4; fallback to polling |
 | Team member blocked by dependencies | High | Clear API contracts in Phase 1; mock responses |
-| LangGraph complexity underestimated | Medium | Keep workflow simple initially; iterate |
+| LangGraph complexity underestimated | Medium | Keep workflow simple initially (single Agent node); iterate |
 | Docker memory issues on GitLab CI | Medium | Optimize Docker images; use build cache |
 
 ---
@@ -1131,9 +1223,11 @@ POSTGRES_PASSWORD=postgres
 DATABASE_URL=postgresql://postgres:postgres@localhost:5432/smart_cs_db
 
 # AI Service
-GOOGLE_API_KEY=your-google-api-key
-OPENAI_API_KEY=your-openai-api-key  # Optional
-SHOPAIKEY_API_KEY=your-shopaikey    # Optional
+LLM_PROVIDER=shopaikey              # 'shopaikey' | 'ollama' (Factory Pattern switch)
+EMBEDDING_PROVIDER=shopaikey        # 'shopaikey' | 'ollama'
+SHOPAIKEY_API_KEY=your-shopaikey
+OLLAMA_BASE_URL=http://ollama:11434 # Only needed when provider = 'ollama'
+GOOGLE_API_KEY=your-google-api-key  # Optional, if routing through Gemini
 
 # Backend
 JWT_SECRET=change-me-in-production

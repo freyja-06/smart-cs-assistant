@@ -1,13 +1,15 @@
 # Smart Customer Support & Knowledge Base
 
-A microservices-based intelligent customer support system with AI-powered chatbot, knowledge base management, and automated ticket handling.
+Hệ thống CSKH thông minh dùng RAG (Retrieval-Augmented Generation) + MCP (Model Context Protocol) để trả lời chính xác các câu hỏi về **hướng dẫn sử dụng thiết bị, mã lỗi kỹ thuật và chính sách bảo hành**, dựa trên đúng tài liệu kỹ thuật gốc (có trích dẫn trang) thay vì chatbot kịch bản cứng.
 
-## 🏗️ Architecture
+> Bài tập lớn môn Trí tuệ nhân tạo — Track 1.1 (Application Track). Xem chi tiết phân công & kiến trúc tại [`phân công.md`](./phân%20công.md) và các spec trong [`docs/superpowers/specs/`](./docs/superpowers/specs/).
+
+## 🏗️ Kiến trúc tổng thể
 
 ```
 ┌─────────────┐     ┌─────────────┐     ┌─────────────┐
 │   Frontend  │────▶│   Backend   │────▶│ AI Service  │
-│ React+Vite  │     │   NestJS    │     │   FastAPI   │
+│ React+Vite  │ SSE │   NestJS    │ SSE │   FastAPI   │
 │   Port 5173 │     │   Port 3000 │     │   Port 8000 │
 └─────────────┘     └──────┬──────┘     └──────┬──────┘
                            │                   │
@@ -20,95 +22,83 @@ A microservices-based intelligent customer support system with AI-powered chatbo
                            └───────────────────┘
 ```
 
-## 📁 Project Structure
+- **Frontend**: Customer Chat Portal (streaming SSE, citation tags, safety warnings) + Admin Knowledge Base Dashboard (upload Manual/Policy, quản lý Ticket).
+- **Backend (NestJS)**: Orchestrator nghiệp vụ — Auth (JWT, role `admin`/`user`), quản lý Product/Document/Ticket, xử lý ingestion bất đồng bộ (async đơn giản, không Redis/BullMQ), forward SSE từ AI Service.
+- **AI Service (FastAPI)**: LangGraph Agent (1 node ReAct/Tool-calling) + MCP Server với 4 tools nghiệp vụ CSKH; LLM & Embedding dùng **Factory Pattern**, chuyển đổi linh hoạt giữa `shopaikey` (OpenAI-compatible) và Ollama local.
+- **Database**: PostgreSQL + pgvector (1 container duy nhất, gộp Relational DB và Vector DB).
+
+## 💡 Business Logic cốt lõi
+
+1. **Admin nạp tài liệu**: Upload PDF/DOCX (User Manual / Chính sách bảo hành) theo từng Product → chunking theo cấu trúc tiêu đề (Thông số kỹ thuật, Hướng dẫn lắp đặt, Bảng mã lỗi, Cảnh báo an toàn, Điều khoản bảo hành) → embedding → lưu `document_chunks` (pgvector) với metadata (`product_model`, `doc_type`, `page_number`...).
+2. **Khách hàng chat & chẩn đoán lỗi**: AI tự nhận diện model máy qua NLU, gọi MCP tools (`search_user_manuals`, `lookup_error_code` — hybrid search, `check_warranty_policy`) để trả lời có trích dẫn nguồn + cảnh báo an toàn. Nếu câu hỏi ngoài phạm vi tài liệu, AI từ chối trả lời rõ ràng và gợi ý tạo Ticket.
+3. **Tạo phiếu hỗ trợ kỹ thuật**: Khi khách xác nhận đã thử các bước mà vẫn lỗi, Agent đề xuất hành động (`suggested_action: create_ticket`); khách phải **bấm xác nhận trên UI** mới thực sự tạo `support_ticket` (MCP tool `create_support_ticket` không tự động gọi).
+4. **Admin xử lý Ticket**: Xem danh sách Ticket (kèm log MCP tool call dẫn tới ticket), đổi trạng thái thủ công (`open → in_progress → closed`), trả lời khách qua **thread riêng trên từng Ticket** (không gộp vào chat AI gốc); khách nhận phản hồi qua polling.
+
+Chi tiết đầy đủ: data model (ERD), MCP tool schema, API contract, luồng nghiệp vụ → xem [`docs/superpowers/specs/2026-10-26-business-logic-tech-stack-design.md`](./docs/superpowers/specs/2026-10-26-business-logic-tech-stack-design.md).
+
+## 📁 Cấu trúc dự án (Monorepo)
 
 ```
 smart-cs-assistant/
-├── frontend/               # React + Vite + Tailwind CSS
+├── frontend/               # React + Vite + TypeScript + Tailwind CSS
 │   ├── src/
-│   │   ├── pages/         # Page components
-│   │   ├── services/      # API services
-│   │   └── types/         # TypeScript types
+│   │   ├── pages/          # Customer Chat Portal, Admin Dashboard
+│   │   ├── services/       # API clients
+│   │   └── types/          # TypeScript types
 │   └── Dockerfile
-├── backend/               # NestJS Backend
+├── backend/                 # NestJS (TypeScript + TypeORM)
 │   ├── src/
-│   │   ├── database/      # Entities & migrations
-│   │   ├── modules/       # Feature modules
+│   │   ├── database/        # Entities & migrations
+│   │   ├── modules/         # auth, products, documents, tickets, chat
 │   │   └── main.ts
 │   └── Dockerfile
-├── ai-service/            # FastAPI AI Service
-│   ├── src/
-│   │   ├── agents/        # LangGraph agents
-│   │   ├── mcp_server/    # MCP server
+├── ai-service/               # FastAPI + LangGraph + MCP (Python 3.11+)
+│   ├── app/
+│   │   ├── api/              # REST endpoints (chat/stream, ingest, health)
+│   │   ├── services/         # agents (LangGraph), llm/ & embedding/ (Factory Pattern)
+│   │   ├── mcp/               # MCP Server: search_user_manuals, lookup_error_code,
+│   │   │                      # check_warranty_policy, create_support_ticket
 │   │   └── main.py
 │   └── Dockerfile
-├── docker-compose.yml     # Orchestration
-└── docs/                  # Documentation
+├── docs/                      # Báo cáo SP1/SP2/SP3, Dataset Manuals, specs kiến trúc
+├── scripts/                   # Setup script, AI MR Review cho GitLab CI
+├── docker-compose.yml         # Khởi chạy toàn bộ hệ thống (4 container)
+└── .gitlab-ci.yml             # Lint, Test, AI Merge Request Reviewer
 ```
 
-## 🚀 Phase 1: Minimal Working Skeleton (CURRENT)
+## 🚀 Bắt đầu nhanh
 
-### Implemented Features
+### Yêu cầu
+- Docker Desktop & Docker Compose
+- Node.js 20+ (nếu chạy local không qua Docker)
+- Python 3.11+ (nếu chạy local không qua Docker)
 
-✅ **Infrastructure**
-- Docker Compose setup with all services
-- PostgreSQL with pgvector extension
-- Health checks for all services
+### Cách 1: Docker (khuyến nghị)
 
-✅ **Backend (NestJS)**
-- Basic project structure
-- TypeORM integration
-- Products module with CRUD operations
-- Swagger API documentation
-- CORS configuration
-
-✅ **Frontend (React)**
-- Vite + React + TypeScript
-- Tailwind CSS integration
-- Product listing page
-- API service layer
-
-✅ **AI Service (FastAPI)**
-- Health check endpoint
-- MCP server foundation
-- Ready for agent integration
-
-### Quick Start
-
-#### Prerequisites
-- Docker & Docker Compose
-- Node.js 20+ (for local development)
-- Python 3.11+ (for local development)
-
-#### Option 1: Docker (Recommended)
-
-1. **Setup environment files**
+1. **Tạo file môi trường** (file `.env` không được commit vào git, phải tự tạo khi clone mới):
    ```bash
-   # Windows
-   .\scripts\setup-dev.bat
-
-   # Linux/Mac
-   chmod +x scripts/setup-dev.sh
-   ./scripts/setup-dev.sh
+   cp .env.example .env
    ```
 
-2. **Edit `.env` and add your API keys**
+2. **Điền API key vào `.env`** — ít nhất 1 trong 2 provider tuỳ `LLM_PROVIDER`/`EMBEDDING_PROVIDER` bạn chọn:
    ```env
-   GOOGLE_API_KEY=your-key-here
+   LLM_PROVIDER=shopaikey          # hoặc 'ollama'
+   EMBEDDING_PROVIDER=shopaikey    # hoặc 'ollama'
+   SHOPAIKEY_API_KEY=your-key-here
+   JWT_SECRET=change-me-in-production
    ```
 
-3. **Start all services**
+3. **Khởi chạy toàn bộ hệ thống**:
    ```bash
    docker-compose up --build
    ```
 
-4. **Access the applications**
+4. **Truy cập ứng dụng**:
    - Frontend: http://localhost:5173
-   - Backend API: http://localhost:3000/api/v1/products
-   - Swagger Docs: http://localhost:3000/api/docs
-   - AI Service: http://localhost:8000/docs
+   - Backend Swagger: http://localhost:3000/api/docs
+   - AI Service Docs: http://localhost:8000/docs
 
-#### Option 2: Local Development
+### Cách 2: Chạy local (không dùng Docker)
 
 **Backend:**
 ```bash
@@ -127,8 +117,10 @@ npm run dev
 **AI Service:**
 ```bash
 cd ai-service
-uv sync
-uv run fastapi dev src/main.py
+python -m venv .venv
+.venv\Scripts\activate      # Windows; Linux/Mac: source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn app.main:app --reload
 ```
 
 **Database:**
@@ -141,125 +133,104 @@ docker run -d \
   pgvector/pgvector:pg16
 ```
 
-## 📚 API Endpoints
+## 📚 API Endpoints chính
 
 ### Backend (Port 3000)
 
-| Method | Endpoint | Description |
+| Method | Endpoint | Mô tả |
 |--------|----------|-------------|
-| GET | `/api/v1/health` | Health check |
-| GET | `/api/v1/products` | List all products |
-| GET | `/api/v1/products/:id` | Get product by ID |
-| POST | `/api/v1/products` | Create new product |
-| PATCH | `/api/v1/products/:id` | Update product |
-| DELETE | `/api/v1/products/:id` | Delete product |
+| POST | `/api/v1/auth/login`, `/register` | Đăng nhập/đăng ký (JWT) |
+| GET/POST | `/api/v1/products` | Quản lý Product (model máy) |
+| POST | `/api/v1/documents/upload` | Admin upload Manual/Policy (PDF/DOCX) |
+| GET | `/api/v1/documents/:id/status` | Polling tiến độ xử lý tài liệu |
+| POST | `/api/v1/chat/stream` | Chat với AI (SSE streaming) |
+| GET | `/api/v1/conversations/:id/messages` | Lịch sử hội thoại |
+| POST | `/api/v1/tickets/confirm` | Khách xác nhận tạo Ticket từ gợi ý của AI |
+| GET/PATCH | `/api/v1/tickets` | Quản lý Ticket (Admin xem tất cả, User xem của mình) |
+| POST/GET | `/api/v1/tickets/:id/messages` | Thread phản hồi riêng trên Ticket |
 
 ### AI Service (Port 8000)
 
-| Method | Endpoint | Description |
+| Method | Endpoint | Mô tả |
 |--------|----------|-------------|
 | GET | `/health` | Health check |
-| POST | `/chat` | Chat with AI (coming in Phase 2) |
+| POST | `/api/v1/ingest` | Nhận chunk + metadata, tạo embedding, lưu `document_chunks` |
+| POST | `/api/v1/chat/stream` | LangGraph Agent trả lời (SSE: `token`, `citation`, `suggested_action`, `done`) |
 
-## 🧪 Testing the Setup
+## 🧪 Kiểm tra nhanh sau khi chạy
 
-1. **Check health endpoints**
-   ```bash
-   curl http://localhost:3000/api/v1/health
-   curl http://localhost:8000/health
-   ```
+```bash
+curl http://localhost:3000/api/v1/health
+curl http://localhost:8000/health
+```
 
-2. **Create a test product**
-   ```bash
-   curl -X POST http://localhost:3000/api/v1/products \
-     -H "Content-Type: application/json" \
-     -d '{
-       "modelCode": "LG-OLED55C3",
-       "name": "LG C3 OLED 55 inch",
-       "category": "tv",
-       "description": "4K OLED Smart TV",
-       "manufacturer": "LG"
-     }'
-   ```
+## 📖 Tài liệu liên quan
 
-3. **View products in frontend**
-   - Open http://localhost:5173
-   - You should see the product you just created
+- [`phân công.md`](./phân%20công.md) — Phân công công việc & kiến trúc tổng thể cho 5 thành viên
+- [`docs/superpowers/specs/2026-10-24-progressive-integration-architecture.md`](./docs/superpowers/specs/2026-10-24-progressive-integration-architecture.md) — Kiến trúc tích hợp theo từng Phase, Database Schema, Docker Compose
+- [`docs/superpowers/specs/2026-10-26-business-logic-tech-stack-design.md`](./docs/superpowers/specs/2026-10-26-business-logic-tech-stack-design.md) — Business logic chi tiết, MCP Tools schema, ERD, API Contracts
+- [`docs/QUICKSTART.md`](./docs/QUICKSTART.md) — Hướng dẫn chi tiết cho từng vai trò
 
-## 📖 Documentation
+## 🗓️ Lộ trình phát triển
 
-- [Architecture Overview](./docs/ARCHITECTURE.md) - Detailed system design
-- [Development Guide](./docs/DEVELOPMENT.md) - Development workflows (coming soon)
-- [API Documentation](http://localhost:3000/api/docs) - Swagger UI (when running)
+### Giai đoạn 1: Khởi động & Phân tích ✅
+- [x] Khởi tạo GitLab repo, Docker Compose, cấu trúc `ai-service`
+- [x] Khởi tạo NestJS, DB Schema cơ bản (Products)
+- [x] Khởi tạo React + Tailwind, dựng khung UI tĩnh
 
-## 🗓️ Development Roadmap
+### Giai đoạn 2: Phát triển lõi RAG/MCP & Ingestion (đang thực hiện)
+- [ ] Auth module (JWT, role `admin`/`user`) — TV2
+- [ ] Document Upload API + async ingestion pipeline (không Redis/BullMQ) — TV2
+- [ ] Chunking theo cấu trúc Manual + Embedding Factory Pattern (shopaikey/Ollama) — TV1
+- [ ] 4 MCP Tools: `search_user_manuals`, `lookup_error_code` (hybrid search), `check_warranty_policy`, `create_support_ticket` — TV1
+- [ ] Admin Dashboard: Upload tài liệu, Progress Bar — TV3
 
-### Phase 1: Skeleton ✅ (Current - 1 week)
-- [x] Project setup & Docker configuration
-- [x] Basic backend with Products module
-- [x] Basic frontend with product listing
-- [x] Database integration
-- [x] Health checks
+### Giai đoạn 3: Streaming Chatbot & Ticket Workflow
+- [ ] LangGraph Agent (1 node ReAct/Tool-calling) + SSE streaming end-to-end — TV1 & TV2
+- [ ] Luồng xác nhận tạo Ticket (`suggested_action` → `/tickets/confirm`) — TV2 & TV3
+- [ ] Thread phản hồi riêng trên Ticket (Admin ↔ Customer, polling) — TV2 & TV3
+- [ ] Đo lường Precision@k, Recall@k, Faithfulness trên bộ Ground Truth — TV5
 
-### Phase 2: Core Features (2-3 weeks)
-- [ ] Authentication & Authorization (TV2)
-- [ ] Document management with vector store (TV1)
-- [ ] AI Chat integration (TV1)
-- [ ] Ticket management system (TV2)
-- [ ] Admin dashboard (TV3)
+### Giai đoạn 4: Đóng gói, Demo & Nghiệm thu
+- [ ] Fix bug, tối ưu giao diện, kiểm tra `docker-compose up` chạy mượt trên máy sạch
+- [ ] Hoàn thiện Sản phẩm 2 (Báo cáo sản phẩm) & Sản phẩm 3 (AI Usage Log)
+- [ ] Quay Video Demo
 
-### Phase 3: Advanced Features (2-3 weeks)
-- [ ] RAG implementation
-- [ ] Multi-language support
-- [ ] Analytics dashboard
-- [ ] Email notifications
-- [ ] File attachments
+## 👥 Thành viên nhóm
 
-### Phase 4: Production Ready (1-2 weeks)
-- [ ] Performance optimization
-- [ ] Security hardening
-- [ ] Monitoring & logging
-- [ ] CI/CD pipeline
-- [ ] Production deployment
+| Mã TV | Vai trò |
+| :--- | :--- |
+| TV1 | Team Lead, AI/RAG Engineer & DevOps |
+| TV2 | Backend Developer (NestJS & Database) |
+| TV3 | Frontend Developer (React & Tailwind) |
+| TV4 | Business Analyst, Product & Doc Lead |
+| TV5 | QA Engineer, AI Evaluator & AI Usage Log Lead |
 
-## 👥 Team
-
-- **TV1 (AI Specialist)**: AI Service, RAG, Agent development
-- **TV2 (Backend Developer)**: NestJS backend, APIs, business logic
-- **TV3 (Frontend Developer)**: React frontend, UI/UX
-
-## 📝 Contributing
-
-See [DEVELOPMENT.md](./docs/DEVELOPMENT.md) for development guidelines.
-
-## 📄 License
-
-[Your License Here]
+Chi tiết trọng trách từng thành viên: xem [`phân công.md`](./phân%20công.md).
 
 ## 🆘 Troubleshooting
 
-### Port already in use
+### Port đã được sử dụng
 ```bash
-# Check what's using the port
 netstat -ano | findstr :3000
-
-# Kill the process or change ports in docker-compose.yml
+# Kill process hoặc đổi port trong docker-compose.yml
 ```
 
-### Database connection issues
+### Lỗi kết nối Database
 ```bash
-# Check if PostgreSQL is running
 docker ps | grep postgres
-
-# View logs
 docker logs smart-cs-postgres
 ```
 
-### Frontend not connecting to backend
-- Check CORS settings in backend/src/main.ts
-- Verify VITE_API_URL in frontend/.env
-- Check network in docker-compose.yml
+### Frontend không kết nối được Backend
+- Kiểm tra CORS trong `backend/src/main.ts`
+- Kiểm tra `VITE_API_URL` trong `frontend/.env`
+- Kiểm tra network trong `docker-compose.yml`
+
+### AI Service không khởi động được / healthcheck fail liên tục
+- Kiểm tra `ai-service/app/main.py` cần chạy qua `uvicorn app.main:app --host 0.0.0.0 --port 8000` (không dùng `python -m app.main`)
+- Kiểm tra đã điền đúng `SHOPAIKEY_API_KEY`/Ollama config trong `.env` theo `LLM_PROVIDER`/`EMBEDDING_PROVIDER` đã chọn
 
 ---
 
-**Status**: Phase 1 Complete ✅ | **Next**: Phase 2 - Core Features
+**Trạng thái**: Giai đoạn 2 — Phát triển lõi RAG/MCP & Ingestion
