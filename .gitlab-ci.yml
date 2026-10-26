@@ -14,7 +14,7 @@ cache:
     - .cache/pip
     - ai-service/.venv/
 
-before_script:
+.setup_python: &setup_python
   - cd ai-service
   - python -m venv .venv
   - source .venv/bin/activate
@@ -24,6 +24,8 @@ before_script:
 lint:
   stage: lint
   image: python:${PYTHON_VERSION}
+  before_script:
+    - *setup_python
   script:
     - pip install black flake8 isort
     - black --check app tests
@@ -37,6 +39,8 @@ lint:
 test:
   stage: test
   image: python:${PYTHON_VERSION}
+  before_script:
+    - *setup_python
   script:
     - pip install pytest pytest-cov
     - pytest tests/ -v --cov=app --cov-report=term-missing --cov-report=xml
