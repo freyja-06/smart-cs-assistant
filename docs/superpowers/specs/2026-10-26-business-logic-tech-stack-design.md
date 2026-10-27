@@ -89,7 +89,7 @@ products
 ├── id (PK, uuid)
 ├── model_code        (unique, ví dụ "WM-INV-X200")
 ├── name
-├── category          ENUM('washing_machine', 'air_conditioner', 'fryer', 'network_device', ...)
+├── category          ENUM('washing_machine', 'air_conditioner', 'fryer', 'network_device')  (thêm category mới qua enum ProductCategory)
 ├── manufacturer
 ├── description
 ├── created_at, updated_at
@@ -97,7 +97,7 @@ products
 knowledge_documents
 ├── id (PK, uuid)
 ├── product_id (FK -> products, nullable nếu Policy không gắn 1 model cụ thể)
-├── doc_type          ENUM('user_manual', 'warranty_policy')
+├── doc_type          ENUM('manual', 'guide', 'faq', 'safety', 'catalog', 'dimensions', 'warranty_policy', 'other')
 ├── file_name
 ├── file_path
 ├── status            ENUM('pending', 'processing', 'completed', 'failed')
@@ -108,9 +108,9 @@ knowledge_documents
 
 document_chunks
 ├── id (PK, uuid)
-├── document_id (FK -> knowledge_documents)
+├── document_id (FK -> knowledge_documents, ON DELETE CASCADE)
 ├── content           text
-├── embedding         vector(768)   -- pgvector
+├── embedding         vector(768) NOT NULL   -- pgvector
 ├── metadata          jsonb  { product_model, category, doc_type, page_number, file_name, section_title }
 ├── created_at
 
@@ -124,7 +124,7 @@ chat_conversations
 chat_messages
 ├── id (PK, uuid)
 ├── conversation_id (FK -> chat_conversations)
-├── sender            ENUM('user', 'ai')
+├── sender            ENUM('user', 'assistant')
 ├── content           text
 ├── citations         jsonb  [{ file_name, page_number, doc_type, snippet }]
 ├── safety_warning    text (nullable)
@@ -132,7 +132,7 @@ chat_messages
 
 support_tickets
 ├── id (PK, uuid)
-├── conversation_id (FK -> chat_conversations)
+├── conversation_id (FK -> chat_conversations, nullable)
 ├── user_id (FK -> users)
 ├── product_id (FK -> products)
 ├── error_code        (nullable, ví dụ "E10")
@@ -153,7 +153,10 @@ ticket_messages
 **Ghi chú thiết kế:**
 - `document_chunks.metadata` dùng JSONB để filter kết hợp (`WHERE metadata->>'product_model' = ...`) với `embedding <=> query_vector` — nền tảng cho Hybrid Search của `lookup_error_code`.
 - `support_tickets.error_code` được trích xuất bởi Agent (LLM extract) lúc tạo ticket, không có bảng mã lỗi chuẩn hoá riêng.
-- `knowledge_documents` và `document_chunks` tách rời để re-index không ảnh hưởng metadata quản lý file ở Backend.
+- `support_tickets.conversation_id` là nullable (cho phép tạo ticket không gắn với chat conversation).
+- `knowledge_documents` và `document_chunks` tách rời để re-index không ảnh hưởng metadata quản lý file ở Backend; `document_chunks.document_id` có `ON DELETE CASCADE`.
+- Cột `document_chunks.embedding vector(768)` là NOT NULL.
+- Thêm category mới thông qua enum `ProductCategory` trong backend code.
 
 ---
 
@@ -167,13 +170,13 @@ ticket_messages
   "input_schema": {
     "query": "string",
     "product_model": "string (optional)",
-    "doc_type": "enum['user_manual']",
+    "doc_type": "enum['manual']",
     "top_k": "int (default 5)"
   },
   "output": [{ "content": "string", "file_name": "string", "page_number": "int", "section_title": "string", "similarity_score": "float" }]
 }
 ```
-Thực hiện: vector similarity search trên `document_chunks`, filter `metadata.doc_type='user_manual'` (+ `product_model` nếu có).
+Thực hiện: vector similarity search trên `document_chunks`, filter `metadata.doc_type='manual'` (+ `product_model` nếu có).
 
 ### 4.2. `lookup_error_code` (Hybrid Search)
 ```json

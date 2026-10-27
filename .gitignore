@@ -252,6 +252,8 @@ backend/dist/
 backend/node_modules/
 backend/.env
 backend/*.log
+*.tsbuildinfo
+.relayer/
 
 # Frontend (React + Vite)
 frontend/dist/

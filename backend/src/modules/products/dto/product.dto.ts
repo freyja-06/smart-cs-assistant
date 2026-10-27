@@ -1,5 +1,6 @@
-import { IsString, IsNotEmpty, IsOptional, MaxLength } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, MaxLength, IsEnum } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ProductCategory } from '../../../entities/enums.js';
 
 export class CreateProductDto {
   @ApiProperty({ example: 'WM-2024-INV' })
@@ -14,11 +15,10 @@ export class CreateProductDto {
   @MaxLength(255)
   name: string;
 
-  @ApiProperty({ example: 'washing_machine' })
-  @IsString()
+  @ApiProperty({ enum: ProductCategory, example: ProductCategory.WASHING_MACHINE })
+  @IsEnum(ProductCategory)
   @IsNotEmpty()
-  @MaxLength(100)
-  category: string;
+  category: ProductCategory;
 
   @ApiPropertyOptional({ example: '9kg capacity, AI washing mode' })
   @IsString()
@@ -45,11 +45,10 @@ export class UpdateProductDto {
   @MaxLength(255)
   name?: string;
 
-  @ApiPropertyOptional()
-  @IsString()
+  @ApiPropertyOptional({ enum: ProductCategory })
+  @IsEnum(ProductCategory)
   @IsOptional()
-  @MaxLength(100)
-  category?: string;
+  category?: ProductCategory;
 
   @ApiPropertyOptional()
   @IsString()
