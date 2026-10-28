@@ -29,6 +29,9 @@ export class RegisterDto {
   password: string;
 
   @ApiProperty({ example: 'Nguyen Van A', description: 'User full name' })
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : value,
+  )
   @IsString()
   @IsNotEmpty()
   @MaxLength(255)

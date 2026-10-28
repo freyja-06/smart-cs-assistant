@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { QueryFailedError } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
 import { ConflictException, UnauthorizedException } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
@@ -53,14 +54,13 @@ describe('AuthService', () => {
       mockRepository.findOne.mockResolvedValue(null);
 
       const registerDto = {
-        email: '  Test.User@Example.COM  ',
+        email: 'test.user@example.com',
         password: 'password123',
         fullName: 'Test User',
       };
 
       const result = await service.register(registerDto);
 
-      // Verify email normalized in query and entity creation
       expect(mockRepository.findOne).toHaveBeenCalledWith({
         where: { email: 'test.user@example.com' },
       });
@@ -115,6 +115,21 @@ describe('AuthService', () => {
 
       expect(mockRepository.create).not.toHaveBeenCalled();
       expect(mockRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('should throw ConflictException when a concurrent insert hits the unique index', async () => {
+      mockRepository.findOne.mockResolvedValue(null);
+      mockRepository.save.mockRejectedValue(
+        new QueryFailedError('INSERT ...', [], { code: '23505' } as never),
+      );
+
+      await expect(
+        service.register({
+          email: 'race@example.com',
+          password: 'password123',
+          fullName: 'Race User',
+        }),
+      ).rejects.toThrow(ConflictException);
     });
   });
 

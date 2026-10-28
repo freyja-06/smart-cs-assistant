@@ -4,7 +4,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { QueryFailedError, Repository } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
 import bcrypt from 'bcryptjs';
 import { User } from '../../entities/user.entity.js';
@@ -23,10 +23,9 @@ export class AuthService {
   ) {}
 
   async register(registerDto: RegisterDto): Promise<AuthResponseDto> {
-    const normalizedEmail = registerDto.email.trim().toLowerCase();
-
+    // email is trimmed + lowercased by the DTO
     const existingUser = await this.userRepository.findOne({
-      where: { email: normalizedEmail },
+      where: { email: registerDto.email },
     });
     if (existingUser) {
       throw new ConflictException('Email already registered');
@@ -34,22 +33,29 @@ export class AuthService {
 
     const passwordHash = await bcrypt.hash(registerDto.password, 10);
     const user = this.userRepository.create({
-      email: normalizedEmail,
+      email: registerDto.email,
       passwordHash,
       fullName: registerDto.fullName,
       role: UserRole.USER,
     });
 
-    const savedUser = await this.userRepository.save(user);
+    let savedUser: User;
+    try {
+      savedUser = await this.userRepository.save(user);
+    } catch (error) {
+      // concurrent register with the same email hits the unique index
+      if (isUniqueViolation(error)) {
+        throw new ConflictException('Email already registered');
+      }
+      throw error;
+    }
 
     return this.generateAuthResponse(savedUser);
   }
 
   async login(loginDto: LoginDto): Promise<AuthResponseDto> {
-    const normalizedEmail = loginDto.email.trim().toLowerCase();
-
     const user = await this.userRepository.findOne({
-      where: { email: normalizedEmail },
+      where: { email: loginDto.email },
     });
     if (!user) {
       throw new UnauthorizedException('Invalid email or password');
@@ -85,4 +91,11 @@ export class AuthService {
       },
     };
   }
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return (
+    error instanceof QueryFailedError &&
+    (error.driverError as { code?: string }).code === '23505'
+  );
 }
