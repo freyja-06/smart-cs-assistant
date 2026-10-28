@@ -1,12 +1,12 @@
 -- Generated from TypeORM entities on branch feat/w1-tv2-8-entities-erd
--- Date: 2026-10-27
+-- Date: 2026-10-28
 -- Do not edit by hand — regenerate
 
 --
 -- PostgreSQL database dump
 --
 
-\restrict 7fhHbRhifym2HdrlnIh3PoQBQPTkXaZOcR8ZLaI0YgoTwMx97aMv1z8xthJKOEs
+\restrict KROoF3J8k4FLmtpCBL0OxK7cCuISDj4vlIJ84oP1lm4LJxjvTeLdfgdTWVaGZ73
 
 -- Dumped from database version 16.15 (Debian 16.15-1.pgdg12+2)
 -- Dumped by pg_dump version 16.15 (Debian 16.15-1.pgdg12+2)
@@ -351,6 +351,13 @@ ALTER TABLE ONLY public.products
 
 
 --
+-- Name: IDX_0002d3b065543ceb603d8aa983; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX "IDX_0002d3b065543ceb603d8aa983" ON public.support_tickets USING btree (product_id);
+
+
+--
 -- Name: IDX_0b1eb4f1f984aab3c481c48468; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -469,5 +476,5 @@ ALTER TABLE ONLY public.document_chunks
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 7fhHbRhifym2HdrlnIh3PoQBQPTkXaZOcR8ZLaI0YgoTwMx97aMv1z8xthJKOEs
+\unrestrict KROoF3J8k4FLmtpCBL0OxK7cCuISDj4vlIJ84oP1lm4LJxjvTeLdfgdTWVaGZ73
 

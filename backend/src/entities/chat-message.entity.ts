@@ -36,7 +36,7 @@ export class ChatMessage {
   @Column({ type: 'text' })
   content: string;
 
-  @Column({ type: 'jsonb', default: () => "'[]'" })
+  @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
   citations: Record<string, unknown>[];
 
   @Column({ name: 'safety_warning', type: 'text', nullable: true })

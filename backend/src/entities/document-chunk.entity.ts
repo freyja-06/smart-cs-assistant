@@ -32,7 +32,7 @@ export class DocumentChunk {
   @Column({ type: 'vector', length: 768 })
   embedding: number[];
 
-  @Column({ type: 'jsonb', default: () => "'{}'" })
+  @Column({ type: 'jsonb', default: () => "'{}'::jsonb" })
   metadata: Record<string, unknown>;
 
   @CreateDateColumn({ name: 'created_at' })

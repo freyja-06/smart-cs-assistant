@@ -36,6 +36,7 @@ export class SupportTicket {
   @JoinColumn({ name: 'user_id' })
   user: Relation<User>;
 
+  @Index()
   @Column({ name: 'product_id', type: 'uuid' })
   productId: string;
 
