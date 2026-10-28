@@ -43,8 +43,8 @@ export class AuthService {
     try {
       savedUser = await this.userRepository.save(user);
     } catch (error) {
-      // concurrent register with the same email hits the unique index
-      if (isUniqueViolation(error)) {
+      // concurrent register with the same email hits the unique constraint
+      if (isUniqueViolation(error, this.emailUniqueConstraint())) {
         throw new ConflictException('Email already registered');
       }
       throw error;
@@ -72,6 +72,13 @@ export class AuthService {
     return this.generateAuthResponse(user);
   }
 
+  // name TypeORM generated for the users.email unique constraint
+  private emailUniqueConstraint(): string | undefined {
+    return this.userRepository.metadata.uniques.find((unique) =>
+      unique.columns.some((column) => column.propertyName === 'email'),
+    )?.name;
+  }
+
   private async generateAuthResponse(user: User): Promise<AuthResponseDto> {
     const payload: JwtPayload = {
       sub: user.id,
@@ -93,9 +100,14 @@ export class AuthService {
   }
 }
 
-function isUniqueViolation(error: unknown): boolean {
-  return (
-    error instanceof QueryFailedError &&
-    (error.driverError as { code?: string }).code === '23505'
-  );
+function isUniqueViolation(
+  error: unknown,
+  constraint: string | undefined,
+): boolean {
+  if (!(error instanceof QueryFailedError)) return false;
+  const driverError = error.driverError as {
+    code?: string;
+    constraint?: string;
+  };
+  return driverError.code === '23505' && driverError.constraint === constraint;
 }

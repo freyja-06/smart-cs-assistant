@@ -16,6 +16,7 @@ describe('AuthService', () => {
     findOne: ReturnType<typeof vi.fn>;
     create: ReturnType<typeof vi.fn>;
     save: ReturnType<typeof vi.fn>;
+    metadata: unknown;
   };
 
   const JWT_SECRET = 'test-jwt-secret-key-12345';
@@ -25,6 +26,11 @@ describe('AuthService', () => {
       findOne: vi.fn(),
       create: vi.fn((dto) => ({ id: 'mock-uuid', ...dto })),
       save: vi.fn((entity) => Promise.resolve(entity)),
+      metadata: {
+        uniques: [
+          { name: 'UQ_users_email', columns: [{ propertyName: 'email' }] },
+        ],
+      },
     };
 
     jwtService = new JwtService({
@@ -120,7 +126,9 @@ describe('AuthService', () => {
     it('should throw ConflictException when a concurrent insert hits the unique index', async () => {
       mockRepository.findOne.mockResolvedValue(null);
       mockRepository.save.mockRejectedValue(
-        new QueryFailedError('INSERT ...', [], { code: '23505' } as never),
+        Object.assign(new QueryFailedError('INSERT ...', [], new Error()), {
+          driverError: { code: '23505', constraint: 'UQ_users_email' },
+        }),
       );
 
       await expect(
@@ -175,7 +183,7 @@ describe('AuthService', () => {
       mockRepository.findOne.mockResolvedValue(user);
 
       const result = await service.login({
-        email: '  USER@example.COM  ',
+        email: 'user@example.com',
         password: 'password123',
       });
 

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { ProductsModule } from './modules/products/products.module.js';
@@ -12,6 +13,8 @@ import { ENTITIES } from './entities/index.js';
     ConfigModule.forRoot({
       isGlobal: true,
     }),
+    // applied per controller with @UseGuards(ThrottlerGuard): 10 requests/min per IP
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 10 }]),
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
