@@ -4,7 +4,7 @@ import { MOCK_AUTH_ENABLED } from '../lib/authMode';
 import type { LoginRequest, LoginResponse, RegisterRequest, PasswordResetRequest } from '../types/auth';
 import { isUser } from '../types/auth';
 import { mockLogin, mockRegister } from './mockAuth';
-export { MOCK_CREDENTIALS } from './mockAuth';
+export { MOCK_CREDENTIALS, MOCK_ADMIN_CREDENTIALS } from './mockAuth';
 
 const normalizeEmail = (email: string) => email.trim().toLowerCase();
 const delay = () => new Promise(resolve => setTimeout(resolve, 350));
