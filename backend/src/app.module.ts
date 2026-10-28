@@ -4,8 +4,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { ProductsModule } from './modules/products/products.module.js';
-import { Product } from './database/entities/product.entity.js';
-import { User } from './database/entities/user.entity.js';
+import { ENTITIES } from './entities/index.js';
 
 @Module({
   imports: [
@@ -18,7 +17,7 @@ import { User } from './database/entities/user.entity.js';
       useFactory: (configService: ConfigService) => ({
         type: 'postgres',
         url: configService.get<string>('DATABASE_URL'),
-        entities: [Product, User],
+        entities: ENTITIES,
         synchronize: true, // Only for development! Use migrations in production
         logging: configService.get<string>('NODE_ENV') === 'development',
       }),

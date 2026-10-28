@@ -1,4 +1,11 @@
-import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn } from 'typeorm';
+import {
+  Entity,
+  Column,
+  PrimaryGeneratedColumn,
+  CreateDateColumn,
+  UpdateDateColumn,
+} from 'typeorm';
+import { UserRole } from './enums.js';
 
 @Entity('users')
 export class User {
@@ -11,10 +18,14 @@ export class User {
   @Column({ name: 'password_hash' })
   passwordHash: string;
 
-  @Column({ default: 'customer' })
-  role: string; // 'admin', 'customer', 'support'
+  @Column({
+    type: 'enum',
+    enum: UserRole,
+    default: UserRole.USER,
+  })
+  role: UserRole;
 
-  @Column({ name: 'full_name', nullable: true })
+  @Column({ name: 'full_name' })
   fullName: string;
 
   @CreateDateColumn({ name: 'created_at' })

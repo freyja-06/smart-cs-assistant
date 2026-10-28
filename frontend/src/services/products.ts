@@ -1,5 +1,5 @@
 import { api } from './api';
-import { Product, ProductsResponse } from '../types/product';
+import type { Product, ProductsResponse } from '../types/product';
 
 export const productsApi = {
   getAll: () => api.get<ProductsResponse>('/products'),

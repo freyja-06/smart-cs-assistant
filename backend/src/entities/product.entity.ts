@@ -1,4 +1,11 @@
-import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn, UpdateDateColumn } from 'typeorm';
+import {
+  Entity,
+  Column,
+  PrimaryGeneratedColumn,
+  CreateDateColumn,
+  UpdateDateColumn,
+} from 'typeorm';
+import { ProductCategory } from './enums.js';
 
 @Entity('products')
 export class Product {
@@ -11,8 +18,11 @@ export class Product {
   @Column()
   name: string;
 
-  @Column()
-  category: string; // 'washing_machine', 'air_conditioner', etc.
+  @Column({
+    type: 'enum',
+    enum: ProductCategory,
+  })
+  category: ProductCategory;
 
   @Column({ type: 'text', nullable: true })
   description: string;

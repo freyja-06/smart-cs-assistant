@@ -10,8 +10,8 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
-import { ProductsService } from './products.service';
-import { CreateProductDto, UpdateProductDto } from './dto/product.dto';
+import { ProductsService } from './products.service.js';
+import { CreateProductDto, UpdateProductDto } from './dto/product.dto.js';
 
 @ApiTags('products')
 @Controller('products')
