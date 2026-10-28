@@ -1,5 +1,11 @@
-import { IsString, IsNotEmpty, IsOptional, MaxLength, IsEnum } from 'class-validator';
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  IsString,
+  IsNotEmpty,
+  IsOptional,
+  MaxLength,
+  IsEnum,
+} from 'class-validator';
+import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { ProductCategory } from '../../../entities/enums.js';
 
 export class CreateProductDto {
@@ -15,7 +21,10 @@ export class CreateProductDto {
   @MaxLength(255)
   name: string;
 
-  @ApiProperty({ enum: ProductCategory, example: ProductCategory.WASHING_MACHINE })
+  @ApiProperty({
+    enum: ProductCategory,
+    example: ProductCategory.WASHING_MACHINE,
+  })
   @IsEnum(ProductCategory)
   @IsNotEmpty()
   category: ProductCategory;
@@ -32,32 +41,4 @@ export class CreateProductDto {
   manufacturer?: string;
 }
 
-export class UpdateProductDto {
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  @MaxLength(100)
-  modelCode?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  @MaxLength(255)
-  name?: string;
-
-  @ApiPropertyOptional({ enum: ProductCategory })
-  @IsEnum(ProductCategory)
-  @IsOptional()
-  category?: ProductCategory;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  description?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  @MaxLength(255)
-  manufacturer?: string;
-}
+export class UpdateProductDto extends PartialType(CreateProductDto) {}

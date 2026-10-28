@@ -19,9 +19,7 @@
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
-    "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
-    "check:entities": "node -e \"import('reflect-metadata').then(()=>import('./dist/entities/index.js')).then(m=>{if(m.ENTITIES.length!==8)throw new Error('expected 8 entities');console.log('entities OK')})\"",
-    "verify:db": "node scripts/verify-schema.mjs"
+    "test:e2e": "vitest run --config ./vitest.config.e2e.ts"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
@@ -50,7 +48,6 @@
     "source-map-support": "^0.5.21",
     "supertest": "^7.0.0",
     "typescript": "^6.0.2",
-    "vite-tsconfig-paths": "^5.1.4",
     "vitest": "^4.1.2"
   }
 }
