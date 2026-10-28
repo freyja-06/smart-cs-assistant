@@ -53,6 +53,74 @@ Tài liệu này mở rộng toàn bộ business logic (Auth, Ingestion, Chat/RA
 5. NestJS cập nhật `knowledge_documents.status` (`processing` → `completed`/`failed`) và `progress` (0-100%).
 6. Frontend polling `GET /documents/:id/status` để hiển thị Indexing Progress Bar.
 
+
+```mermaid
+
+flowchart TD
+    A([Admin đăng nhập]) --> B[Admin Dashboard]
+    B --> C[Chọn Product Model]
+    C --> D[Upload PDF / DOCX<br/>Manual hoặc Policy]
+
+    D --> E[Frontend gửi request<br/>NestJS Backend]
+    E --> F[Lưu file vào Disk / Volume]
+    F --> G[(PostgreSQL<br/>knowledge_documents)]
+    G --> H["status = pending<br/>progress = 0%"]
+
+    H --> I[Trả HTTP 202 Accepted]
+    I --> J[Frontend hiển thị<br/>Indexing Progress Bar]
+
+    H -. Khởi chạy tác vụ nền .-> K["Background Task<br/>Cùng NestJS Process"]
+    K --> L{Định dạng file?}
+    L -->|PDF| M[pdf-parse]
+    L -->|DOCX| N[mammoth]
+
+    M --> O[Trích xuất nội dung]
+    N --> O
+    O --> P[Chunking theo cấu trúc<br/>tiêu đề và nội dung]
+    P --> Q[Gắn metadata cho từng chunk<br/>product_model, category, doc_type<br/>page_number, file_name, section_title]
+
+    Q --> R["Cập nhật status = processing"]
+    R --> S[Chia chunks thành batches]
+    S --> T["POST /api/v1/ingest<br/>AI Service"]
+
+    T --> U[Embedding Factory]
+    U --> V{Embedding Provider}
+    V -->|ShopAIKey| W[Embedding API]
+    V -->|Ollama| X[Local Embedding Model]
+
+    W --> Y[(PostgreSQL + pgvector<br/>document_chunks)]
+    X --> Y
+
+    Y --> Z{Còn batch?}
+    Z -->|Có| S
+    Z -->|Không| AA["NestJS cập nhật<br/>status = completed<br/>progress = 100%"]
+
+    T -. Lỗi xử lý .-> AB["status = failed<br/>Lưu thông tin lỗi"]
+
+    K -. Lỗi đọc / chunking .-> AB
+
+    J --> AC["Polling GET<br/>/documents/:id/status"]
+    AC --> AD[(Đọc trạng thái<br/>và progress từ DB)]
+    AD --> AE[Frontend cập nhật Progress Bar]
+    AE --> AF{Trạng thái cuối?}
+    AF -->|pending / processing| AC
+    AF -->|completed| AG([Hiển thị thành công])
+    AF -->|failed| AH([Hiển thị lỗi])
+
+    classDef frontend fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef backend fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef storage fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef ai fill:#f3e8ff,stroke:#9333ea,color:#581c87
+    classDef error fill:#fee2e2,stroke:#dc2626,color:#991b1b
+
+    class A,B,C,D,J,AC,AE,AG,AH frontend
+    class E,F,K,L,M,N,O,P,Q,R,S,AA backend
+    class G,H,AD,Y storage
+    class T,U,V,W,X ai
+    class AB error
+
+
+```
 ### Flow B — Khách hàng chat & chẩn đoán lỗi (Chat & Diagnosis)
 
 1. User đăng nhập (JWT) → vào Chat Portal → gửi câu hỏi (ví dụ: *"Máy giặt Inverter của tôi báo lỗi E10 và không xả nước"*).
