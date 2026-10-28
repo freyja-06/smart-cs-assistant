@@ -4,6 +4,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { ProductsModule } from './modules/products/products.module.js';
+import { AuthModule } from './modules/auth/auth.module.js';
 import { ENTITIES } from './entities/index.js';
 
 @Module({
@@ -22,6 +23,7 @@ import { ENTITIES } from './entities/index.js';
         logging: configService.get<string>('NODE_ENV') === 'development',
       }),
     }),
+    AuthModule,
     ProductsModule,
   ],
   controllers: [AppController],
