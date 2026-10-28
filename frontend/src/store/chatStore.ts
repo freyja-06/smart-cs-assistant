@@ -1,0 +1,59 @@
+import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
+import type { ChatMessage, ChatMessageStatus } from '../types/chat';
+
+const MAX_MESSAGES = 100;
+interface ChatState {
+  threads: Record<string, ChatMessage[]>;
+  startTurn: (owner: string, question: string) => string;
+  appendToken: (owner: string, id: string, content: string) => void;
+  finish: (owner: string, id: string, status: ChatMessageStatus) => void;
+  clear: (owner: string) => void;
+}
+const isMessage = (value: unknown): value is ChatMessage => {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Partial<ChatMessage>;
+  return typeof item.id === 'string' && typeof item.content === 'string' &&
+    typeof item.createdAt === 'string' && ['user', 'assistant'].includes(item.role ?? '') &&
+    ['complete', 'streaming', 'stopped', 'error'].includes(item.status ?? '');
+};
+export const useChatStore = create<ChatState>()(persist((set) => ({
+  threads: {},
+  startTurn: (owner, question) => {
+    const id = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
+    set(state => ({
+      threads: { ...state.threads, [owner]: [
+        ...(state.threads[owner] ?? []).slice(-(MAX_MESSAGES - 2)),
+        { id: crypto.randomUUID(), role: 'user', content: question, status: 'complete', createdAt },
+        { id, role: 'assistant', content: '', status: 'streaming', createdAt },
+      ] },
+    }));
+    return id;
+  },
+  appendToken: (owner, id, content) => set(state => ({
+    threads: { ...state.threads, [owner]: (state.threads[owner] ?? []).map(message =>
+      message.id === id && message.status === 'streaming'
+        ? { ...message, content: message.content + content } : message) },
+  })),
+  finish: (owner, id, status) => set(state => ({
+    threads: { ...state.threads, [owner]: (state.threads[owner] ?? []).map(message =>
+      message.id === id && message.status === 'streaming' ? { ...message, status } : message) },
+  })),
+  clear: owner => set(state => ({ threads: { ...state.threads, [owner]: [] } })),
+}), {
+  name: 'smart-cs-mock-chat',
+  storage: createJSONStorage(() => sessionStorage),
+  partialize: state => ({ threads: state.threads }),
+  merge: (saved, current) => {
+    const raw = (saved as { threads?: unknown } | undefined)?.threads;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return current;
+    const threads: Record<string, ChatMessage[]> = {};
+    for (const [owner, messages] of Object.entries(raw)) {
+      if (!Array.isArray(messages)) continue;
+      threads[owner] = messages.filter(isMessage).slice(-MAX_MESSAGES).map(message =>
+        message.status === 'streaming' ? { ...message, status: 'stopped' } : message);
+    }
+    return { ...current, threads };
+  },
+}));

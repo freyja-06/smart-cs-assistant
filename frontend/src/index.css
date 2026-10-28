@@ -1,9 +1,13 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
-
+@import "tailwindcss";
 @layer base {
-  body {
-    @apply bg-gray-50 text-gray-900;
-  }
+  :root { font-family: 'Segoe UI', Arial, sans-serif; color: #243245; background: #f7f5f2; font-synthesis: none; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; }
+  body { margin: 0; min-width: 320px; }
+  button, input { font: inherit; }
+  button, a, input { -webkit-tap-highlight-color: transparent; }
+  button { cursor: pointer; }
+  button:disabled { cursor: wait; opacity: .65; }
+  a { text-decoration: none; }
+  button, a, input { outline-offset: 4px; }
+  :focus-visible { outline: 2px solid #8e6b49; }
+  ::selection { background: #cfb69d; color: #243245; }
 }
