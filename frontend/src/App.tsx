@@ -22,6 +22,7 @@ export function AppRoutes() {
     <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
       <Route path="/admin" element={<AdminLayout />}>
         <Route index element={<Navigate to="/admin/products" replace />} />
+        <Route path="chat" element={<Chat />} />
         <Route path="products" element={<AdminProducts />} />
         <Route path="documents" element={<AdminDocuments />} />
         <Route path="tickets" element={<AdminTickets />} />

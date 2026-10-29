@@ -38,13 +38,13 @@ async function renderPath(path: string) {
   await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}><AppRoutes /><LocationProbe /></MemoryRouter></QueryClientProvider>));
 }
 const currentPath = () => container.querySelector('output')?.getAttribute('data-path');
-it.each(['/chat', '/my-tickets', '/admin/products', '/admin/documents', '/admin/tickets'])('requires login for %s', async path => {
+it.each(['/admin/chat', '/chat', '/my-tickets', '/admin/products', '/admin/documents', '/admin/tickets'])('requires login for %s', async path => {
   await renderPath(path);
   expect(currentPath()).toBe('/login');
   expect(container.querySelector('output')?.getAttribute('data-from')).toBe(path);
   expect(container.querySelector('[aria-label="Đăng xuất"]')).toBeNull();
 });
-it.each(['/admin', '/admin/products', '/admin/documents', '/admin/tickets', '/admin/unknown'])('redirects user away from %s', async path => {
+it.each(['/admin/chat', '/admin', '/admin/products', '/admin/documents', '/admin/tickets', '/admin/unknown'])('redirects user away from %s', async path => {
   signIn('user'); await renderPath(path);
   expect(currentPath()).toBe('/chat');
   expect(container.querySelector('[aria-label="Điều hướng quản trị"]')).toBeNull();
@@ -98,4 +98,25 @@ it('validates credentials and restricts legacy migration to mock users', () => {
   expect(restoreUser(legacy)).toBeNull();
   expect(restoreUser(legacy, true)?.role).toBe('user');
   expect(restoreUser({ ...legacy, role: 'owner' }, true)).toBeNull();
+});
+
+it.each(['/admin/chat', '/admin/chat/'])('renders admin chat with its own navigation and chat sizing at %s', async path => {
+  signIn('admin'); await renderPath(path);
+  expect(currentPath()).toBe(path);
+  expect(container.textContent).toContain('Chat thử nghiệm');
+  expect(container.querySelector('.workspace-chat')).not.toBeNull();
+  expect(container.querySelector('[aria-label="Điều hướng quản trị"] a[href="/admin/chat"]')).not.toBeNull();
+  expect(container.querySelector('[aria-label="Điều hướng khách hàng"]')).toBeNull();
+});
+it('opens chat from the admin menu and logs out from chat', async () => {
+  signIn('admin'); await renderPath('/admin/products');
+  await act(async () => (container.querySelector('a[href="/admin/chat"]') as HTMLAnchorElement).click());
+  expect(currentPath()).toBe('/admin/chat');
+  await act(async () => (container.querySelector('[aria-label="Đăng xuất"]') as HTMLButtonElement).click());
+  expect(currentPath()).toBe('/login');
+  expect(container.textContent).not.toContain('Chat thử nghiệm');
+});
+it('preserves the admin chat return destination only for admin', () => {
+  expect(postLoginDestination('admin', '/admin/chat')).toBe('/admin/chat');
+  expect(postLoginDestination('user', '/admin/chat')).toBe('/chat');
 });
