@@ -29,8 +29,10 @@ async function bootstrap() {
     .setTitle('Smart CS Assistant API')
     .setDescription('Backend API for Smart Customer Support & Knowledge Base')
     .setVersion('1.0')
+    .addTag('auth')
     .addTag('products')
     .addTag('health')
+    .addBearerAuth()
     .build();
   const document = SwaggerModule.createDocument(app, config);
   SwaggerModule.setup('api/docs', app, document);
