@@ -23,12 +23,12 @@ Request:
     "id": "user-123",
     "email": "agent@example.com",
     "full_name": "Nguyen Van A",
-    "role": "agent"
+    "role": "user"
   }
 }
 ```
 401 response proposal: { "message": "Invalid credentials" }.
-User id is a string; role values must be agreed with TV2. The frontend does not implement role-based authorization yet.
+User id is a string; the only accepted roles are admin and user. ProtectedRoute enforces the corresponding frontend layout.
 If TV2 uses a different envelope, adapt src/services/auth.ts.
 No refresh-token endpoint is assumed.
 
@@ -43,7 +43,7 @@ Tokens in localStorage are accessible to JavaScript: avoid unsafe HTML and never
 ## Manual acceptance
 1. Visit /products while logged out: redirected to /login.
 2. Wrong mock password: error, no session.
-3. Correct mock login: returns to original route; use / for the backend-independent home.
+3. Correct mock login: returns to original route; use /overview for the backend-independent overview.
 4. Reload: still signed in. Logout: returns to login; browser Back cannot access protected content.
 5. Logout in another tab: protected page returns to login.
 6. With mock disabled, test real login against the contract, inspect Bearer header, then return 401 for a protected request: session clears.
@@ -72,3 +72,24 @@ Email delivery and actual password reset require backend implementation.
 
 ### Additional checks
 Run npm test. Manually check mismatched confirmation, duplicate registration, switching between auth pages, signing in with a registered demo user after a page reload, recovery acknowledgement, and desktop/mobile layout.
+
+## Role layouts (Login/Register & ProtectedRoute task)
+- Login/Register use Tailwind utilities, per-field validation, accessible errors and disabled/loading submit states.
+- admin: /admin/products, /admin/documents, /admin/tickets (AdminLayout).
+- user: /chat, /my-tickets (CustomerLayout); /products and /overview remain available.
+- A user opening any /admin/* URL is redirected to /chat. Admins opening customer URLs return to /admin/products.
+- Logged-out protected routes redirect to /login and preserve the destination only if allowed for the eventual role.
+- / and unknown URLs resolve to the current role's home. Logout removes the session and private query cache.
+- Demo customer: demo@example.com / Demo123!; demo admin: admin@example.com / Admin123!.
+- Registration always creates a user, never an admin. Built-in demo emails are reserved.
+- Old local mock sessions/accounts with role agent migrate to user. Real API responses with unknown roles are rejected.
+- Admin products displays clearly marked mock records in development. Documents, admin tickets and my-tickets provide route/layout skeletons; CRUD, upload, ticket creation/replies and backend integration belong to subsequent tasks.
+- Frontend guards are navigation controls. The backend must validate JWT and roles on each protected endpoint.
+
+### Role acceptance checks
+1. Signed out: open /chat or an admin URL; see Login.
+2. Login as customer; open /admin/products, /admin/documents, /admin/tickets or /admin/unknown; return to /chat with customer navigation.
+3. Login as admin; check all three admin pages and reload; session and role remain.
+4. Logout and use browser Back; protected content must remain inaccessible.
+5. Register with invalid email, short/mismatched passwords; inspect inline errors. A valid demo registration signs in as user.
+6. Run npm test, npm run lint and npm run build. Mock mode is development-only; preview/production requires the real API.

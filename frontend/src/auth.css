@@ -73,3 +73,4 @@
 .auth-success .primary-button,.auth-success .secondary-button{margin-top:7px;max-width:100%;white-space:normal}
 .demo-heading strong{font-size:.9375rem;font-weight:600}
 @media(max-width:600px){.auth-navigation{justify-content:center;margin-top:22px}.auth-navigation a{flex:1}.auth-success{padding:22px 17px}}
+@media(max-width:600px){.sidebar nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.sidebar nav a{min-width:0;justify-content:center;padding:9px 6px;font-size:14px}.breadcrumb{min-width:0;flex-wrap:wrap}.workspace-body{min-width:0}}
