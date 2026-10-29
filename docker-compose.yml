@@ -29,7 +29,6 @@ services:
     container_name: smart-cs-ai-service
     environment:
       - DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/smart_cs_db
-      - GOOGLE_API_KEY=${GOOGLE_API_KEY}
       - OPENAI_API_KEY=${OPENAI_API_KEY}
     ports:
       - "8000:8000"

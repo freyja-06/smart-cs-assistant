@@ -4,10 +4,11 @@ Application configuration.
 Reads settings from environment variables / .env file.
 Uses @lru_cache so .env is loaded only once per process.
 
-Supports multiple LLM providers:
+Supports multiple LLM providers (no Google API key required):
     - ollama (local, free, no API key)
-    - google  (Google GenAI / Gemini)
-    - other   (OpenAI-compatible API endpoints)
+    - other  (OpenAI-compatible API endpoints)
+
+Embeddings always run through Ollama (local, free, no API key).
 """
 
 from functools import lru_cache
@@ -25,15 +26,11 @@ class Settings(BaseSettings):
     debug: bool = False
 
     # ── LLM Provider ────────────────────────────────────
-    llm_provider: Literal["ollama", "google", "other"] = "other"
+    llm_provider: Literal["ollama", "other"] = "other"
 
     # ── Ollama ───────────────────────────────────────────
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama3.2"
-
-    # ── Google GenAI ─────────────────────────────────────
-    google_api_key: str = ""
-    google_model: str = "gemini-2.5-flash"
 
     # ── Other Provider (OpenAI-compatible) ──────────────
     other_api_key: str = ""
@@ -45,9 +42,7 @@ class Settings(BaseSettings):
     llm_max_tokens: int = 2048
     llm_timeout: int = 30  # seconds
 
-    # ── Embedding ────────────────────────────────────────
-    embedding_provider: Literal["ollama", "google"] = "google"
-    embedding_model: str = "models/text-embedding-004"
+    # ── Embedding (Ollama only) ──────────────────────────
     ollama_embedding_model: str = "nomic-embed-text"
 
     # ── Server ───────────────────────────────────────────
@@ -59,6 +54,9 @@ class Settings(BaseSettings):
         "env_file": ".env",
         "env_file_encoding": "utf-8",
         "case_sensitive": False,
+        # Bỏ qua biến môi trường cũ (GOOGLE_API_KEY, EMBEDDING_PROVIDER, ...)
+        # để deployment không crash sau khi gỡ provider Google.
+        "extra": "ignore",
     }
 
 

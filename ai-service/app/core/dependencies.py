@@ -6,9 +6,7 @@ When adding a new agent:
     2. Change get_agent_service() below → return YourNewAgent(get_settings())
     3. DONE. No other file is affected.
 
-When swapping embedding provider:
-    1. Change EMBEDDING_PROVIDER in .env (or get_embedding_service below)
-    2. DONE.
+Embeddings always use the local Ollama service (no external API key).
 
 This is the single point of change for the entire service.
 """
@@ -34,19 +32,7 @@ def get_agent_service() -> AgentService:
 
 @lru_cache
 def get_embedding_service() -> BaseEmbeddingService:
-    """
-    Singleton embedding service.
+    """Singleton Ollama embedding service (local, no API key)."""
+    from app.services.embedding import OllamaEmbeddingService
 
-    Provider is determined by EMBEDDING_PROVIDER in .env.
-    """
-    settings = get_settings()
-
-    if settings.embedding_provider == "ollama":
-        from app.services.embedding import OllamaEmbeddingService
-
-        return OllamaEmbeddingService(settings)
-
-    else:  # google (default)
-        from app.services.embedding import GoogleEmbeddingService
-
-        return GoogleEmbeddingService(settings)
+    return OllamaEmbeddingService(get_settings())

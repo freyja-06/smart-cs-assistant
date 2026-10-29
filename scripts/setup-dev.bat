@@ -27,7 +27,7 @@ if not exist frontend\.env (
 echo ✅ Environment files created!
 echo.
 echo 📦 Next steps:
-echo 1. Edit .env and add your GOOGLE_API_KEY
+echo 1. Edit .env and add your OTHER_API_KEY (or use Ollama)
 echo 2. Run: docker-compose up --build
 echo 3. Access:
 echo    - Frontend: http://localhost:5173

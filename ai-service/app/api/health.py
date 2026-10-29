@@ -25,6 +25,6 @@ async def health(settings: Settings = Depends(get_settings)) -> HealthResponse:
         model=(
             settings.ollama_model
             if settings.llm_provider == "ollama"
-            else settings.google_model
+            else settings.other_model
         ),
     )

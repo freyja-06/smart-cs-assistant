@@ -38,8 +38,12 @@ chmod +x scripts/setup-dev.sh
 
 Edit `.env` file:
 ```env
-GOOGLE_API_KEY=your-actual-google-api-key-here
+OTHER_API_KEY=your-actual-api-key-here
+OTHER_BASE_URL=https://api.shopaikey.com/v1
+OTHER_MODEL=gpt-4o-mini
 ```
+
+Hoặc dùng Ollama local (không cần API key): set `LLM_PROVIDER=ollama`.
 
 ### 3. Start Everything
 
@@ -127,7 +131,7 @@ smart-cs-assistant/
 1. **Document Embedding** (Week 2)
    - Implement `POST /api/v1/embedding` endpoint
    - Accept document text, return vector embeddings
-   - Use Google Gemini or OpenAI embeddings
+   - Use Ollama embeddings (`nomic-embed-text`, local, no API key)
 
 2. **Vector Storage** (Week 2)
    - Create pgvector table for document chunks
@@ -340,7 +344,7 @@ uv run fastapi dev src/main.py  # Runs on port 8000
 
 @app.post("/api/v1/embedding")
 async def create_embedding(text: str):
-    # Use Google Gemini or OpenAI
+    # Use Ollama embeddings (local, no API key)
     embeddings = embed_model.encode(text)
     return {"embeddings": embeddings.tolist()}
 ```
@@ -405,7 +409,7 @@ docker logs smart-cs-postgres
 
 ### "AI Service won't start"
 ```bash
-# Check you added GOOGLE_API_KEY in .env
+# Check LLM_PROVIDER / OTHER_API_KEY (hoặc Ollama) in .env
 docker-compose logs ai-service
 ```
 
