@@ -2,7 +2,7 @@
 
 **Status**: ✅ Ready to Run  
 **Date**: 2026-10-24  
-**Commit**: `666f3a5` - Phase 1 Implementation
+**Commit**: `666f3a5` - Phase 1 Implementation (Synchronized API Contracts)
 
 ---
 
@@ -10,10 +10,10 @@
 
 A **fully working skeleton** of your Smart CS Assistant with:
 
-✅ **NestJS Backend** - Products API with CRUD operations  
-✅ **React Frontend** - Product listing page with Tailwind CSS  
-✅ **FastAPI AI Service** - Health check ready for Phase 2  
-✅ **PostgreSQL + pgvector** - Database ready for RAG  
+✅ **NestJS Backend** - Auth (`JWT` + `RBAC`) & Products API with full CRUD operations (`GET`, `POST`, `PATCH`, `DELETE /api/v1/products`)  
+✅ **React Frontend** - Customer & Admin portals with Tailwind CSS, Zustand Auth Store, and React Query  
+✅ **FastAPI AI Service** - Health check ready for Phase 2 (`/api/v1/ingest`, `/api/v1/chat/stream`)  
+✅ **PostgreSQL + pgvector** - Database ready for RAG (8-table ERD with `ENUM` types)  
 ✅ **Docker Compose** - All services orchestrated  
 ✅ **Complete Documentation** - Ready for your team
 
@@ -34,11 +34,24 @@ chmod +x scripts/setup-dev.sh
 ./scripts/setup-dev.sh
 ```
 
-### 2. Add Your API Key
+### 2. Configure `.env` and `frontend/.env`
 
-Edit `.env` file:
+Edit root `.env` (and `backend/.env`):
 ```env
-GOOGLE_API_KEY=your-actual-google-api-key-here
+OTHER_API_KEY=your-actual-api-key-here
+OTHER_BASE_URL=https://api.shopaikey.com/v1
+OTHER_MODEL=gpt-4o-mini
+
+SEED_ADMIN_EMAIL=admin@smartcs.com
+SEED_ADMIN_PASSWORD=Admin@123456
+SEED_USER_PASSWORD=User@123456
+```
+*(Hoặc dùng Ollama local không cần API key: set `LLM_PROVIDER=ollama`)*
+
+Ensure `frontend/.env` disables mock auth so Frontend calls the real NestJS Backend:
+```env
+VITE_API_URL=http://localhost:3000/api/v1
+VITE_MOCK_AUTH=false
 ```
 
 ### 3. Start Everything
@@ -74,7 +87,7 @@ chmod +x scripts/seed-products.sh
 ./scripts/seed-products.sh
 ```
 
-Log in and refresh http://localhost:5173 to view products!
+Log in and refresh http://localhost:5173 to view and manage products!
 
 ---
 
@@ -84,19 +97,21 @@ Log in and refresh http://localhost:5173 to view products!
 smart-cs-assistant/
 ├── frontend/           # React + Vite + Tailwind
 │   ├── src/
-│   │   ├── pages/     # ProductList.tsx (✅ Working)
-│   │   ├── services/  # API layer
-│   │   └── types/     # TypeScript types
+│   │   ├── pages/     # ProductList.tsx, CustomerChat.tsx, admin/AdminProducts.tsx
+│   │   ├── services/  # API layer (auth.ts, products.ts, api.ts)
+│   │   ├── store/     # authStore.ts (Zustand)
+│   │   └── types/     # TypeScript types (auth.ts, product.ts)
 │   └── Dockerfile
 │
 ├── backend/           # NestJS + TypeORM
 │   ├── src/
 │   │   ├── database/
 │   │   │   └── entities/
-│   │   │       ├── product.entity.ts (✅ Complete)
-│   │   │       └── user.entity.ts (Ready for Phase 2)
+│   │   │       ├── product.entity.ts (✅ Complete with ENUM category)
+│   │   │       └── user.entity.ts (✅ Complete with ENUM role)
 │   │   └── modules/
-│   │       └── products/  (✅ Full CRUD)
+│   │       ├── auth/      (✅ Login & Register with snake_case contract)
+│   │       └── products/  (✅ Full CRUD with Admin RBAC guard)
 │   └── Dockerfile
 │
 ├── ai-service/        # FastAPI + LangGraph
@@ -107,7 +122,8 @@ smart-cs-assistant/
 │
 ├── docs/
 │   ├── superpowers/specs/
-│   │   └── 2026-10-24-progressive-integration-architecture.md
+│   │   ├── 2026-10-24-progressive-integration-architecture.md
+│   │   └── 2026-10-26-business-logic-tech-stack-design.md
 │   ├── QUICKSTART.md       # Detailed guide for team
 │   ├── PHASE1_CHECKLIST.md # Verification checklist
 │   └── PHASE1_SUMMARY.md   # Implementation summary
@@ -125,34 +141,23 @@ smart-cs-assistant/
 
 ## 🎯 What Each Team Member Can Do Now
 
-### TV1 (You - AI Specialist)
+### TV1 (AI Specialist)
 
 **Your workspace**: `ai-service/`
 
 **You can start Phase 2 immediately:**
 
-1. **Document Embedding** (Week 2)
-   - Implement `POST /api/v1/embedding` endpoint
-   - Accept document text, return vector embeddings
-   - Use Google Gemini or OpenAI embeddings
+1. **Document Ingestion & Embedding** (Week 2)
+   - Implement `POST /api/v1/ingest` (Internal REST API called by Backend)
+   - Accept document chunks + metadata, generate vector embeddings (768 dims), and store in `document_chunks`
 
-2. **Vector Storage** (Week 2)
-   - Create pgvector table for document chunks
-   - Implement semantic search function
-   - Test similarity search queries
+2. **Vector Storage & Hybrid Search** (Week 2)
+   - Query `document_chunks` using pgvector + keyword matching
+   - Expose 4 MCP tools: `search_user_manuals`, `lookup_error_code`, `check_warranty_policy`, `create_support_ticket`
 
-3. **RAG Pipeline** (Week 2-3)
-   - Build document chunking logic
-   - Implement retrieval function
-   - Create LangGraph agent for chat
-
-**Your API endpoints** (what backend will call):
-```python
-POST /api/v1/embedding        # Create embeddings
-POST /api/v1/search           # Semantic search
-POST /api/v1/chat             # AI chat endpoint
-GET  /api/v1/documents/{id}   # Get document
-```
+3. **RAG Pipeline & Streaming Chat** (Week 2-3)
+   - Build LangGraph single ReAct Agent node
+   - Expose `POST /api/v1/chat/stream` (SSE)
 
 ### TV2 (Backend Developer)
 
@@ -160,27 +165,20 @@ GET  /api/v1/documents/{id}   # Get document
 
 **They can start:**
 
-1. **Authentication Module** (Week 2)
-   - JWT-based login/register
-   - Password hashing with bcrypt
-   - Auth guards for protected routes
+1. **Authentication & Products Verification** (Week 2)
+   - Ensure `POST /api/v1/auth/login` returns `{ access_token, token_type: 'bearer', user: { id, email, full_name, role } }`
+   - Ensure `POST /api/v1/auth/register` accepts `{ full_name, email, password }` and returns `201` (or `409` on duplicate email)
+   - Ensure `POST`, `PATCH`, `DELETE /api/v1/products/:id` enforce `@Roles('admin')` (`403 Forbidden` for `user`)
 
 2. **Documents Module** (Week 2-3)
-   - Upload PDF/DOCX files
-   - Store metadata in PostgreSQL
-   - Send to AI Service for embedding
+   - Upload PDF/DOCX files (`POST /api/v1/documents/upload`)
+   - Store metadata in PostgreSQL and call `POST /api/v1/ingest` on AI Service
+   - Expose `GET /api/v1/documents/:id/status` and `GET /api/v1/documents`
 
-3. **Tickets Module** (Week 2-3)
-   - CRUD for support tickets
-   - Status management (open, in_progress, closed)
-   - Assign to agents
-
-**Example pattern** (already working in Products):
-```typescript
-// backend/src/modules/documents/documents.module.ts
-// Copy the structure from products.module.ts
-// Just replace "Product" with "Document"
-```
+3. **Tickets & Chat Proxy Module** (Week 2-3)
+   - SSE proxy `POST /api/v1/chat/stream` and history `GET /api/v1/conversations/:id/messages`
+   - Ticket confirmation `POST /api/v1/tickets/confirm` (for `user` role)
+   - Ticket management `GET /api/v1/tickets`, `PATCH /api/v1/tickets/:id/status`, and thread `GET/POST /api/v1/tickets/:id/messages`
 
 ### TV3 (Frontend Developer)
 
@@ -188,28 +186,18 @@ GET  /api/v1/documents/{id}   # Get document
 
 **They can start:**
 
-1. **Authentication Pages** (Week 2)
-   - Login page
-   - Register page
-   - Protected routes
+1. **Authentication & Role Layouts** (Week 2)
+   - `user`: `/products`, `/chat`, `/tickets` (`CustomerLayout`)
+   - `admin`: `/admin/products`, `/admin/documents`, `/admin/tickets`, `/admin/chat` (`AdminLayout`)
 
 2. **Admin Dashboard** (Week 2-3)
-   - Sidebar navigation
-   - Product management (edit/delete)
-   - Document upload interface
+   - Full Product CRUD in `AdminProducts.tsx` (`GET`, `POST`, `PATCH`, `DELETE /api/v1/products`)
+   - Document upload interface + indexing progress polling
+   - RAG testing chat at `/admin/chat`
 
-3. **Chat Widget** (Week 3)
-   - Floating chat button
-   - Chat interface
-   - Message history
-
-**Example pattern** (already working):
-```typescript
-// frontend/src/pages/ProductList.tsx shows how to:
-// 1. Fetch data from API
-// 2. Handle loading/error states
-// 3. Display in a responsive grid
-```
+3. **Customer Portal & Ticket Confirmation** (Week 3)
+   - Streaming chat interface with citations and safety warnings
+   - Confirm ticket creation button (`POST /api/v1/tickets/confirm`) when AI emits `suggested_action: "create_ticket"`
 
 ---
 
@@ -227,9 +215,20 @@ curl http://localhost:8000/health
 
 ### API Testing
 
-**Create a product:**
+**Login as Admin to get Bearer Token:**
+```bash
+curl -X POST http://localhost:3000/api/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "admin@smartcs.com",
+    "password": "Admin@123456"
+  }'
+```
+
+**Create a product (Admin only):**
 ```bash
 curl -X POST http://localhost:3000/api/v1/products \
+  -H "Authorization: Bearer <ACCESS_TOKEN>" \
   -H "Content-Type: application/json" \
   -d '{
     "modelCode": "TEST-123",
@@ -240,223 +239,33 @@ curl -X POST http://localhost:3000/api/v1/products \
   }'
 ```
 
-**List all products:**
+**Update a product (Admin only):**
 ```bash
-curl http://localhost:3000/api/v1/products
+curl -X PATCH http://localhost:3000/api/v1/products/<PRODUCT_ID> \
+  -H "Authorization: Bearer <ACCESS_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Updated Product Name"
+  }'
 ```
 
-### Database Access
-
+**Delete a product (Admin only):**
 ```bash
-# Connect to PostgreSQL
-docker exec -it smart-cs-postgres psql -U postgres -d smart_cs_db
+curl -X DELETE http://localhost:3000/api/v1/products/<PRODUCT_ID> \
+  -H "Authorization: Bearer <ACCESS_TOKEN>"
+```
 
-# Inside psql:
-\dt                      # List tables
-SELECT * FROM products;  # View products
-SELECT * FROM pg_extension WHERE extname = 'vector';  # Check pgvector
-\q                       # Exit
+**List all products (Authenticated User or Admin):**
+```bash
+curl http://localhost:3000/api/v1/products \
+  -H "Authorization: Bearer <ACCESS_TOKEN>"
 ```
 
 ---
 
-## 🔧 Common Commands
+## 6. API Contracts giữa các Service (Chuẩn hóa `/api/v1`)
 
-### Start/Stop Services
-
-```bash
-# Start all services
-docker-compose up
-
-# Start in background
-docker-compose up -d
-
-# Stop all services
-docker-compose down
-
-# Restart a specific service
-docker-compose restart backend
-
-# View logs
-docker-compose logs -f backend
-```
-
-### Development Mode (Without Docker)
-
-**Backend:**
-```bash
-cd backend
-npm install
-npm run start:dev  # Runs on port 3000
-```
-
-**Frontend:**
-```bash
-cd frontend
-npm install
-npm run dev  # Runs on port 5173
-```
-
-**AI Service:**
-```bash
-cd ai-service
-uv sync
-uv run fastapi dev src/main.py  # Runs on port 8000
-```
-
----
-
-## 📚 Documentation
-
-**Must-read for team:**
-- [QUICKSTART.md](./docs/QUICKSTART.md) - Detailed setup for each role
-- [Architecture Spec](./docs/superpowers/specs/2026-10-24-progressive-integration-architecture.md) - Full system design
-- [PHASE1_CHECKLIST.md](./docs/PHASE1_CHECKLIST.md) - Verification steps
-
-**API Documentation** (when running):
-- Backend Swagger: http://localhost:3000/api/docs
-- AI Service FastAPI: http://localhost:8000/docs
-
----
-
-## 🎓 Next Steps for You (TV1)
-
-### Immediate (This Week)
-
-1. **Test the skeleton:**
-   ```bash
-   docker-compose up
-   ```
-
-2. **Share with team:**
-   ```bash
-   git push origin develop
-   ```
-   Tell TV2 and TV3 to pull and run setup scripts
-
-3. **Plan Phase 2 tasks:**
-   - Review `docs/PHASE1_CHECKLIST.md` → "Next Steps (Phase 2)"
-   - Assign specific features to each team member
-   - Set up daily standup schedule
-
-### Week 2 Goals (Your Focus)
-
-**Task 1: Document Embedding API** (2-3 days)
-```python
-# ai-service/src/main.py
-
-@app.post("/api/v1/embedding")
-async def create_embedding(text: str):
-    # Use Google Gemini or OpenAI
-    embeddings = embed_model.encode(text)
-    return {"embeddings": embeddings.tolist()}
-```
-
-**Task 2: Vector Storage** (2-3 days)
-```sql
--- Create table for document chunks
-CREATE TABLE document_chunks (
-    id SERIAL PRIMARY KEY,
-    document_id INT,
-    content TEXT,
-    embedding vector(768),  -- pgvector type
-    metadata JSONB
-);
-
--- Create index for similarity search
-CREATE INDEX ON document_chunks 
-USING ivfflat (embedding vector_cosine_ops);
-```
-
-**Task 3: Semantic Search** (1-2 days)
-```python
-@app.post("/api/v1/search")
-async def semantic_search(query: str, top_k: int = 5):
-    query_embedding = embed_model.encode(query)
-    # Find similar chunks using pgvector
-    results = await db.execute(
-        "SELECT * FROM document_chunks "
-        "ORDER BY embedding <=> $1 LIMIT $2",
-        query_embedding, top_k
-    )
-    return results
-```
-
----
-
-## 🆘 Troubleshooting
-
-### "Port already in use"
-```bash
-# Check what's using the port
-netstat -ano | findstr :3000
-
-# Kill it or change port in docker-compose.yml
-```
-
-### "Cannot connect to database"
-```bash
-# Check if PostgreSQL is running
-docker ps | grep postgres
-
-# View logs
-docker logs smart-cs-postgres
-```
-
-### "Frontend shows blank page"
-```bash
-# Check browser console for errors
-# Verify backend is running: http://localhost:3000/api/v1/health
-# Check VITE_API_URL in frontend/.env
-```
-
-### "AI Service won't start"
-```bash
-# Check you added GOOGLE_API_KEY in .env
-docker-compose logs ai-service
-```
-
----
-
-## ✨ Success Metrics
-
-✅ **Infrastructure**: All 4 services running  
-✅ **Backend**: Products API working  
-✅ **Frontend**: Products displaying  
-✅ **Database**: pgvector installed  
-✅ **Team**: Can develop independently  
-
-**Phase 1 Status: COMPLETE** 🎉
-
----
-
-## 📞 Team Communication
-
-Before starting Phase 2:
-
-1. **Schedule a team meeting** to review this implementation
-2. **Demonstrate** the working skeleton
-3. **Assign** specific Phase 2 tasks
-4. **Set up** daily standups (15 min)
-5. **Agree on** Git workflow (feature branches, code review)
-
----
-
-## 🎯 Your Next Command
-
-```bash
-# Push to GitLab so team can access
-git push origin develop
-
-# Then share this with your team:
-# "Phase 1 is complete! Pull the latest develop branch and run .\scripts\setup-dev.bat"
-```
-
-**You're ready to build Phase 2!** 🚀
-
-## 6. API Contracts giữa các Service
-
-### 6.1. Backend ↔ AI Service
+### 6.1. Backend ↔ AI Service (Internal REST)
 
 ```
 POST /api/v1/ingest
@@ -469,28 +278,32 @@ POST /api/v1/chat/stream        (SSE)
     event: token              data: { content: string }
     event: citation           data: { file_name, page_number, doc_type }
     event: suggested_action   data: { action: "create_ticket", payload: {...} }
-    event: done                data: { full_response, safety_warning }
-    event: error                data: { message }
+    event: done               data: { full_response, safety_warning }
+    event: error              data: { message }
 ```
 
-### 6.2. Frontend ↔ Backend
+### 6.2. Frontend ↔ Backend (`http://localhost:3000/api/v1`)
 
 ```
-POST   /auth/login, /auth/register
-GET    /products, POST /products                      (admin)
-POST   /documents/upload                                (admin, multipart)
-GET    /documents/:id/status                            (polling progress)
-GET    /documents                                       (admin, list + filter theo product)
-POST   /chat/stream                                      (forward SSE từ AI Service)
-GET    /conversations/:id/messages
-POST   /tickets/confirm                                  (khách xác nhận tạo ticket từ suggested_action)
-GET    /tickets                                           (admin: tất cả, user: chỉ của mình)
-PATCH  /tickets/:id/status                                (admin)
-POST   /tickets/:id/messages                              (thread reply: admin & user)
-GET    /tickets/:id/messages                              (polling cho user xem reply mới)
+POST   /api/v1/auth/login                               (snake_case response: access_token, token_type: 'bearer', user)
+POST   /api/v1/auth/register                            (snake_case request: full_name, email, password)
+GET    /api/v1/products                                 (user & admin: danh sách thiết bị)
+GET    /api/v1/products/:id                             (user & admin: chi tiết thiết bị)
+POST   /api/v1/products                                 (admin only: thêm thiết bị)
+PATCH  /api/v1/products/:id                             (admin only: sửa thiết bị)
+DELETE /api/v1/products/:id                             (admin only: xóa thiết bị)
+POST   /api/v1/documents/upload                         (admin only, multipart)
+GET    /api/v1/documents/:id/status                     (admin only, polling progress)
+GET    /api/v1/documents                                (admin only, list + filter theo product)
+POST   /api/v1/chat/stream                              (user tại /chat & admin tại /admin/chat — forward SSE)
+GET    /api/v1/conversations/:id/messages               (user & admin: lịch sử phiên chat)
+POST   /api/v1/tickets/confirm                          (user only: khách xác nhận tạo ticket từ suggested_action)
+GET    /api/v1/tickets                                  (admin: tất cả, user: chỉ của mình)
+PATCH  /api/v1/tickets/:id/status                       (admin only)
+POST   /api/v1/tickets/:id/messages                     (thread reply: admin & user)
+GET    /api/v1/tickets/:id/messages                     (polling cho user & admin xem reply mới)
 ```
-
 
 ---
 
-**Questions?** Check `docs/QUICKSTART.md` or the architecture spec at `docs/superpowers/specs/`.
+**Questions?** Check `docs/QUICKSTART.md` or the architecture specs at `docs/superpowers/specs/`.

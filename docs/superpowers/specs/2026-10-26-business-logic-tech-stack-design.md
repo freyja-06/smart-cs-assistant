@@ -1,18 +1,18 @@
 # Thiết kế chi tiết Business Logic & Tech Stack – Smart CS Assistant
 
-*Tài liệu bổ sung và cụ thể hoá cho `phân công.md`, chốt các quyết định kỹ thuật và nghiệp vụ còn mơ hồ sau buổi brainstorming ngày 2026-10-26.*
+*Tài liệu bổ sung và cụ thể hoá cho `phân công.md`, chốt các quyết định kỹ thuật, phân quyền Use Case, Database Schema và API Contract đồng nhất giữa Tài liệu – Frontend – Backend – AI Service.*
 
 ---
 
 ## 0. Bối cảnh
 
-Phase 1 skeleton đã có sẵn:
-- NestJS backend với CRUD Products cơ bản (TypeORM, `product.entity.ts`).
-- React + Vite + Tailwind frontend với trang `ProductList.tsx`.
-- FastAPI AI Service chỉ có health check.
+Phase 1 skeleton đã có sẵn và được chuẩn hóa:
+- NestJS backend với Auth (`JWT` + `RBAC`) và CRUD Products đầy đủ (`GET`, `POST`, `PATCH`, `DELETE /api/v1/products`, TypeORM, `product.entity.ts`, `user.entity.ts`).
+- React + Vite + Tailwind frontend với `CustomerLayout` (`/products`, `/chat`, `/tickets`) và `AdminLayout` (`/admin/products`, `/admin/documents`, `/admin/tickets`, `/admin/chat`).
+- FastAPI AI Service cung cấp REST API nội bộ (`/api/v1/ingest`, `/api/v1/chat/stream`) và 4 MCP Tools.
 - PostgreSQL + pgvector, Docker Compose 4 container.
 
-Tài liệu này mở rộng toàn bộ business logic (Auth, Ingestion, Chat/RAG, Ticket) và chốt các lựa chọn công nghệ còn để mở trong `phân công.md`.
+Tài liệu này mở rộng toàn bộ business logic (Auth, Products, Ingestion, Chat/RAG, Ticket) và chốt các quy ước API Contract giữa các thành phần.
 
 ---
 
@@ -22,46 +22,47 @@ Tài liệu này mở rộng toàn bộ business logic (Auth, Ingestion, Chat/RA
 | :--- | :--- | :--- |
 | Vector DB | **pgvector**, gộp vào 1 container Postgres duy nhất | Giảm số container, đủ hiệu năng cho quy mô 15-25 tài liệu demo |
 | Embedding & LLM Provider | **Factory Pattern**, chuyển đổi linh hoạt giữa `shopaikey` (OpenAI-compatible) và **Ollama local** qua `.env` | Không phụ thuộc cứng 1 nhà cung cấp, dễ demo offline khi cần |
-| Auth | JWT, 2 role: `admin`, `user` (customer) | Cần đăng nhập để lưu lịch sử chat & gắn Ticket đúng chủ |
+| Auth & Phân quyền Use Case | JWT, 2 role: `admin`, `user` (customer). **Admin được sử dụng toàn bộ Use Case của Customer** (xem danh mục thiết bị, mở phiên chat hỗ trợ tại `/admin/chat`, hỏi đáp AI kèm Citations & Safety Warning) **ngoại trừ Use Case Xác nhận tạo phiếu hỗ trợ** (`POST /api/v1/tickets/confirm` chỉ dành cho `user`) | Giúp Admin trực tiếp kiểm thử chất lượng RAG/AI ngay trên giao diện mà không làm lệch nghiệp vụ tạo phiếu hỗ trợ của khách hàng |
+| Quản lý danh mục thiết bị (Products) | User & Admin xem danh mục (`/products`, `/admin/products`); **Admin** có quyền Thêm / Sửa / Xóa (`POST`, `PATCH`, `DELETE /api/v1/products/:id`) | Đảm bảo đầy đủ CRUD quản trị thiết bị cho Admin và chặn `403 Forbidden` đối với User thường |
 | Lưu mã lỗi kỹ thuật | **Không tách bảng riêng**; tra cứu bằng **Hybrid Search** (keyword/structured match + vector semantic) trên `document_chunks` | Cách trình bày mã lỗi trong Manual đa dạng, không theo khuôn cố định; hybrid giảm rủi ro miss cả 2 chiều |
 | Schema vector chunks | **1 bảng chung** `document_chunks` (metadata JSONB) cho cả Manual & Policy | Đơn giản, dễ mở rộng thêm loại tài liệu mới sau này |
 | Xử lý câu hỏi ngoài phạm vi | AI **từ chối trả lời rõ ràng** + gợi ý tạo Ticket | Chống ảo giác (hallucination), đúng yêu cầu Faithfulness của đề bài |
-| Xử lý bất đồng bộ ingestion | **Async đơn giản** (không Redis/BullMQ), dùng cột `status`/`progress` + polling | Đủ cho quy mô bài tập lớn (15-25 file); tiết kiệm thời gian dev cho RAG/MCP |
-| Thiết kế LangGraph Agent | **1 Agent node** (ReAct / Tool-calling) duy nhất bind tất cả MCP tools, có node hậu kiểm riêng cho một số bước | Linh hoạt hơn routing cứng, giảm số lượt gọi LLM |
+| Xử lý bất đồng bộ ingestion | **Async đơn giản** (không Redis/BullMQ), gọi Internal REST API `POST /api/v1/ingest`, dùng cột `status`/`progress` + polling | Đủ cho quy mô bài tập lớn (15-25 file); tiết kiệm thời gian dev cho RAG/MCP |
+| Thiết kế LangGraph Agent | **1 Agent node** (ReAct / Tool-calling) duy nhất bind tất cả 4 MCP tools | Linh hoạt hơn routing cứng, giảm số lượt gọi LLM |
 | Safety Warning (cảnh báo an toàn) | Dựa hoàn toàn vào **System Prompt**, không có node hậu kiểm bắt buộc chèn | Đơn giản hoá; rủi ro LLM bỏ qua được ghi nhận vào mục Hạn chế (TV5 đánh giá định lượng) |
 | Nhận diện Product Model | AI **tự nhận diện qua NLU** trong câu hỏi/lịch sử hội thoại, không cần dropdown chọn thủ công | UX mượt hơn; rủi ro nhận sai model tên gần giống được ghi nhận vào mục Hạn chế |
-| Trigger tạo Support Ticket | Agent **gợi ý** hành động, nhưng phải có **xác nhận của khách trên UI** mới thực sự tạo Ticket | Tránh AI tạo ticket nhầm khi khách chỉ đang hỏi thêm |
+| Trigger tạo Support Ticket | Agent **gợi ý** hành động (`suggested_action: "create_ticket"`), nhưng phải có **xác nhận của khách (`user`) trên UI** mới thực sự gọi `POST /api/v1/tickets/confirm` để tạo Ticket | Tuân thủ nguyên tắc bất biến trong `AGENTS.md`: tránh AI tự động tạo ticket nhầm khi khách chỉ đang hỏi thêm |
 | Luồng xử lý Ticket | Đơn giản: lưu DB, Admin xem & đổi status thủ công (`open → in_progress → closed`), không gán Agent, không notify tự động | Đủ minh chứng giá trị nghiệp vụ mà không kéo dài thời gian dev ngoài trọng tâm AI/RAG |
-| Vị trí Admin reply Ticket | **Thread riêng trên từng Ticket**, tách biệt với cuộc hội thoại chat AI gốc | Rõ ràng về mặt nghiệp vụ: AI tư vấn kỹ thuật, Admin xử lý case leo thang |
-| Nhận tin Admin reply | **Polling đơn giản** (gọi API định kỳ), không dùng WebSocket/SSE riêng | Giảm độ phức tạp hạ tầng, đủ cho quy mô demo |
+| Vị trí Admin reply Ticket | **Thread riêng trên từng Ticket** (`ticket_messages`), tách biệt với cuộc hội thoại chat AI gốc | Rõ ràng về mặt nghiệp vụ: AI tư vấn kỹ thuật, Admin xử lý case leo thang |
+| Nhận tin Admin reply | **Polling đơn giản** (`GET /api/v1/tickets/:id/messages`), không dùng WebSocket/SSE riêng | Giảm độ phức tạp hạ tầng, đủ cho quy mô demo |
 | ORM Backend | **Giữ nguyên TypeORM** (đã dùng từ Phase 1) | Không tốn công refactor entity hiện có, nhất quán decorator-style với NestJS |
 
 ---
 
 ## 2. Luồng nghiệp vụ cốt lõi (Core Business Flows)
 
-### Flow A — Admin nạp tài liệu kỹ thuật (Ingestion)
+### Flow A — Admin quản lý thiết bị & nạp tài liệu kỹ thuật (Products CRUD & Ingestion)
 
-1. Admin đăng nhập → vào Admin Dashboard → chọn Product (model máy) → kéo-thả upload file PDF/DOCX (Manual hoặc Policy).
+1. Admin đăng nhập → vào Admin Dashboard:
+   - Tại `/admin/products`: Admin xem danh sách, thêm mới (`POST /api/v1/products`), cập nhật (`PATCH /api/v1/products/:id`) hoặc xóa thiết bị (`DELETE /api/v1/products/:id`).
+   - Tại `/admin/documents`: Admin chọn Product (model máy) → kéo-thả upload file PDF/DOCX (Manual hoặc Policy) qua `POST /api/v1/documents/upload`.
 2. NestJS lưu file vào disk/volume, tạo record `knowledge_documents` với `status = 'pending'`, trả response ngay (202 Accepted) để không treo UI.
 3. Background async task (trong cùng NestJS process, không cần Redis):
    - Đọc file bằng `pdf-parse` (PDF) / `mammoth` (DOCX).
    - Chunking theo cấu trúc tiêu đề: *Thông số kỹ thuật, Hướng dẫn lắp đặt, Bảng mã lỗi & Cách khắc phục, Cảnh báo an toàn, Điều khoản bảo hành*.
    - Gắn metadata mỗi chunk: `product_model`, `category`, `doc_type`, `page_number`, `file_name`, `section_title`.
-   - Gọi `ai-service` endpoint `POST /api/v1/ingest` theo batch.
+   - Gọi Internal REST API của `ai-service`: `POST /api/v1/ingest` theo batch.
 4. AI Service tạo embedding (qua Factory: `shopaikey` hoặc `ollama`) → lưu vào `document_chunks` (pgvector).
 5. NestJS cập nhật `knowledge_documents.status` (`processing` → `completed`/`failed`) và `progress` (0-100%).
-6. Frontend polling `GET /documents/:id/status` để hiển thị Indexing Progress Bar.
-
+6. Frontend polling `GET /api/v1/documents/:id/status` để hiển thị Indexing Progress Bar.
 
 ```mermaid
-
 flowchart TD
     A([Admin đăng nhập]) --> B[Admin Dashboard]
     B --> C[Chọn Product Model]
     C --> D[Upload PDF / DOCX<br/>Manual hoặc Policy]
 
-    D --> E[Frontend gửi request<br/>NestJS Backend]
+    D --> E[Frontend gửi request<br/>POST /api/v1/documents/upload]
     E --> F[Lưu file vào Disk / Volume]
     F --> G[(PostgreSQL<br/>knowledge_documents)]
     G --> H["status = pending<br/>progress = 0%"]
@@ -81,7 +82,7 @@ flowchart TD
 
     Q --> R["Cập nhật status = processing"]
     R --> S[Chia chunks thành batches]
-    S --> T["POST /api/v1/ingest<br/>AI Service"]
+    S --> T["POST /api/v1/ingest<br/>AI Service (Internal REST)"]
 
     T --> U[Embedding Factory]
     U --> V{Embedding Provider}
@@ -99,7 +100,7 @@ flowchart TD
 
     K -. Lỗi đọc / chunking .-> AB
 
-    J --> AC["Polling GET<br/>/documents/:id/status"]
+    J --> AC["Polling GET<br/>/api/v1/documents/:id/status"]
     AC --> AD[(Đọc trạng thái<br/>và progress từ DB)]
     AD --> AE[Frontend cập nhật Progress Bar]
     AE --> AF{Trạng thái cuối?}
@@ -118,31 +119,34 @@ flowchart TD
     class G,H,AD,Y storage
     class T,U,V,W,X ai
     class AB error
-
-
 ```
-### Flow B — Khách hàng chat & chẩn đoán lỗi (Chat & Diagnosis)
 
-1. User đăng nhập (JWT) → vào Chat Portal → gửi câu hỏi (ví dụ: *"Máy giặt Inverter của tôi báo lỗi E10 và không xả nước"*).
-2. NestJS tạo/tiếp tục `chat_conversations`, gọi `ai-service` `POST /api/v1/chat/stream` (SSE), forward token-by-token về Frontend.
+### Flow B — Khách hàng (hoặc Admin kiểm thử) chat & chẩn đoán lỗi (Chat & Diagnosis)
+
+1. Người dùng đăng nhập (JWT):
+   - **Customer (`user`)** vào `/chat` (hoặc xem thiết bị tại `/products`).
+   - **Admin (`admin`)** vào `/admin/chat` để kiểm thử chất lượng RAG ngay trên giao diện quản trị.
+2. Khi gửi câu hỏi (ví dụ: *"Máy giặt Inverter của tôi báo lỗi E10 và không xả nước"*), NestJS tạo/tiếp tục `chat_conversations` (gắn với `user_id` của người đang đăng nhập), gọi `ai-service` `POST /api/v1/chat/stream` (SSE), forward token-by-token về Frontend.
 3. AI Service (LangGraph Agent — 1 node ReAct/Tool-calling):
    - Tự nhận diện `product_model` qua NLU trong câu hỏi hoặc lịch sử hội thoại.
    - Gọi các MCP tools phù hợp: `search_user_manuals`, `lookup_error_code` (hybrid search), `check_warranty_policy`.
    - Tổng hợp context, sinh câu trả lời kèm Citation (file + số trang) và Safety Warning (qua system prompt).
-4. Nếu không tìm thấy thông tin liên quan (similarity thấp dưới ngưỡng) → AI từ chối trả lời rõ ràng ("Thông tin này không có trong tài liệu kỹ thuật hiện có") + gợi ý nút "Tạo phiếu hỗ trợ".
-5. Nếu khách xác nhận đã thử các bước mà vẫn lỗi → Agent trả về `suggested_action: "create_ticket"` kèm payload đã chuẩn bị (không tự gọi `create_support_ticket` ngay) → Frontend hiển thị nút xác nhận → khi khách bấm, Frontend gọi `POST /tickets/confirm` ở Backend → Backend tạo `support_tickets` (có thể gọi lại MCP tool hoặc tạo trực tiếp, không cần LLM suy luận thêm ở bước này).
+4. Nếu không tìm thấy thông tin liên quan (similarity thấp dưới ngưỡng) → AI từ chối trả lời rõ ràng ("Thông tin này không có trong tài liệu kỹ thuật hiện có") + gợi ý tạo phiếu hỗ trợ.
+5. **Xác nhận tạo phiếu hỗ trợ (Chỉ áp dụng cho Customer `user`)**:
+   - Nếu khách xác nhận đã thử các bước mà vẫn lỗi → Agent trả về `suggested_action: "create_ticket"` kèm payload đã chuẩn bị (không tự gọi `create_support_ticket` ngay).
+   - Frontend hiển thị nút xác nhận cho Customer → khi khách bấm, Frontend gọi `POST /api/v1/tickets/confirm` ở Backend → Backend tạo `support_tickets` (gọi MCP tool `create_support_ticket` hoặc service nội bộ).
 6. Khi SSE stream kết thúc (`event: done`), NestJS lưu `chat_messages` (nội dung, citations, safety_warning, sender) vào DB.
 
 ### Flow C — Admin xử lý Support Ticket
 
-1. Admin vào Dashboard Tickets → xem danh sách (kèm: mã lỗi, model máy, các bước AI đã gợi ý, log MCP tool call dẫn tới ticket đó).
-2. Admin đổi `status` thủ công (`open` → `in_progress` → `closed`).
-3. Admin gửi reply trong **thread riêng của Ticket** (`ticket_messages`), không gộp vào chat AI gốc.
-4. Customer vào trang "Ticket của tôi" → polling `GET /tickets/:id/messages` để thấy reply mới từ Admin.
+1. Admin vào `/admin/tickets` → gọi `GET /api/v1/tickets` xem toàn bộ danh sách phiếu hỗ trợ (kèm: mã lỗi, model máy, các bước AI đã gợi ý).
+2. Admin đổi `status` thủ công (`open` → `in_progress` → `closed`) qua `PATCH /api/v1/tickets/:id/status`.
+3. Admin gửi reply trong **thread riêng của Ticket** (`POST /api/v1/tickets/:id/messages`), không gộp vào chat AI gốc.
+4. Customer vào trang `/tickets` ("Ticket của tôi") → polling `GET /api/v1/tickets/:id/messages` để thấy reply mới từ Admin và phản hồi lại.
 
 ---
 
-## 3. Data Model (ERD)
+## 3. Data Model (ERD 8 Bảng)
 
 ```
 users
@@ -157,7 +161,7 @@ products
 ├── id (PK, uuid)
 ├── model_code        (unique, ví dụ "WM-INV-X200")
 ├── name
-├── category          ENUM('washing_machine', 'air_conditioner', 'fryer', 'network_device')  (thêm category mới qua enum ProductCategory)
+├── category          ENUM('washing_machine', 'air_conditioner', 'fryer', 'network_device', 'refrigerator', 'tv', 'other')
 ├── manufacturer
 ├── description
 ├── created_at, updated_at
@@ -184,7 +188,7 @@ document_chunks
 
 chat_conversations
 ├── id (PK, uuid)
-├── user_id (FK -> users)
+├── user_id (FK -> users)  -- Hỗ trợ cả role 'user' (/chat) và 'admin' (/admin/chat)
 ├── product_id (FK -> products, nullable — AI tự nhận diện trong lúc chat)
 ├── status            ENUM('active', 'closed')
 ├── created_at, updated_at
@@ -205,7 +209,7 @@ support_tickets
 ├── product_id (FK -> products)
 ├── error_code        (nullable, ví dụ "E10")
 ├── issue_description text
-├── steps_already_tried text
+├── steps_already_tried text (nullable)
 ├── status            ENUM('open', 'in_progress', 'closed')
 ├── created_by_ai     boolean
 ├── created_at, updated_at
@@ -217,14 +221,6 @@ ticket_messages
 ├── content           text
 ├── created_at
 ```
-
-**Ghi chú thiết kế:**
-- `document_chunks.metadata` dùng JSONB để filter kết hợp (`WHERE metadata->>'product_model' = ...`) với `embedding <=> query_vector` — nền tảng cho Hybrid Search của `lookup_error_code`.
-- `support_tickets.error_code` được trích xuất bởi Agent (LLM extract) lúc tạo ticket, không có bảng mã lỗi chuẩn hoá riêng.
-- `support_tickets.conversation_id` là nullable (cho phép tạo ticket không gắn với chat conversation).
-- `knowledge_documents` và `document_chunks` tách rời để re-index không ảnh hưởng metadata quản lý file ở Backend; `document_chunks.document_id` có `ON DELETE CASCADE`.
-- Cột `document_chunks.embedding vector(768)` là NOT NULL.
-- Thêm category mới thông qua enum `ProductCategory` trong backend code.
 
 ---
 
@@ -244,7 +240,6 @@ ticket_messages
   "output": [{ "content": "string", "file_name": "string", "page_number": "int", "section_title": "string", "similarity_score": "float" }]
 }
 ```
-Thực hiện: vector similarity search trên `document_chunks`, filter `metadata.doc_type='manual'` (+ `product_model` nếu có).
 
 ### 4.2. `lookup_error_code` (Hybrid Search)
 ```json
@@ -259,12 +254,6 @@ Thực hiện: vector similarity search trên `document_chunks`, filter `metadat
   "output": { "cause": "string", "steps": "string[]", "safety_notes": "string[]", "source": { "file_name": "string", "page_number": "int" } }
 }
 ```
-Thực hiện (Hybrid):
-1. Keyword/exact-match: tìm chunk chứa đúng `error_code` trong `content` hoặc `metadata.section_title` chứa "Error Code"/"Mã lỗi".
-2. Vector search: `query = error_code + symptom_description`.
-3. Merge & re-rank (exact match ưu tiên trọng số cao hơn similarity thuần).
-
-Lý do cần Hybrid: cách trình bày mã lỗi trong Manual đa dạng (bảng, văn bản mô tả triệu chứng rải rác) — semantic-only có thể miss khi câu hỏi không chứa từ khóa đúng, keyword-only có thể miss khi khách diễn đạt khác đi.
 
 ### 4.3. `check_warranty_policy`
 ```json
@@ -275,13 +264,12 @@ Lý do cần Hybrid: cách trình bày mã lỗi trong Manual đa dạng (bảng
   "output": [{ "content": "string", "file_name": "string", "page_number": "int" }]
 }
 ```
-Thực hiện: vector search trên `document_chunks`, filter `metadata.doc_type='warranty_policy'`.
 
 ### 4.4. `create_support_ticket`
 ```json
 {
   "name": "create_support_ticket",
-  "description": "Khởi tạo phiếu yêu cầu kỹ thuật viên khi khách đã thử các bước nhưng không khắc phục được lỗi. CHỈ gọi sau khi khách đã bấm xác nhận trên UI.",
+  "description": "Khởi tạo phiếu yêu cầu kỹ thuật viên khi khách đã thử các bước nhưng không khắc phục được lỗi. CHỈ gọi sau khi khách hàng (role 'user') đã bấm xác nhận trên UI.",
   "input_schema": {
     "conversation_id": "string",
     "product_model": "string",
@@ -292,7 +280,6 @@ Thực hiện: vector search trên `document_chunks`, filter `metadata.doc_type=
   "output": { "ticket_id": "string", "status": "'open'" }
 }
 ```
-Flow xác nhận: Agent **không gọi trực tiếp** tool này trong vòng suy luận. Agent trả về `suggested_action: "create_ticket"` kèm payload chuẩn bị sẵn → Frontend render nút xác nhận → khi khách bấm, Frontend gọi `POST /tickets/confirm` ở Backend → Backend thực hiện tạo Ticket (gọi lại MCP tool hoặc tạo trực tiếp qua service nội bộ, không cần LLM suy luận thêm ở bước này).
 
 ---
 
@@ -301,53 +288,18 @@ Flow xác nhận: Agent **không gọi trực tiếp** tool này trong vòng suy
 | Layer | Công nghệ | Ghi chú |
 | :--- | :--- | :--- |
 | Frontend | React 18 + TypeScript + Vite + Tailwind CSS, React Query (data fetching/polling), Zustand (state: auth, chat session) | Giữ nguyên Phase 1 |
-| Backend | NestJS + TypeScript, TypeORM + PostgreSQL, Swagger, JWT (`@nestjs/jwt` + `passport-jwt`), `pdf-parse`/`mammoth` | Giữ nguyên TypeORM, thêm Auth module |
+| Backend | NestJS + TypeScript, TypeORM + PostgreSQL, Swagger, JWT (`@nestjs/jwt` + `passport-jwt`), `pdf-parse`/`mammoth` | Giữ nguyên TypeORM, chuẩn hóa Auth & Products CRUD |
 | AI Service | Python 3.11 + FastAPI, LangGraph, LangChain, MCP SDK (`mcp`) | Giữ nguyên |
 | LLM/Embedding Provider | **Factory Pattern** — interface chung `BaseLLMProvider` / `BaseEmbeddingProvider`, 2 implementation: `ShopaikeyProvider` (OpenAI-compatible) và `OllamaProvider` (local) | Chọn qua `.env`: `LLM_PROVIDER=shopaikey|ollama`, `EMBEDDING_PROVIDER=shopaikey|ollama` |
 | Database | PostgreSQL 16 + pgvector (1 container) | |
 | Async Ingestion | Node.js async/await trong NestJS, không Redis/BullMQ | |
 | DevOps | Docker Compose (4 container: frontend, backend, ai-service, postgres), GitLab CI/CD (lint, test, AI MR Review) | |
 
-### 5.1. Factory Pattern cho LLM & Embedding (`ai-service/app/services/`)
-
-```python
-# app/services/llm/base.py
-class BaseLLMProvider(ABC):
-    @abstractmethod
-    async def generate(self, messages: list, tools: list = None) -> LLMResponse: ...
-
-# app/services/llm/shopaikey_provider.py
-class ShopaikeyProvider(BaseLLMProvider):
-    """OpenAI-compatible client, model ví dụ 'gemini-2.5-flash'"""
-
-# app/services/llm/ollama_provider.py
-class OllamaProvider(BaseLLMProvider):
-    """Ollama local client, model ví dụ 'llama3.1' / 'qwen2.5'"""
-
-# app/services/llm/factory.py
-def get_llm_provider() -> BaseLLMProvider:
-    provider = settings.LLM_PROVIDER  # "shopaikey" | "ollama"
-    if provider == "shopaikey":
-        return ShopaikeyProvider(...)
-    elif provider == "ollama":
-        return OllamaProvider(...)
-    raise ValueError(f"Unknown LLM_PROVIDER: {provider}")
-```
-
-Tương tự cho `app/services/embedding/factory.py` với interface `async def embed(texts: list[str]) -> list[list[float]]`.
-
-**Lưu ý quan trọng — chiều vector (dimension):** cột `document_chunks.embedding` cố định `vector(768)`. Nếu đổi `EMBEDDING_PROVIDER`, output dimension phải khớp 768 (ví dụ Ollama `nomic-embed-text` = 768). Nếu provider khác cho ra dimension khác (OpenAI/Gemini có thể là 768 hoặc 1536 tùy model), cần:
-- Chọn model embedding có output đúng 768, hoặc
-- Thêm bước truncate/projection, hoặc
-- Tạo migration đổi cột `vector()` dimension + re-index toàn bộ tài liệu hiện có.
-
-Khuyến nghị: chốt 1 embedding model cho toàn bộ quá trình phát triển và test, tránh đổi provider giữa kỳ vì sẽ cần re-embed lại toàn bộ dữ liệu.
-
 ---
 
-## 6. API Contracts giữa các Service
+## 6. API Contracts giữa các Service (Đã chuẩn hóa tiền tố `/api/v1`)
 
-### 6.1. Backend ↔ AI Service
+### 6.1. Backend ↔ AI Service (Internal REST)
 
 ```
 POST /api/v1/ingest
@@ -360,26 +312,42 @@ POST /api/v1/chat/stream        (SSE)
     event: token              data: { content: string }
     event: citation           data: { file_name, page_number, doc_type }
     event: suggested_action   data: { action: "create_ticket", payload: {...} }
-    event: done                data: { full_response, safety_warning }
-    event: error                data: { message }
+    event: done               data: { full_response, safety_warning }
+    event: error              data: { message }
 ```
 
-### 6.2. Frontend ↔ Backend
+### 6.2. Frontend ↔ Backend (`http://localhost:3000/api/v1`)
 
-```
-POST   /auth/login, /auth/register
-GET    /products, POST /products                      (admin)
-POST   /documents/upload                                (admin, multipart)
-GET    /documents/:id/status                            (polling progress)
-GET    /documents                                       (admin, list + filter theo product)
-POST   /chat/stream                                      (forward SSE từ AI Service)
-GET    /conversations/:id/messages
-POST   /tickets/confirm                                  (khách xác nhận tạo ticket từ suggested_action)
-GET    /tickets                                           (admin: tất cả, user: chỉ của mình)
-PATCH  /tickets/:id/status                                (admin)
-POST   /tickets/:id/messages                              (thread reply: admin & user)
-GET    /tickets/:id/messages                              (polling cho user xem reply mới)
-```
+1. **Auth (`snake_case` payload theo `frontend/AUTH.md`)**:
+   - `POST /api/v1/auth/register`:
+     - Request: `{ "full_name": string, "email": string, "password": string }`
+     - Response: HTTP `201` (hoặc `409 Conflict` nếu trùng email)
+   - `POST /api/v1/auth/login`:
+     - Request: `{ "email": string, "password": string }`
+     - Response: `{ "access_token": string, "token_type": "bearer", "user": { "id": string, "email": string, "full_name": string, "role": "admin" | "user" } }`
+
+2. **Products (`camelCase` payload theo `frontend/src/types/product.ts`)**:
+   - `GET    /api/v1/products`             (user & admin: `{ data: Product[], total: number }`)
+   - `GET    /api/v1/products/:id`         (user & admin: `Product`)
+   - `POST   /api/v1/products`             (admin only: thêm sản phẩm, trả `403` nếu là `user`)
+   - `PATCH  /api/v1/products/:id`         (admin only: sửa sản phẩm, trả `403` nếu là `user`)
+   - `DELETE /api/v1/products/:id`         (admin only: xóa sản phẩm, trả `403` nếu là `user`)
+
+3. **Documents (Admin)**:
+   - `POST   /api/v1/documents/upload`     (admin, multipart/form-data)
+   - `GET    /api/v1/documents/:id/status` (admin, polling progress)
+   - `GET    /api/v1/documents`            (admin, list + filter theo product)
+
+4. **Chat & Conversations (User tại `/chat` & Admin tại `/admin/chat`)**:
+   - `POST   /api/v1/chat/stream`               (forward SSE từ AI Service)
+   - `GET    /api/v1/conversations/:id/messages` (lấy lịch sử tin nhắn của phiên chat)
+
+5. **Support Tickets**:
+   - `POST   /api/v1/tickets/confirm`      (**user only**: khách xác nhận tạo ticket từ `suggested_action`)
+   - `GET    /api/v1/tickets`              (admin: tất cả tickets; user: chỉ tickets của mình)
+   - `PATCH  /api/v1/tickets/:id/status`   (admin only: đổi trạng thái `open` | `in_progress` | `closed`)
+   - `POST   /api/v1/tickets/:id/messages` (thread reply: cả admin & user chủ sở hữu ticket)
+   - `GET    /api/v1/tickets/:id/messages` (polling cho user/admin xem reply mới)
 
 ---
 
@@ -394,7 +362,7 @@ GET    /tickets/:id/messages                              (polling cho user xem 
 
 ## 8. Việc cần làm tiếp theo
 
-1. TV2: Khởi tạo Auth module (JWT, role guard), mở rộng Entity theo ERD ở Mục 3.
-2. TV1: Khởi tạo cấu trúc `app/services/llm/` và `app/services/embedding/` theo Factory Pattern ở Mục 5.1, implement 4 MCP Tools ở Mục 4.
-3. TV3: Dựng UI luồng xác nhận tạo Ticket (`suggested_action`), trang Ticket thread riêng, Admin Dashboard Upload + Progress Bar.
-4. TV4/TV5: Dùng tài liệu này làm căn cứ vẽ Use Case/Sequence Diagram và chuẩn bị Ground Truth dataset bao phủ các case trong Mục 7.
+1. TV2: Đảm bảo Auth module trả đúng `snake_case` (`access_token`, `token_type: 'bearer'`, `user.full_name`), Products module hỗ trợ đủ `GET`, `POST`, `PATCH`, `DELETE /api/v1/products` với `@Roles('admin')`.
+2. TV1: Khởi tạo cấu trúc `app/services/llm/` và `app/services/embedding/` theo Factory Pattern, implement `/api/v1/ingest`, `/api/v1/chat/stream` và 4 MCP Tools.
+3. TV3: Đổi `VITE_MOCK_AUTH=false` trong `frontend/.env`, hoàn thiện CRUD UI tại `AdminProducts.tsx`, luồng xác nhận tạo Ticket (`suggested_action`), trang Ticket thread riêng và Admin Dashboard Upload + Progress Bar.
+4. TV4/TV5: Cập nhật Sơ đồ Use Case, xuất lại ảnh ERD 8 bảng rõ chữ và đồng bộ Sheet RTM theo đúng tài liệu này.

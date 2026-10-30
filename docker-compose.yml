@@ -28,7 +28,9 @@ services:
       dockerfile: Dockerfile
     container_name: smart-cs-ai-service
     environment:
-      - DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/smart_cs_db
+      # NOTE: DATABASE_URL removed — app/config.py's Settings has no such field
+      # (extra="forbid" by default) and ai-service has no DB-reading code yet
+      # (see core-docs/review finding #3). Re-add once Settings/SQLAlchemy wiring exists.
       - GOOGLE_API_KEY=${GOOGLE_API_KEY}
       - OPENAI_API_KEY=${OPENAI_API_KEY}
     ports:
@@ -43,7 +45,9 @@ services:
       - smart-cs-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      # Dockerfile already defines an equivalent HEALTHCHECK using `requests`
+      # (available in the image); avoid relying on `curl`, which isn't installed.
+      test: ["CMD", "python", "-c", "import requests; requests.get('http://localhost:8000/health').raise_for_status()"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -73,7 +77,8 @@ services:
       - smart-cs-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3000/api/v1/health"]
+      # `curl` isn't installed in node:20-alpine; use Node's built-in http module instead.
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3000/api/v1/health', (r) => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
       interval: 30s
       timeout: 10s
       retries: 3
