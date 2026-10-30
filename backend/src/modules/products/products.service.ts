@@ -24,7 +24,10 @@ export class ProductsService {
     try {
       return await this.productsRepository.save(product);
     } catch (error) {
-      if (uniqueViolationColumn(error) === 'model_code') {
+      if (
+        uniqueViolationColumn(error, this.productsRepository.metadata) ===
+        'modelCode'
+      ) {
         throw new ConflictException('Model code already exists');
       }
       throw error;
@@ -55,7 +58,10 @@ export class ProductsService {
     try {
       return await this.productsRepository.save(product);
     } catch (error) {
-      if (uniqueViolationColumn(error) === 'model_code') {
+      if (
+        uniqueViolationColumn(error, this.productsRepository.metadata) ===
+        'modelCode'
+      ) {
         throw new ConflictException('Model code already exists');
       }
       throw error;
