@@ -13,6 +13,18 @@ export interface RoleConflict {
   expectedRole: UserRole;
 }
 
+function validateRequiredPassword(
+  varName: string,
+  value: string | undefined,
+): string {
+  if (!value || value.trim() === '' || value.trim() === 'change-me') {
+    throw new Error(
+      `${varName} environment variable is required and cannot be empty or "change-me". Please set a secure password.`,
+    );
+  }
+  return value;
+}
+
 export function buildSeedUsers(
   env: Record<string, string | undefined> = process.env,
 ): SeedUser[] {
@@ -27,28 +39,31 @@ export function buildSeedUsers(
     adminEmail = trimmedEmail;
   }
 
-  const rawAdminPassword = env.SEED_ADMIN_PASSWORD;
-  if (
-    !rawAdminPassword ||
-    rawAdminPassword.trim() === '' ||
-    rawAdminPassword.trim() === 'change-me'
-  ) {
+  const userEmail = 'user1@smartcs.com';
+  if (adminEmail === userEmail) {
     throw new Error(
-      'SEED_ADMIN_PASSWORD environment variable is required and cannot be empty or "change-me". Please set a secure password.',
+      `Duplicate seed user email "${adminEmail}": SEED_ADMIN_EMAIL collides with seed user email "${userEmail}". Admin and user emails must be distinct.`,
     );
   }
 
-  const userPassword = env.SEED_USER_PASSWORD || 'User@123456';
+  const adminPassword = validateRequiredPassword(
+    'SEED_ADMIN_PASSWORD',
+    env.SEED_ADMIN_PASSWORD,
+  );
+  const userPassword = validateRequiredPassword(
+    'SEED_USER_PASSWORD',
+    env.SEED_USER_PASSWORD,
+  );
 
   return [
     {
       email: adminEmail,
       role: UserRole.ADMIN,
       fullName: 'Admin',
-      password: rawAdminPassword,
+      password: adminPassword,
     },
     {
-      email: 'user1@smartcs.com',
+      email: userEmail,
       role: UserRole.USER,
       fullName: 'User One',
       password: userPassword,
