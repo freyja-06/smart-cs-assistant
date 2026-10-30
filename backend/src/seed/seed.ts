@@ -3,7 +3,12 @@ import { resolve } from 'node:path';
 import { DataSource } from 'typeorm';
 import bcrypt from 'bcryptjs';
 import { ENTITIES, User, Product } from '../entities/index.js';
-import { SEED_USERS, SEED_PRODUCTS } from './seed-data.js';
+import {
+  buildSeedUsers,
+  findRoleConflicts,
+  SEED_PRODUCTS,
+  type SeedUser,
+} from './seed-data.js';
 
 // Load .env if present using Node 24 native process.loadEnvFile
 if (typeof process.loadEnvFile === 'function') {
@@ -21,6 +26,15 @@ if (typeof process.loadEnvFile === 'function') {
 }
 
 async function runSeed() {
+  let seedUsers: SeedUser[];
+  try {
+    seedUsers = buildSeedUsers(process.env);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`Seed configuration error: ${message}`);
+    process.exit(1);
+  }
+
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) {
     console.error(
@@ -33,6 +47,7 @@ async function runSeed() {
     type: 'postgres',
     url: databaseUrl,
     entities: ENTITIES,
+    // Mirrors app config (synchronize: true); migration strategy is a separate project decision
     synchronize: true,
   });
 
@@ -42,18 +57,36 @@ async function runSeed() {
     const userRepository = dataSource.getRepository(User);
     const productRepository = dataSource.getRepository(Product);
 
+    // Check for existing users to detect role conflicts before any write
+    const existingUsers: (User | null)[] = [];
+    for (const u of seedUsers) {
+      existingUsers.push(
+        await userRepository.findOne({ where: { email: u.email } }),
+      );
+    }
+    const existingFound = existingUsers.filter((u): u is User => u !== null);
+    const conflicts = findRoleConflicts(existingFound, seedUsers);
+
+    if (conflicts.length > 0) {
+      for (const conflict of conflicts) {
+        console.error(
+          `Role conflict for "${conflict.email}": database has role "${conflict.existingRole}", but seed expects "${conflict.expectedRole}". Please resolve manually (e.g. inspect or delete the account) before re-running seed.`,
+        );
+      }
+      await dataSource.destroy();
+      process.exit(1);
+    }
+
+    const existingEmailSet = new Set(
+      existingFound.map((u) => u.email.toLowerCase()),
+    );
+
     let usersCreated = 0;
-    let usersUpdated = 0;
+    let usersSkipped = 0;
 
-    for (const seedUser of SEED_USERS) {
-      const existingUser = await userRepository.findOne({
-        where: { email: seedUser.email },
-      });
-
-      if (!existingUser) {
-        const rawPassword =
-          process.env[seedUser.passwordEnvVar] || seedUser.defaultPassword;
-        const passwordHash = await bcrypt.hash(rawPassword, 10);
+    for (const seedUser of seedUsers) {
+      if (!existingEmailSet.has(seedUser.email.toLowerCase())) {
+        const passwordHash = await bcrypt.hash(seedUser.password, 10);
         const newUser = userRepository.create({
           email: seedUser.email,
           role: seedUser.role,
@@ -62,10 +95,8 @@ async function runSeed() {
         });
         await userRepository.save(newUser);
         usersCreated++;
-      } else if (existingUser.role !== seedUser.role) {
-        existingUser.role = seedUser.role;
-        await userRepository.save(existingUser);
-        usersUpdated++;
+      } else {
+        usersSkipped++;
       }
     }
 
@@ -108,7 +139,7 @@ async function runSeed() {
     }
 
     console.log(
-      `Seed complete: Users (${usersCreated} created, ${usersUpdated} updated); Products (${productsCreated} created, ${productsUpdated} updated).`,
+      `Seed complete: Users (${usersCreated} created, ${usersSkipped} skipped); Products (${productsCreated} created, ${productsUpdated} updated).`,
     );
 
     await dataSource.destroy();

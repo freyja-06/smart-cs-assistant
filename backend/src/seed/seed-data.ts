@@ -4,26 +4,81 @@ export interface SeedUser {
   email: string;
   role: UserRole;
   fullName: string;
-  passwordEnvVar: 'SEED_ADMIN_PASSWORD' | 'SEED_USER_PASSWORD';
-  defaultPassword: string;
+  password: string;
 }
 
-export const SEED_USERS: SeedUser[] = [
-  {
-    email: 'admin@smartcs.com',
-    role: UserRole.ADMIN,
-    fullName: 'Admin',
-    passwordEnvVar: 'SEED_ADMIN_PASSWORD',
-    defaultPassword: 'Admin@123456',
-  },
-  {
-    email: 'user1@smartcs.com',
-    role: UserRole.USER,
-    fullName: 'User One',
-    passwordEnvVar: 'SEED_USER_PASSWORD',
-    defaultPassword: 'User@123456',
-  },
-];
+export interface RoleConflict {
+  email: string;
+  existingRole: UserRole;
+  expectedRole: UserRole;
+}
+
+export function buildSeedUsers(
+  env: Record<string, string | undefined> = process.env,
+): SeedUser[] {
+  let adminEmail = 'admin@smartcs.com';
+  if (env.SEED_ADMIN_EMAIL !== undefined) {
+    const trimmedEmail = env.SEED_ADMIN_EMAIL.trim().toLowerCase();
+    if (!trimmedEmail || !trimmedEmail.includes('@')) {
+      throw new Error(
+        `Invalid SEED_ADMIN_EMAIL "${env.SEED_ADMIN_EMAIL}": must be a non-empty email address containing "@".`,
+      );
+    }
+    adminEmail = trimmedEmail;
+  }
+
+  const rawAdminPassword = env.SEED_ADMIN_PASSWORD;
+  if (
+    !rawAdminPassword ||
+    rawAdminPassword.trim() === '' ||
+    rawAdminPassword.trim() === 'change-me'
+  ) {
+    throw new Error(
+      'SEED_ADMIN_PASSWORD environment variable is required and cannot be empty or "change-me". Please set a secure password.',
+    );
+  }
+
+  const userPassword = env.SEED_USER_PASSWORD || 'User@123456';
+
+  return [
+    {
+      email: adminEmail,
+      role: UserRole.ADMIN,
+      fullName: 'Admin',
+      password: rawAdminPassword,
+    },
+    {
+      email: 'user1@smartcs.com',
+      role: UserRole.USER,
+      fullName: 'User One',
+      password: userPassword,
+    },
+  ];
+}
+
+export function findRoleConflicts(
+  existingUsers: Array<{ email: string; role: UserRole }>,
+  seedUsers: Array<{ email: string; role: UserRole }>,
+): RoleConflict[] {
+  const existingMap = new Map<string, UserRole>();
+  for (const user of existingUsers) {
+    existingMap.set(user.email.toLowerCase(), user.role);
+  }
+
+  const conflicts: RoleConflict[] = [];
+  for (const seed of seedUsers) {
+    const existingRole = existingMap.get(seed.email.toLowerCase());
+    if (existingRole !== undefined && existingRole !== seed.role) {
+      conflicts.push({
+        email: seed.email,
+        existingRole,
+        expectedRole: seed.role,
+      });
+    }
+  }
+
+  return conflicts;
+}
 
 export interface SeedProduct {
   modelCode: string;

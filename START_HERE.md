@@ -59,10 +59,11 @@ Wait ~2 minutes for all services to start.
 
 **Seed initial database (2 accounts + 10 products):**
 Requires PostgreSQL running with `DATABASE_URL` configured. Note that products routes now require authentication.
+`SEED_ADMIN_PASSWORD` must be set in `backend/.env` first (required, no default). Admin email is configurable via `SEED_ADMIN_EMAIL` (defaults to `admin@smartcs.com`).
 
 Accounts created:
-- Admin: `admin@smartcs.com` / `Admin@123456`
-- User: `user1@smartcs.com` / `User@123456`
+- Admin: `admin@smartcs.com` (or configured `SEED_ADMIN_EMAIL`, password from `SEED_ADMIN_PASSWORD`)
+- User: `user1@smartcs.com` / `User@123456` (password configurable via `SEED_USER_PASSWORD`)
 
 ```bash
 # Windows
