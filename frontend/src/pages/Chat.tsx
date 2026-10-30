@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
-import { ArrowDown, ArrowUp, BookOpen, FlaskConical, MessageSquareText, Plus, ShieldCheck, Square, Wrench, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, BookOpen, MessageSquareText, Plus, ShieldCheck, Square, Wrench, X } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import { useChatStore } from '../store/chatStore';
 import { streamChatReply } from '../services/chat';
@@ -123,7 +123,7 @@ function ChatWorkspace({ owner, name }: { owner: string; name: string }) {
   return <main className="chat-page">
     <header className="chat-heading">
       <div className="chat-heading-title"><span className="chat-agent-icon"><MessageSquareText size={23} /></span><div><h1>Trợ lý Smart CS</h1><p><span className="status-dot" /> {MOCK_AUTH_ENABLED ? 'Sẵn sàng trò chuyện · Bản demo' : 'Chưa kết nối dịch vụ AI'}</p></div></div>
-      <button className="secondary-button new-chat-button" onClick={() => isEmpty ? input.current?.focus() : setShowClear(true)}><Plus size={18} /><span>Cuộc trò chuyện mới</span></button>
+      <button className="secondary-button new-chat-button" aria-label="Cuộc trò chuyện mới" title="Cuộc trò chuyện mới" onClick={() => isEmpty ? input.current?.focus() : setShowClear(true)}><Plus size={18} /><span>Cuộc trò chuyện mới</span></button>
     </header>
     {showClear && <section className="chat-reset-notice" aria-label="Xác nhận cuộc trò chuyện mới"><div><strong>Bắt đầu cuộc trò chuyện mới?</strong><p>Nội dung demo hiện tại sẽ được xóa khỏi tab này.</p></div><button className="secondary-button" onClick={() => setShowClear(false)}>Giữ lại</button><button className="primary-button" onClick={newConversation}>Bắt đầu mới</button></section>}
     <div className="chat-scroll" ref={scrollArea} onScroll={() => {
@@ -153,7 +153,6 @@ function ChatWorkspace({ owner, name }: { owner: string; name: string }) {
     </div>
     <div className="chat-compose-area">
       {!atBottom && <button className="chat-jump" onClick={() => { follow.current = true; setAtBottom(true); scrollArea.current?.scrollTo({ top: scrollArea.current.scrollHeight, behavior: 'smooth' }); }}><ArrowDown size={16} /> Tin nhắn mới nhất</button>}
-      <div className="chat-demo-note"><FlaskConical size={16} /><span>Chat mô phỏng · Chưa kết nối AI hoặc tài liệu kỹ thuật thật.</span></div>
       {!MOCK_AUTH_ENABLED && <p className="form-error" role="status">Chat thật chưa được triển khai. Bật Mock Auth trong môi trường development để dùng bản demo.</p>}
       {storageWarning && <p className="chat-storage-note" role="status">Trình duyệt không lưu được lịch sử demo. Bạn vẫn có thể trò chuyện trong phiên hiện tại.</p>}
       {error && <div className="chat-error" role="alert"><span>{error}</span><button className="icon-button" aria-label="Đóng thông báo lỗi" onClick={() => setError('')}><X size={16} /></button></div>}

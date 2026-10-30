@@ -61,7 +61,14 @@ Wait ~2 minutes for all services to start.
 - 📚 Backend API Docs: http://localhost:3000/api/docs
 - 🤖 AI Service Docs: http://localhost:8000/docs
 
-**Add sample products:**
+**Seed initial database (2 accounts + 10 products):**
+Requires PostgreSQL running with `DATABASE_URL` configured. Note that products routes now require authentication.
+`SEED_ADMIN_PASSWORD` must be set in `backend/.env` first (required, no default). Admin email is configurable via `SEED_ADMIN_EMAIL` (defaults to `admin@smartcs.com`).
+
+Accounts created:
+- Admin: `admin@smartcs.com` (or configured `SEED_ADMIN_EMAIL`, password from `SEED_ADMIN_PASSWORD`)
+- User: `user1@smartcs.com` / `User@123456` (password configurable via `SEED_USER_PASSWORD`)
+
 ```bash
 # Windows
 .\scripts\seed-products.bat
@@ -71,7 +78,7 @@ chmod +x scripts/seed-products.sh
 ./scripts/seed-products.sh
 ```
 
-Refresh http://localhost:5173 and you'll see the products!
+Log in and refresh http://localhost:5173 to view products!
 
 ---
 
