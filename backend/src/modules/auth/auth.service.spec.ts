@@ -16,7 +16,6 @@ describe('AuthService', () => {
     findOne: ReturnType<typeof vi.fn>;
     create: ReturnType<typeof vi.fn>;
     save: ReturnType<typeof vi.fn>;
-    metadata: unknown;
   };
 
   const JWT_SECRET = 'test-jwt-secret-key-12345';
@@ -26,11 +25,6 @@ describe('AuthService', () => {
       findOne: vi.fn(),
       create: vi.fn((dto) => ({ id: 'mock-uuid', ...dto })),
       save: vi.fn((entity) => Promise.resolve(entity)),
-      metadata: {
-        uniques: [
-          { name: 'UQ_users_email', columns: [{ propertyName: 'email' }] },
-        ],
-      },
     };
 
     jwtService = new JwtService({
@@ -127,7 +121,10 @@ describe('AuthService', () => {
       mockRepository.findOne.mockResolvedValue(null);
       mockRepository.save.mockRejectedValue(
         Object.assign(new QueryFailedError('INSERT ...', [], new Error()), {
-          driverError: { code: '23505', constraint: 'UQ_users_email' },
+          driverError: {
+            code: '23505',
+            detail: 'Key (email)=(race@example.com) already exists.',
+          },
         }),
       );
 
