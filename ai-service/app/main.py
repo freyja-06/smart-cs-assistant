@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager
 
 from app.api.router import api_router
 from app.config import get_settings
+from app.core.database import init_pgvector_and_tables
 from app.core.exceptions import general_exception_handler, timeout_handler
 from app.core.middleware import RequestLoggingMiddleware
 from app.utils.logger import setup_logging
@@ -28,6 +29,7 @@ async def lifespan(app: FastAPI):
     settings = get_settings()
     setup_logging(settings.log_level)
     app.state.debug = settings.debug
+    await init_pgvector_and_tables()
     yield
     # Cleanup resources here if needed
 

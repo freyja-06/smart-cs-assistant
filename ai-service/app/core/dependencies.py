@@ -32,7 +32,21 @@ def get_agent_service() -> AgentService:
 
 @lru_cache
 def get_embedding_service() -> BaseEmbeddingService:
-    """Singleton Ollama embedding service (local, no API key)."""
-    from app.services.embedding import OllamaEmbeddingService
+    """Chọn Embedding Service theo settings.embedding_provider (ollama | shopaikey | local)."""
+    settings = get_settings()
+    provider = settings.embedding_provider
 
-    return OllamaEmbeddingService(get_settings())
+    if provider == "ollama":
+        from app.services.embedding import OllamaEmbeddingService
+
+        return OllamaEmbeddingService(settings)
+    if provider == "shopaikey":
+        from app.services.embedding import ShopaikeyEmbeddingService
+
+        return ShopaikeyEmbeddingService(settings)
+    if provider == "local":
+        from app.services.embedding import DeterministicLocalEmbeddingService
+
+        return DeterministicLocalEmbeddingService(settings)
+
+    raise ValueError(f"Unknown EMBEDDING_PROVIDER: {provider}")

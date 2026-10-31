@@ -59,6 +59,15 @@ class Settings(BaseSettings):
         "extra": "ignore",
     }
 
+    database_url: str = "postgresql://postgres:postgres@localhost:5432/smart_cs_db"
+
+    # ── Embedding Provider (mở rộng, Ollama vẫn là mặc định) ─
+    embedding_provider: Literal["ollama", "shopaikey", "local"] = "shopaikey"
+    embedding_dimension: int = 768
+    # Dùng lại other_api_key / other_base_url đã có cho LLM "other" khi provider="shopaikey",
+    # chỉ thêm tên model embedding riêng vì model chat và model embedding khác nhau.
+    shopaikey_embedding_model: str = "text-embedding-3-small"
+
 
 @lru_cache
 def get_settings() -> Settings:

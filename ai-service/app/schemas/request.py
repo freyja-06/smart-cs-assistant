@@ -43,3 +43,14 @@ class EmbeddingRequest(BaseModel):
         default=None,
         description="Override the default embedding model",
     )
+
+
+class ChunkItem(BaseModel):
+    chunk_index: int = Field(default=0)
+    content: str
+    metadata: dict = Field(default_factory=dict)
+
+
+class IngestRequest(BaseModel):
+    document_id: str | None = Field(default=None)
+    chunks: list[ChunkItem]
