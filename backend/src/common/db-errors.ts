@@ -1,15 +1,23 @@
-import { QueryFailedError } from 'typeorm';
+import { EntityMetadata, QueryFailedError } from 'typeorm';
 
 interface PostgresDriverError {
   code?: string;
   detail?: string;
+  constraint?: string;
 }
 
 /**
- * Extracts the column name from a Postgres unique violation (23505) error's detail message.
- * e.g. "Key (email)=(foo@bar.com) already exists." -> "email"
+ * Identifies which entity property caused a Postgres unique violation (23505)
+ * by matching the driver's structured `constraint` name against the entity's
+ * TypeORM metadata (`metadata.uniques`).
+ *
+ * Using TypeORM's generated constraint name guarantees an exact match with the
+ * database schema and avoids parsing localized error messages (`detail`).
  */
-export function uniqueViolationColumn(error: unknown): string | undefined {
+export function uniqueViolationColumn(
+  error: unknown,
+  metadata: EntityMetadata,
+): string | undefined {
   if (!(error instanceof QueryFailedError)) {
     return undefined;
   }
@@ -17,12 +25,14 @@ export function uniqueViolationColumn(error: unknown): string | undefined {
   if (
     !driverError ||
     driverError.code !== '23505' ||
-    typeof driverError.detail !== 'string'
+    typeof driverError.constraint !== 'string'
   ) {
     return undefined;
   }
-  const match = driverError.detail.match(/Key \((.+?)\)=/);
-  return match ? match[1] : undefined;
+  const unique = metadata?.uniques?.find(
+    (u) => u.name === driverError.constraint,
+  );
+  return unique?.columns?.[0]?.propertyName;
 }
 
 /**

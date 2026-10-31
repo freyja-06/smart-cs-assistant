@@ -45,7 +45,9 @@ export class AuthService {
       savedUser = await this.userRepository.save(user);
     } catch (error) {
       // concurrent register with the same email hits the unique constraint
-      if (uniqueViolationColumn(error) === 'email') {
+      if (
+        uniqueViolationColumn(error, this.userRepository.metadata) === 'email'
+      ) {
         throw new ConflictException('Email already registered');
       }
       throw error;

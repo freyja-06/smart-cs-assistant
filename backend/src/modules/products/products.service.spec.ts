@@ -15,6 +15,7 @@ describe('ProductsService', () => {
     findOne: ReturnType<typeof vi.fn>;
     remove: ReturnType<typeof vi.fn>;
     findAndCount: ReturnType<typeof vi.fn>;
+    metadata: unknown;
   };
 
   const sampleProductDto = {
@@ -31,6 +32,14 @@ describe('ProductsService', () => {
       findOne: vi.fn(),
       remove: vi.fn(),
       findAndCount: vi.fn(),
+      metadata: {
+        uniques: [
+          {
+            name: 'UQ_products_model_code',
+            columns: [{ propertyName: 'modelCode' }],
+          },
+        ],
+      },
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -52,7 +61,7 @@ describe('ProductsService', () => {
         Object.assign(new QueryFailedError('INSERT ...', [], new Error()), {
           driverError: {
             code: '23505',
-            detail: 'Key (model_code)=(RT-AX57) already exists.',
+            constraint: 'UQ_products_model_code',
           },
         }),
       );
@@ -62,6 +71,23 @@ describe('ProductsService', () => {
       );
       await expect(service.create(sampleProductDto)).rejects.toThrow(
         'Model code already exists',
+      );
+    });
+
+    it('rethrows unrelated unique violation on create', async () => {
+      const unrelatedUniqueError = Object.assign(
+        new QueryFailedError('INSERT ...', [], new Error()),
+        {
+          driverError: {
+            code: '23505',
+            constraint: 'UQ_products_other',
+          },
+        },
+      );
+      mockRepository.save.mockRejectedValue(unrelatedUniqueError);
+
+      await expect(service.create(sampleProductDto)).rejects.toThrow(
+        unrelatedUniqueError,
       );
     });
 
@@ -93,7 +119,7 @@ describe('ProductsService', () => {
         Object.assign(new QueryFailedError('UPDATE ...', [], new Error()), {
           driverError: {
             code: '23505',
-            detail: 'Key (model_code)=(RT-AX57) already exists.',
+            constraint: 'UQ_products_model_code',
           },
         }),
       );
@@ -104,6 +130,24 @@ describe('ProductsService', () => {
       await expect(
         service.update('existing-id', sampleProductDto),
       ).rejects.toThrow('Model code already exists');
+    });
+
+    it('rethrows unrelated unique violation on update', async () => {
+      mockRepository.findOne.mockResolvedValue({ id: 'existing-id' });
+      const unrelatedUniqueError = Object.assign(
+        new QueryFailedError('UPDATE ...', [], new Error()),
+        {
+          driverError: {
+            code: '23505',
+            constraint: 'UQ_products_other',
+          },
+        },
+      );
+      mockRepository.save.mockRejectedValue(unrelatedUniqueError);
+
+      await expect(
+        service.update('existing-id', sampleProductDto),
+      ).rejects.toThrow(unrelatedUniqueError);
     });
 
     it('rethrows unrelated DB error on update', async () => {
