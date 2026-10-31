@@ -1,7 +1,7 @@
 # Progressive Integration Architecture - Smart Customer Support & Knowledge Base
 
 **Date**: 2026-10-24  
-**Status**: Draft  
+**Status**: Approved & Synchronized  
 **Owner**: TV1 (Team Lead)  
 **Approach**: Progressive Integration (Approach 1)
 
@@ -22,8 +22,8 @@ This document specifies the architecture and implementation roadmap for integrat
 - **LLM & Embedding Provider**: Factory Pattern — switchable between `shopaikey` (OpenAI-compatible) and local Ollama via `.env` (`LLM_PROVIDER`, `EMBEDDING_PROVIDER`)
 - **Error code lookup**: Hybrid search (keyword/structured match + vector semantic), no dedicated `error_codes` table
 - **Document ingestion**: Simple async/await in NestJS, no Redis/BullMQ — adequate for the assignment's 15-25 document scale
-- **Auth**: JWT with 2 roles only — `admin` and `user` (no separate `support` role)
-- **Support ticket workflow**: Simple — AI proposes the action, customer must confirm on the UI before the ticket is actually created; admin manages status manually (`open` → `in_progress` → `closed`); admin replies live in a dedicated thread per ticket (`ticket_messages`), separate from the AI chat conversation; customer receives replies via polling (no WebSocket)
+- **Auth**: JWT with 2 roles only — `admin` and `user` (no separate `support` role). Note: `admin` can use all `user` use cases (view product catalog, open support chat at `/admin/chat`, ask AI assistant with citations & safety warnings for RAG testing) **except** confirming/creating support tickets (`POST /api/v1/tickets/confirm` is restricted to `user`).
+- **Support ticket workflow**: Simple — AI proposes the action (`suggested_action: "create_ticket"`), customer (`user`) must confirm on the UI before the ticket is actually created; admin manages status manually (`open` → `in_progress` → `closed`); admin replies live in a dedicated thread per ticket (`ticket_messages`), separate from the AI chat conversation; customer receives replies via polling (no WebSocket)
 - **Safety warnings**: Enforced via system prompt only, no mandatory post-check node — tracked as a known limitation for QA evaluation
 
 See `docs/superpowers/specs/2026-10-26-business-logic-tech-stack-design.md` for the full business-logic detail (flows, MCP tool schemas, data model, API contracts) this architecture spec aligns with.
@@ -38,17 +38,17 @@ See `docs/superpowers/specs/2026-10-26-business-logic-tech-stack-design.md` for 
 ┌─────────────────────────────────────────────────────────────────┐
 │                     FRONTEND (React + Tailwind)                 │
 │  Port: 5173 (dev) / 80 (prod)                                  │
-│  • Customer Chat Portal                                         │
-│  • Admin Knowledge Base Dashboard                              │
+│  • Customer Chat Portal (/chat, /products, /tickets)            │
+│  • Admin Knowledge Base & RAG Test Dashboard (/admin/*)         │
 └────────────────────────────┬────────────────────────────────────┘
-                             │ HTTP REST API
+                             │ HTTP REST API (/api/v1/*)
                              ▼
 ┌─────────────────────────────────────────────────────────────────┐
 │                  BACKEND (NestJS + TypeScript)                  │
 │  Port: 3000                                                     │
 │  • Orchestrator & Business Logic                               │
-│  • Authentication & Authorization                               │
-│  • Product, Document, Ticket Management                         │
+│  • Authentication & Authorization (JWT + RBAC)                  │
+│  • Product (CRUD), Document, Ticket Management                  │
 │  • SSE Streaming Proxy                                          │
 └──────────────┬──────────────────────────┬───────────────────────┘
                │ TypeORM                  │ HTTP/REST (Phase 1-3)
@@ -101,12 +101,15 @@ smart-cs-assistant/
 │   │   │   ├── admin/          # Admin dashboard components
 │   │   │   └── customer/       # Customer portal components
 │   │   ├── pages/
-│   │   │   ├── AdminDashboard.tsx
+│   │   │   ├── admin/
+│   │   │   │   ├── AdminProducts.tsx
+│   │   │   │   ├── AdminDocuments.tsx
+│   │   │   │   └── AdminTickets.tsx
 │   │   │   ├── CustomerChat.tsx
 │   │   │   └── ProductList.tsx
 │   │   ├── hooks/              # Custom React hooks
 │   │   ├── services/           # API clients
-│   │   ├── stores/             # Zustand stores
+│   │   ├── store/              # Zustand stores (authStore.ts)
 │   │   ├── types/              # TypeScript types
 │   │   ├── utils/              # Utilities
 │   │   ├── App.tsx
@@ -123,14 +126,14 @@ smart-cs-assistant/
 │   ├── src/
 │   │   ├── modules/
 │   │   │   ├── auth/           # Authentication module
-│   │   │   ├── products/       # Product management
+│   │   │   ├── products/       # Product management (Full CRUD)
 │   │   │   ├── documents/      # Knowledge base documents
 │   │   │   ├── tickets/        # Support tickets
 │   │   │   ├── chat/           # Chat & AI integration
 │   │   │   └── users/          # User management
 │   │   ├── common/
 │   │   │   ├── dto/            # Shared DTOs
-│   │   │   ├── guards/         # Auth guards
+│   │   │   ├── guards/         # Auth & Roles guards
 │   │   │   ├── interceptors/   # HTTP interceptors
 │   │   │   ├── filters/        # Exception filters
 │   │   │   └── decorators/     # Custom decorators
@@ -263,13 +266,25 @@ async def search_manuals_tool(query: str, product_model: str = None):
 ### 4.1. Phase 1 Schema (Minimal - Week 1)
 
 ```sql
+-- Role & Product Category ENUM types (synchronized with 8-table ERD & TypeORM Entities)
+CREATE TYPE user_role_enum AS ENUM ('admin', 'user');
+CREATE TYPE product_category_enum AS ENUM (
+    'washing_machine',
+    'air_conditioner',
+    'fryer',
+    'network_device',
+    'refrigerator',
+    'tv',
+    'other'
+);
+
 -- Users table
 CREATE TABLE users (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     email VARCHAR(255) UNIQUE NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
-    role VARCHAR(50) NOT NULL DEFAULT 'user', -- 'admin', 'user' (only 2 roles, per brainstorming decision)
-    full_name VARCHAR(255),
+    role user_role_enum NOT NULL DEFAULT 'user', -- 'admin', 'user' (only 2 roles, per brainstorming decision)
+    full_name VARCHAR(255) NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -279,7 +294,7 @@ CREATE TABLE products (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     model_code VARCHAR(100) UNIQUE NOT NULL,
     name VARCHAR(255) NOT NULL,
-    category VARCHAR(100) NOT NULL, -- 'washing_machine', 'air_conditioner', etc.
+    category product_category_enum NOT NULL, -- ENUM synchronized with ERD & Backend Entity
     description TEXT,
     manufacturer VARCHAR(255),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -310,8 +325,9 @@ CREATE TABLE knowledge_documents (
 
 -- Chat conversations table
 -- NOTE: created before support_tickets because support_tickets.conversation_id
--- has a FK to this table — DDL must respect creation order (Postgres requires
--- the referenced table to exist before ADD/CREATE with a FK to it).
+-- has a FK to this table — DDL must respect creation order.
+-- Both 'user' and 'admin' (via /admin/chat) are stored in `users`, so `user_id` FK
+-- seamlessly supports Admin testing RAG chat sessions.
 CREATE TABLE chat_conversations (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID REFERENCES users(id),
@@ -375,7 +391,7 @@ CREATE TABLE document_chunks (
     document_id UUID REFERENCES knowledge_documents(id) ON DELETE CASCADE,
     chunk_index INTEGER NOT NULL,
     content TEXT NOT NULL,
-    embedding VECTOR(768), -- Google text-embedding-004 dimensions
+    embedding VECTOR(768), -- 768 dimensions
     metadata JSONB NOT NULL, -- {product_model, category, doc_type, page_number, file_name, section_title}
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     
@@ -421,58 +437,105 @@ USING GIN (to_tsvector('english', content));
 
 **Base URL**: `http://localhost:3000/api/v1`
 
-#### Authentication
+#### Authentication (`snake_case` Contract — Synchronized with `frontend/AUTH.md` & `authStore.ts`)
 
 ```typescript
-POST /auth/register
-Request: {
+export type Role = 'admin' | 'user';
+
+export interface User {
+  id: string;
   email: string;
-  password: string;
-  fullName: string;
-}
-Response: {
-  user: User;
-  accessToken: string;
+  full_name: string;
+  role: Role;
 }
 
-POST /auth/login
+export interface AuthResponse {
+  access_token: string;
+  token_type: 'bearer';
+  user: User;
+}
+
+// 1. Register a new Customer account (always creates role = 'user')
+// Returns HTTP 201 Created on success, HTTP 409 Conflict if email already exists.
+POST /api/v1/auth/register
+Request: {
+  full_name: string;
+  email: string;
+  password: string;
+}
+Response (201): {
+  id: string;
+  email: string;
+  full_name: string;
+  role: 'user';
+} // (or AuthResponse; Frontend triggers login() right after register())
+
+// 2. Login (Customer or Admin)
+// Frontend strictly validates: data.access_token && data.token_type === 'bearer' && isUser(data.user)
+POST /api/v1/auth/login
 Request: {
   email: string;
   password: string;
 }
-Response: {
-  user: User;
-  accessToken: string;
-}
+Response (200): AuthResponse
 ```
 
-#### Products (Phase 1)
+#### Products (Phase 1 — `camelCase` Contract — Synchronized with `frontend/src/types/product.ts`)
+
+Backend TypeORM `Product` entity maps DB column `model_code` to JSON property `modelCode` (`created_at` → `createdAt`, `updated_at` → `updatedAt`).
 
 ```typescript
-GET /products
+// Accessible by both authenticated 'user' (/products) and 'admin' (/admin/products)
+GET /api/v1/products
 Response: {
   data: Product[];
   total: number;
 }
 
-GET /products/:id
+// Accessible by both authenticated 'user' and 'admin'
+GET /api/v1/products/:id
 Response: Product
 
-POST /products (Admin only)
+// Admin only (@Roles('admin') -> returns 403 Forbidden if called by 'user')
+POST /api/v1/products
 Request: {
   modelCode: string;
   name: string;
-  category: string;
+  category: ProductCategory;
   description?: string;
   manufacturer?: string;
 }
 Response: Product
 
-interface Product {
+// Admin only (@Roles('admin') -> returns 403 Forbidden if called by 'user')
+PATCH /api/v1/products/:id
+Request: Partial<{
+  modelCode: string;
+  name: string;
+  category: ProductCategory;
+  description?: string;
+  manufacturer?: string;
+}>
+Response: Product
+
+// Admin only (@Roles('admin') -> returns 403 Forbidden if called by 'user')
+DELETE /api/v1/products/:id
+Response: void (HTTP 200 / 204)
+
+export type ProductCategory =
+  | 'washing_machine'
+  | 'air_conditioner'
+  | 'fryer'
+  | 'network_device'
+  | 'refrigerator'
+  | 'tv'
+  | 'other';
+
+export interface Product {
   id: string;
   modelCode: string;
   name: string;
-  category: string;
+  category: ProductCategory;
   description?: string;
   manufacturer?: string;
   createdAt: string;
@@ -483,7 +546,7 @@ interface Product {
 #### Documents (Phase 2)
 
 ```typescript
-POST /documents/upload (Admin only)
+POST /api/v1/documents/upload (Admin only)
 Content-Type: multipart/form-data
 Request: {
   files: File[];
@@ -494,7 +557,15 @@ Response: {
   documents: KnowledgeDocument[];
 }
 
-GET /documents?productId=xxx&status=indexed
+GET /api/v1/documents/:id/status (Admin polling)
+Response: {
+  id: string;
+  status: 'pending' | 'processing' | 'indexed' | 'failed';
+  progress: number;
+  indexedChunksCount: number;
+}
+
+GET /api/v1/documents?productId=xxx&status=indexed (Admin only)
 Response: {
   data: KnowledgeDocument[];
   total: number;
@@ -511,10 +582,10 @@ interface KnowledgeDocument {
 }
 ```
 
-#### Chat (Phase 3-4)
+#### Chat (Phase 3-4 — Accessible by both `user` at `/chat` and `admin` at `/admin/chat`)
 
 ```typescript
-POST /chat/stream
+POST /api/v1/chat/stream
 Content-Type: text/event-stream
 Request: {
   conversationId?: string;
@@ -534,17 +605,14 @@ Response: SSE stream
   data: {"conversationId": "xxx", "messageId": "yyy", "fullResponse": "...", "safetyWarning": "..."}
   // `safetyWarning` is extracted by the Agent from its own generated response (e.g. the
   // sentence(s) matching the system-prompt-mandated safety-notice pattern), NOT produced
-  // by a separate guardrail/post-check node (none exists — see Section 1 decision log and
-  // Section "Known limitations"). If the LLM omits the warning in its text, this field will
-  // be empty/null. Do not treat a non-empty value here as proof a guardrail enforced it.
+  // by a separate guardrail/post-check node.
 
   event: error
   data: {"message": "..."}
 
-GET /chat/conversations
+GET /api/v1/conversations/:id/messages
 Response: {
-  data: Conversation[];
-  total: number;
+  data: ChatMessage[];
 }
 ```
 
@@ -552,44 +620,43 @@ Note: `productId` is no longer passed by the client — the Agent detects the pr
 
 #### Tickets
 
-Authorization for all `/tickets*` endpoints: the caller's identity and role come from the
+Authorization for all `/api/v1/tickets*` endpoints: the caller's identity and role come from the
 JWT (`req.user`), never from the request body.
-- `GET /tickets`, `GET/POST /tickets/:id/messages`: a `user` may only read/write tickets
+- `POST /api/v1/tickets/confirm`: **Customer (`user`) only** — Admin does not create support tickets.
+- `GET /api/v1/tickets`, `GET/POST /api/v1/tickets/:id/messages`: a `user` may only read/write tickets
   where `support_tickets.user_id == req.user.id`; an `admin` may access any ticket.
-- `PATCH /tickets/:id/status`: admin only.
-- `POST /tickets/:id/messages`: `sender` is set from `req.user.role` server-side; it is
+- `PATCH /api/v1/tickets/:id/status`: **Admin (`admin`) only**.
+- `POST /api/v1/tickets/:id/messages`: `sender` is set from `req.user.role` server-side; it is
   never accepted as a client-supplied field (prevents a user from spoofing an admin reply).
 
 ```typescript
-// Created only after the customer confirms the Agent's `suggested_action: "create_ticket"`
-POST /tickets/confirm
+// Created ONLY after the customer ('user') confirms the Agent's `suggested_action: "create_ticket"`
+POST /api/v1/tickets/confirm (Customer 'user' only)
 Request: {
   conversationId: string;
   productModel: string;
   errorCode?: string;
   issueDescription: string;
-  stepsAlreadyTried?: string;   // optional: the Agent may not always have this when the
-                                 // customer confirms (e.g. they described symptoms but
-                                 // skipped stating which steps they tried)
+  stepsAlreadyTried?: string;
 }
 Response: SupportTicket
 
-GET /tickets                 // admin: all tickets; user: own tickets only (see authorization note above)
+GET /api/v1/tickets                 // admin: all tickets; user: own tickets only
 Response: {
   data: SupportTicket[];
   total: number;
 }
 
-PATCH /tickets/:id/status (Admin only)
+PATCH /api/v1/tickets/:id/status (Admin only)
 Request: { status: 'open' | 'in_progress' | 'closed' }
 Response: SupportTicket
 
 // Dedicated admin <-> customer thread per ticket (separate from the AI chat conversation)
-POST /tickets/:id/messages
-Request: { content: string }   // `sender` is NOT part of the request body — derived from JWT (see authorization note above)
+POST /api/v1/tickets/:id/messages
+Request: { content: string }   // `sender` is derived from JWT (`req.user.role`)
 Response: TicketMessage
 
-GET /tickets/:id/messages    // polled by the customer for new admin replies
+GET /api/v1/tickets/:id/messages    // polled by the customer for new admin replies
 Response: {
   data: TicketMessage[];
 }
@@ -601,7 +668,7 @@ interface SupportTicket {
   productId?: string;
   errorCode?: string;
   issueDescription: string;
-  stepsAlreadyTried?: string;   // optional — matches nullable `steps_already_tried` column; see POST /tickets/confirm note above
+  stepsAlreadyTried?: string;
   status: 'open' | 'in_progress' | 'closed';
   createdByAi: boolean;
   createdAt: string;
@@ -624,10 +691,10 @@ interface TicketMessage {
 #### Embeddings (Phase 2)
 
 ```typescript
-POST /embedding
+POST /api/v1/embedding
 Request: {
   texts: string[];
-  model?: string; // default: 'google'
+  model?: string; // default: 'google' or 'ollama'
 }
 Response: {
   embeddings: number[][];
@@ -636,14 +703,16 @@ Response: {
 }
 ```
 
-#### Document Ingestion (Phase 3)
+#### Ingest (Phase 3) — Internal REST API (single shared table for all document types)
+
+Internal-only endpoint: reachable solely from `backend` over the Docker Compose internal
+network (`ai-service:8000`). Note: Document ingestion uses this internal REST API (`POST /api/v1/ingest`), **not** an MCP tool.
 
 ```typescript
-POST /ingest/document
+POST /api/v1/ingest
 Request: {
   documentId: string;
   chunks: Array<{
-    chunkIndex: number;
     content: string;
     metadata: {
       productModel: string;
@@ -655,17 +724,15 @@ Request: {
     };
   }>;
 }
-Response: {
-  success: boolean;
-  indexedCount: number;
-  failedCount: number;
-}
+Response: { status: "success", chunksIndexed: number }
 ```
+
+Both `user_manual` and `warranty_policy` chunks are stored in a single `document_chunks` table (distinguished via `metadata.docType`) rather than separate tables per type.
 
 #### Search (Phase 3)
 
 ```typescript
-POST /search/manuals
+POST /api/v1/search/manuals
 Request: {
   query: string;
   productModel?: string;
@@ -691,7 +758,7 @@ Response: {
 #### Chat (Phase 4)
 
 ```typescript
-POST /chat/stream
+POST /api/v1/chat/stream
 Content-Type: text/event-stream
 Request: {
   conversationId: string;
@@ -701,31 +768,13 @@ Request: {
 Response: SSE stream (see event list in section 5.1 — includes `suggested_action` for ticket creation)
 ```
 
-#### Ingest (Phase 3) — single shared table for all document types
-
-Internal-only endpoint: reachable solely from `backend` over the Docker Compose internal
-network (`ai-service:8000`). It must not be published on a host port in `docker-compose.yml`
-and must not be exposed through any public ingress/reverse proxy — there is no end-user
-auth on this endpoint, and it assumes the caller is the trusted Backend service.
-
-```typescript
-POST /ingest
-Request: {
-  documentId: string;
-  chunks: Array<{ content: string; metadata: { productModel, category, docType, pageNumber, fileName, sectionTitle? } }>;
-}
-Response: { status: "success", chunksIndexed: number }
-```
-
-Both `user_manual` and `warranty_policy` chunks are stored in a single `document_chunks` table (distinguished via `metadata.docType`) rather than separate tables per type — decided for simplicity and easy extension to future document types.
-
 ---
 
 ## 6. Phase-by-Phase Implementation Roadmap
 
 ### **Phase 1: Minimal Working Skeleton (Week 1)**
 
-**Goal**: All 4 services running together, basic health checks, one CRUD feature
+**Goal**: All 4 services running together, basic health checks, Auth & Products CRUD feature
 
 **TV1 (AI Service Lead) - 3 days:**
 - [ ] Refactor existing code to separate `api/` and `core/`
@@ -736,17 +785,18 @@ Both `user_manual` and `warranty_policy` chunks are stored in a single `document
 **TV2 (Backend Developer) - 3 days:**
 - [ ] Initialize NestJS project in `backend/` folder
 - [ ] Setup TypeORM with PostgreSQL connection
-- [ ] Create `products` and `users` entities (Phase 1 schema only)
-- [ ] Implement Products CRUD module with Swagger docs
+- [ ] Create `products` and `users` entities (with `ENUM` types)
+- [ ] Implement Auth module (`/api/v1/auth/login`, `/api/v1/auth/register`) returning `snake_case` payload (`access_token`, `token_type: 'bearer'`, `user`)
+- [ ] Implement Products full CRUD module (`GET`, `POST`, `PATCH`, `DELETE /api/v1/products`) with JWT & Roles guards and Swagger docs
 - [ ] Add CORS configuration for frontend (port 5173)
 - [ ] Create `.env.example` with all required variables
 
 **TV3 (Frontend Developer) - 3 days:**
 - [ ] Initialize Vite + React + TypeScript project in `frontend/` folder
 - [ ] Setup Tailwind CSS
-- [ ] Create basic layout (Header, Sidebar, Main content area)
-- [ ] Create Product List page that calls `GET /api/v1/products`
-- [ ] Add simple product card UI
+- [ ] Create basic layout (`CustomerLayout`, `AdminLayout`, `ProtectedRoute`)
+- [ ] Create Product List page (`/products`) and Admin Product CRUD page (`/admin/products`)
+- [ ] Add Login & Register pages wired to `/api/v1/auth/*`
 
 **TV1 (Docker Integration) - 1 day:**
 - [ ] Update `docker-compose.yml` to include all 4 services
@@ -754,7 +804,7 @@ Both `user_manual` and `warranty_policy` chunks are stored in a single `document
 - [ ] Ensure all services can communicate via internal network
 - [ ] Write `README.md` setup instructions
 
-**Deliverable**: Running `docker-compose up` shows all services healthy, frontend displays product list from backend.
+**Deliverable**: Running `docker-compose up` shows all services healthy, frontend authenticates against backend and performs Products CRUD according to user role.
 
 ---
 
@@ -767,20 +817,18 @@ Both `user_manual` and `warranty_policy` chunks are stored in a single `document
 - [ ] Create Document Upload API (accept PDF/DOCX, save to disk, create DB record)
 - [ ] Create Ticket CRUD module
 - [ ] Create Conversation/Message CRUD module
-- [ ] Add JWT authentication
-- [ ] Add role-based guards (admin vs customer)
+- [ ] Verify JWT authentication and role-based guards (`admin` vs `user`)
 
 **TV3 (Frontend) - 5 days:**
-- [ ] Create Admin Dashboard with tabs (Products, Documents, Tickets)
+- [ ] Create Admin Dashboard with tabs (Products, Documents, Tickets, AI Chat Test at `/admin/chat`)
 - [ ] Implement drag-and-drop file upload UI
 - [ ] Create Ticket management table with filters
-- [ ] Add authentication pages (Login, Register)
 - [ ] Setup React Query for API state management
 - [ ] Setup Zustand for auth state
 
 **TV1 (AI Service) - 2 days:**
 - [ ] Implement `POST /api/v1/embedding` endpoint
-- [ ] Implement `POST /api/v1/ingest/document` endpoint (store vectors in memory for now)
+- [ ] Implement `POST /api/v1/ingest` endpoint
 - [ ] Write unit tests for core embedding logic
 
 **TV4 & TV5 (Reports):**
@@ -788,7 +836,7 @@ Both `user_manual` and `warranty_policy` chunks are stored in a single `document
 - [ ] Start collecting user manual dataset
 - [ ] Begin AI Usage Log tracking
 
-**Deliverable**: Admin can upload documents, create tickets, manage products. No AI processing yet.
+**Deliverable**: Admin can upload documents, manage tickets, manage products.
 
 ---
 
@@ -800,14 +848,14 @@ Both `user_manual` and `warranty_policy` chunks are stored in a single `document
 - [ ] Implement smart chunking strategy in `core/chunking_strategy.py`
 - [ ] Connect to PostgreSQL pgvector for vector storage
 - [ ] Implement hybrid search (vector + full-text) in `core/vector_search.py`
-- [ ] Implement `POST /search/manuals` endpoint
+- [ ] Implement `POST /api/v1/search/manuals` endpoint
 - [ ] Add metadata filtering (product model, category, doc type)
 - [ ] Add citation tracking (return page numbers, file names)
 
 **TV2 (Backend) - 7 days:**
-- [ ] Connect document upload to AI Service ingestion pipeline
-- [ ] Implement simple async/await processing in NestJS (no Redis/BullMQ — decided sufficient for the 15-25 document scale of this assignment)
-- [ ] Update document status (pending → processing → indexed) via `status`/`progress` columns, polled by the frontend
+- [ ] Connect document upload to AI Service ingestion pipeline (`POST /api/v1/ingest`)
+- [ ] Implement simple async/await processing in NestJS (no Redis/BullMQ)
+- [ ] Update document status (`pending` → `processing` → `indexed`) via `status`/`progress` columns, polled by the frontend (`GET /api/v1/documents/:id/status`)
 - [ ] Add progress tracking for admin UI
 - [ ] Create search endpoint that calls AI Service
 - [ ] Add error handling and retry logic
@@ -832,33 +880,30 @@ Both `user_manual` and `warranty_policy` chunks are stored in a single `document
 **Goal**: Complete chat interface with SSE streaming, LangGraph workflow
 
 **TV1 (AI Service) - 7 days:**
-- [ ] Implement a single LangGraph Agent node (ReAct/tool-calling) bound to all 4 MCP tools — no separate hard-coded intent-classification node (decided: more flexible, fewer LLM round-trips)
-- [ ] Integrate MCP tools (`search_user_manuals`, `lookup_error_code` using hybrid search, `check_warranty_policy`, `create_support_ticket`)
-- [ ] Add safety guardrails via system prompt (mandatory safety warnings are prompt-driven only, no post-check node — tracked as a known limitation)
+- [ ] Implement a single LangGraph Agent node (ReAct/tool-calling) bound to all 4 MCP tools (`search_user_manuals`, `lookup_error_code`, `check_warranty_policy`, `create_support_ticket`)
+- [ ] Add safety guardrails via system prompt
 - [ ] Implement out-of-scope handling: when retrieval similarity is below threshold, explicitly decline to answer and suggest creating a ticket
-- [ ] Implement product-model detection via NLU from the question/conversation history (no manual dropdown)
-- [ ] Implement `create_support_ticket` as a *suggested action* only — the Agent returns `suggested_action: "create_ticket"` with a prepared payload; it must NOT call the tool directly. The actual ticket is created only after the customer confirms on the UI (`POST /tickets/confirm` on the Backend)
-- [ ] Implement SSE streaming endpoint
+- [ ] Implement product-model detection via NLU from the question/conversation history
+- [ ] Implement `create_support_ticket` as a *suggested action* only — the Agent returns `suggested_action: "create_ticket"` with a prepared payload; it must NOT call the tool directly. The actual ticket is created only after the customer confirms on the UI (`POST /api/v1/tickets/confirm` on the Backend)
+- [ ] Implement SSE streaming endpoint (`POST /api/v1/chat/stream`)
 - [ ] Add conversation history management
 - [ ] Implement LLM & Embedding Provider as a Factory Pattern (`BaseLLMProvider`/`BaseEmbeddingProvider` with `ShopaikeyProvider` and `OllamaProvider` implementations, switchable via `.env`)
-- [ ] Optional: Setup MCP stdio server
 
 **TV2 (Backend) - 5 days:**
-- [ ] Implement SSE proxy from AI Service to Frontend
-- [ ] Save conversation history to database
+- [ ] Implement SSE proxy from AI Service to Frontend (`POST /api/v1/chat/stream`)
+- [ ] Save conversation history to database (`GET /api/v1/conversations/:id/messages`)
 - [ ] Extract citations from AI responses and store separately
-- [ ] Implement `POST /tickets/confirm` — creates the ticket only after customer confirmation of the Agent's `suggested_action`
-- [ ] Implement ticket thread endpoints (`POST`/`GET /tickets/:id/messages`) for the dedicated admin↔customer thread, separate from the AI chat conversation
+- [ ] Implement `POST /api/v1/tickets/confirm` — creates the ticket only after customer confirmation of the Agent's `suggested_action`
+- [ ] Implement ticket thread endpoints (`POST`/`GET /api/v1/tickets/:id/messages`) for the dedicated admin↔customer thread
 - [ ] Add rate limiting for chat endpoint
 
 **TV3 (Frontend) - 5 days:**
-- [ ] Create streaming chat interface with typing effect
+- [ ] Create streaming chat interface with typing effect (shared for Customer at `/chat` and Admin at `/admin/chat`)
 - [ ] Display safety warnings prominently
 - [ ] Show citation tags inline with responses
-- [ ] Render a confirmation button when the Agent returns `suggested_action: "create_ticket"`; only call `/tickets/confirm` after the customer clicks it
+- [ ] Render a confirmation button when the Agent returns `suggested_action: "create_ticket"` (for Customer role); only call `/api/v1/tickets/confirm` after the customer clicks it
 - [ ] Build the "My Tickets" page with a dedicated reply thread per ticket, polling for new admin replies
 - [ ] Add quick prompts UI (common error codes)
-- [ ] Polish customer portal UI (no product-selector dropdown needed — the AI detects the product model via NLU)
 
 **TV4 & TV5:**
 - [ ] Complete all 3 reports
@@ -951,7 +996,7 @@ services:
       - smart-cs-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3000/api/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:3000/api/v1/health"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -964,6 +1009,7 @@ services:
     container_name: smart-cs-frontend
     environment:
       - VITE_API_URL=http://localhost:3000/api/v1
+      - VITE_MOCK_AUTH=false
     ports:
       - "80:80"
     depends_on:
@@ -1004,17 +1050,9 @@ services:
       - "5173:5173"  # Vite dev server
     environment:
       - VITE_API_URL=http://localhost:3000/api/v1
+      - VITE_MOCK_AUTH=false
     volumes:
       - ./frontend/src:/app/src  # Hot reload
-```
-
-**Usage**:
-```bash
-# Development
-docker-compose -f docker-compose.yml -f docker-compose.dev.yml up
-
-# Production
-docker-compose up -d
 ```
 
 ---
@@ -1043,72 +1081,16 @@ git pull origin develop
 # 3. Copy environment template
 cp .env.example .env
 
-# 4. Edit .env with your API keys
+# 4. Edit .env with your API keys and seed credentials
 # Required:
-#   GOOGLE_API_KEY=your-key
 #   POSTGRES_PASSWORD=strong-password
 #   JWT_SECRET=random-secret
+#   SEED_ADMIN_EMAIL=admin@smartcs.com
+#   SEED_ADMIN_PASSWORD=Admin@123456
+#   SEED_USER_PASSWORD=User@123456
 
 # 5. Start all services
 docker-compose -f docker-compose.yml -f docker-compose.dev.yml up
-```
-
-### 8.3. TV1 (AI Service) Local Development
-
-```bash
-cd ai-service
-
-# Create virtual environment
-python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
-
-# Install dependencies
-pip install -r requirements.txt
-
-# Run locally (or use Docker)
-python -m app.main
-
-# Run tests
-pytest tests/ -v
-```
-
-### 8.4. TV2 (Backend) Local Development
-
-```bash
-cd backend
-
-# Install dependencies
-npm install
-
-# Run database migrations
-npm run migration:run
-
-# Run in development mode
-npm run start:dev
-
-# Run tests
-npm run test
-
-# Generate Swagger docs
-# Available at http://localhost:3000/api/docs
-```
-
-### 8.5. TV3 (Frontend) Local Development
-
-```bash
-cd frontend
-
-# Install dependencies
-npm install
-
-# Run development server
-npm run dev
-
-# Build for production
-npm run build
-
-# Preview production build
-npm run preview
 ```
 
 ---
@@ -1142,7 +1124,7 @@ def test_hybrid_search():
 ```typescript
 // test/products.e2e-spec.ts
 describe('ProductsController (e2e)', () => {
-  it('/products (GET)', () => {
+  it('/api/v1/products (GET)', () => {
     return request(app.getHttpServer())
       .get('/api/v1/products')
       .expect(200)
@@ -1151,28 +1133,6 @@ describe('ProductsController (e2e)', () => {
         expect(Array.isArray(res.body.data)).toBe(true);
       });
   });
-});
-
-// test/documents.service.spec.ts
-describe('DocumentsService', () => {
-  it('should upload and process document', async () => {
-    const result = await service.uploadDocument(mockFile, 'product-id');
-    expect(result.status).toBe('pending');
-  });
-});
-```
-
-### 9.3. Frontend (TV3)
-
-```typescript
-// src/components/__tests__/ProductList.test.tsx
-import { render, screen } from '@testing-library/react';
-import ProductList from '../ProductList';
-
-test('renders product list', async () => {
-  render(<ProductList />);
-  const products = await screen.findAllByRole('listitem');
-  expect(products.length).toBeGreaterThan(0);
 });
 ```
 
@@ -1191,8 +1151,6 @@ test('renders product list', async () => {
 | Simple async ingestion (no queue) overwhelmed by many concurrent uploads | Low | Acceptable at the 15-25 document scale of this assignment; admin re-uploads on failure |
 | SSE streaming not working in production | Medium | Test early in Phase 4; fallback to polling |
 | Team member blocked by dependencies | High | Clear API contracts in Phase 1; mock responses |
-| LangGraph complexity underestimated | Medium | Keep workflow simple initially (single Agent node); iterate |
-| Docker memory issues on GitLab CI | Medium | Optimize Docker images; use build cache |
 
 ---
 
@@ -1200,43 +1158,28 @@ test('renders product list', async () => {
 
 ### Phase 1 (Week 1)
 - [ ] All 4 services running via `docker-compose up`
-- [ ] Frontend can fetch products from backend
-- [ ] Backend can connect to PostgreSQL
+- [ ] Frontend authenticates via `/api/v1/auth/login` and `/api/v1/auth/register` (`snake_case` contract)
+- [ ] Frontend fetches and manages products via `/api/v1/products` (`GET`, `POST`, `PATCH`, `DELETE`)
+- [ ] Backend connects to PostgreSQL and seeds 2 accounts + 10 products
 - [ ] AI Service `/health` endpoint responds
 
 ### Phase 2 (Week 2-3)
 - [ ] Admin can upload PDF files
 - [ ] Document records created in database
 - [ ] Tickets can be created and listed
-- [ ] Authentication working (JWT)
+- [ ] Role-based access control enforced (`admin` vs `user`)
 
 ### Phase 3 (Week 3-4)
-- [ ] Uploaded PDFs are chunked and embedded
+- [ ] Uploaded PDFs are chunked and embedded via `POST /api/v1/ingest`
 - [ ] Vector search returns relevant results
 - [ ] Search results include citations (file + page)
 - [ ] Precision@5 > 80% on test dataset
 
 ### Phase 4 (Week 4-5)
-- [ ] Streaming chat interface working
-- [ ] AI responds to error code questions
-- [ ] Safety warnings displayed
-- [ ] Tickets can be created from chat
+- [ ] Streaming chat interface working for both Customer (`/chat`) and Admin (`/admin/chat`)
+- [ ] AI responds to error code questions with citations and safety warnings
+- [ ] Tickets can be confirmed and created from chat by Customer (`POST /api/v1/tickets/confirm`)
 - [ ] End-to-end latency < 5 seconds
-
-### Final (Week 5)
-- [ ] All 3 reports completed
-- [ ] Demo video recorded
-- [ ] GitLab CI/CD pipeline passing
-- [ ] System runs on fresh machine with `docker-compose up`
-
----
-
-## 12. Next Steps
-
-1. **TV1**: Review this spec, provide feedback on AI Service refactoring
-2. **All**: Review database schema and API contracts
-3. **Team Lead**: Get approval on this design document
-4. **All**: Begin Phase 1 implementation after approval
 
 ---
 
@@ -1248,6 +1191,11 @@ test('renders product list', async () => {
 # Database
 POSTGRES_PASSWORD=postgres
 DATABASE_URL=postgresql://postgres:postgres@localhost:5432/smart_cs_db
+
+# Seed Accounts
+SEED_ADMIN_EMAIL=admin@smartcs.com
+SEED_ADMIN_PASSWORD=Admin@123456
+SEED_USER_PASSWORD=User@123456
 
 # AI Service
 LLM_PROVIDER=shopaikey              # 'shopaikey' | 'ollama' (Factory Pattern switch)
@@ -1264,6 +1212,7 @@ AI_SERVICE_URL=http://localhost:8000
 
 # Frontend
 VITE_API_URL=http://localhost:3000/api/v1
+VITE_MOCK_AUTH=false
 
 # Ports (for local development)
 BACKEND_PORT=3000
@@ -1274,69 +1223,4 @@ POSTGRES_PORT=5432
 
 ---
 
-## Appendix B: GitLab CI/CD Pipeline (Phase 5)
-
-```yaml
-# .gitlab-ci.yml (TV1 will create this)
-
-stages:
-  - lint
-  - test
-  - build
-  - ai-review
-
-lint-backend:
-  stage: lint
-  image: node:20
-  script:
-    - cd backend
-    - npm ci
-    - npm run lint
-
-lint-frontend:
-  stage: lint
-  image: node:20
-  script:
-    - cd frontend
-    - npm ci
-    - npm run lint
-
-lint-ai-service:
-  stage: lint
-  image: python:3.11
-  script:
-    - cd ai-service
-    - pip install ruff
-    - ruff check app/
-
-test-backend:
-  stage: test
-  image: node:20
-  services:
-    - postgres:16
-  script:
-    - cd backend
-    - npm ci
-    - npm run test
-
-test-ai-service:
-  stage: test
-  image: python:3.11
-  script:
-    - cd ai-service
-    - pip install -r requirements.txt
-    - pytest tests/
-
-ai-mr-review:
-  stage: ai-review
-  image: python:3.11
-  only:
-    - merge_requests
-  script:
-    - bash scripts/ai-mr-review.sh
-```
-
----
-
-**Document Status**: Ready for Team Review  
-**Next Action**: Team approval → Begin Phase 1 implementation
+**Document Status**: Synchronized with Codebase & Ready for End-to-End Integration
