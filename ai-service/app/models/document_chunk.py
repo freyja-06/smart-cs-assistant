@@ -2,11 +2,10 @@
 import uuid
 from datetime import datetime, timezone
 
+from app.core.database import Base
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import Column, DateTime, Integer, Text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
-
-from app.core.database import Base
 
 EMBEDDING_DIM = 768
 
