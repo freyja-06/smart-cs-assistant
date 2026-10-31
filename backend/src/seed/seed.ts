@@ -54,89 +54,89 @@ async function runSeed() {
   try {
     await dataSource.initialize();
 
-    const userRepository = dataSource.getRepository(User);
-    const productRepository = dataSource.getRepository(Product);
-
-    // Check for existing users to detect role conflicts before any write
-    const existingUsers: (User | null)[] = [];
-    for (const u of seedUsers) {
-      existingUsers.push(
-        await userRepository.findOne({ where: { email: u.email } }),
-      );
-    }
-    const existingFound = existingUsers.filter((u): u is User => u !== null);
-    const conflicts = findRoleConflicts(existingFound, seedUsers);
-
-    if (conflicts.length > 0) {
-      for (const conflict of conflicts) {
-        console.error(
-          `Role conflict for "${conflict.email}": database has role "${conflict.existingRole}", but seed expects "${conflict.expectedRole}". Please resolve manually (e.g. inspect or delete the account) before re-running seed.`,
-        );
-      }
-      await dataSource.destroy();
-      process.exit(1);
-    }
-
-    const existingEmailSet = new Set(
-      existingFound.map((u) => u.email.toLowerCase()),
-    );
-
     let usersCreated = 0;
     let usersSkipped = 0;
-
-    for (const seedUser of seedUsers) {
-      if (!existingEmailSet.has(seedUser.email.toLowerCase())) {
-        const passwordHash = await bcrypt.hash(seedUser.password, 10);
-        const newUser = userRepository.create({
-          email: seedUser.email,
-          role: seedUser.role,
-          fullName: seedUser.fullName,
-          passwordHash,
-        });
-        await userRepository.save(newUser);
-        usersCreated++;
-      } else {
-        usersSkipped++;
-      }
-    }
-
     let productsCreated = 0;
     let productsUpdated = 0;
 
-    for (const item of SEED_PRODUCTS) {
-      const existingProduct = await productRepository.findOne({
-        where: { modelCode: item.modelCode },
-      });
+    await dataSource.transaction(async (manager) => {
+      const userRepository = manager.getRepository(User);
+      const productRepository = manager.getRepository(Product);
 
-      if (!existingProduct) {
-        const newProduct = productRepository.create({
-          modelCode: item.modelCode,
-          name: item.name,
-          category: item.category,
-          manufacturer: item.manufacturer,
-        });
-        await productRepository.save(newProduct);
-        productsCreated++;
-      } else {
-        let changed = false;
-        if (existingProduct.name !== item.name) {
-          existingProduct.name = item.name;
-          changed = true;
+      // Check for existing users to detect role conflicts before any write
+      const existingUsers: (User | null)[] = [];
+      for (const u of seedUsers) {
+        existingUsers.push(
+          await userRepository.findOne({ where: { email: u.email } }),
+        );
+      }
+      const existingFound = existingUsers.filter((u): u is User => u !== null);
+      const conflicts = findRoleConflicts(existingFound, seedUsers);
+
+      if (conflicts.length > 0) {
+        for (const conflict of conflicts) {
+          console.error(
+            `Role conflict for "${conflict.email}": database has role "${conflict.existingRole}", but seed expects "${conflict.expectedRole}". Please resolve manually (e.g. inspect or delete the account) before re-running seed.`,
+          );
         }
-        if (existingProduct.category !== item.category) {
-          existingProduct.category = item.category;
-          changed = true;
-        }
-        if (existingProduct.manufacturer !== item.manufacturer) {
-          existingProduct.manufacturer = item.manufacturer;
-          changed = true;
-        }
-        if (changed) {
-          await productRepository.save(existingProduct);
-          productsUpdated++;
+        throw new Error('Seed aborted due to role conflict.');
+      }
+
+      const existingEmailSet = new Set(
+        existingFound.map((u) => u.email.toLowerCase()),
+      );
+
+      for (const seedUser of seedUsers) {
+        if (!existingEmailSet.has(seedUser.email.toLowerCase())) {
+          const passwordHash = await bcrypt.hash(seedUser.password, 10);
+          const newUser = userRepository.create({
+            email: seedUser.email,
+            role: seedUser.role,
+            fullName: seedUser.fullName,
+            passwordHash,
+          });
+          await userRepository.save(newUser);
+          usersCreated++;
+        } else {
+          usersSkipped++;
         }
       }
-    }
+
+      for (const item of SEED_PRODUCTS) {
+        const existingProduct = await productRepository.findOne({
+          where: { modelCode: item.modelCode },
+        });
+
+        if (!existingProduct) {
+          const newProduct = productRepository.create({
+            modelCode: item.modelCode,
+            name: item.name,
+            category: item.category,
+            manufacturer: item.manufacturer,
+          });
+          await productRepository.save(newProduct);
+          productsCreated++;
+        } else {
+          let changed = false;
+          if (existingProduct.name !== item.name) {
+            existingProduct.name = item.name;
+            changed = true;
+          }
+          if (existingProduct.category !== item.category) {
+            existingProduct.category = item.category;
+            changed = true;
+          }
+          if (existingProduct.manufacturer !== item.manufacturer) {
+            existingProduct.manufacturer = item.manufacturer;
+            changed = true;
+          }
+          if (changed) {
+            await productRepository.save(existingProduct);
+            productsUpdated++;
+          }
+        }
+      }
+    });
 
     console.log(
       `Seed complete: Users (${usersCreated} created, ${usersSkipped} skipped); Products (${productsCreated} created, ${productsUpdated} updated).`,
@@ -144,7 +144,14 @@ async function runSeed() {
 
     await dataSource.destroy();
   } catch (error) {
-    console.error('Seed failed:', error);
+    if (
+      !(
+        error instanceof Error &&
+        error.message === 'Seed aborted due to role conflict.'
+      )
+    ) {
+      console.error('Seed failed:', error);
+    }
     if (dataSource.isInitialized) {
       await dataSource.destroy();
     }

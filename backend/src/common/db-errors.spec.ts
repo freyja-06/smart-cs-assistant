@@ -1,33 +1,59 @@
 import { describe, it, expect } from 'vitest';
-import { QueryFailedError } from 'typeorm';
+import { EntityMetadata, QueryFailedError } from 'typeorm';
 import { uniqueViolationColumn, isForeignKeyViolation } from './db-errors.js';
 
 describe('db-errors helpers', () => {
+  const fakeMetadata = {
+    uniques: [
+      {
+        name: 'UQ_users_email',
+        columns: [{ propertyName: 'email' }],
+      },
+      {
+        name: 'UQ_products_model_code',
+        columns: [{ propertyName: 'modelCode' }],
+      },
+    ],
+  } as unknown as EntityMetadata;
+
   describe('uniqueViolationColumn', () => {
-    it('returns the column parsed from detail on 23505 QueryFailedError', () => {
+    it('returns the property name when constraint matches metadata on 23505', () => {
       const error = Object.assign(
         new QueryFailedError('INSERT INTO users ...', [], new Error()),
         {
           driverError: {
             code: '23505',
-            detail: 'Key (email)=(test@example.com) already exists.',
+            constraint: 'UQ_users_email',
           },
         },
       );
-      expect(uniqueViolationColumn(error)).toBe('email');
+      expect(uniqueViolationColumn(error, fakeMetadata)).toBe('email');
     });
 
-    it('returns model_code parsed from detail on 23505 QueryFailedError', () => {
+    it('returns modelCode when product model_code constraint matches metadata on 23505', () => {
       const error = Object.assign(
         new QueryFailedError('INSERT INTO products ...', [], new Error()),
         {
           driverError: {
             code: '23505',
-            detail: 'Key (model_code)=(RT-AX57) already exists.',
+            constraint: 'UQ_products_model_code',
           },
         },
       );
-      expect(uniqueViolationColumn(error)).toBe('model_code');
+      expect(uniqueViolationColumn(error, fakeMetadata)).toBe('modelCode');
+    });
+
+    it('returns undefined if constraint is unknown', () => {
+      const error = Object.assign(
+        new QueryFailedError('INSERT INTO users ...', [], new Error()),
+        {
+          driverError: {
+            code: '23505',
+            constraint: 'UQ_unknown_constraint',
+          },
+        },
+      );
+      expect(uniqueViolationColumn(error, fakeMetadata)).toBeUndefined();
     });
 
     it('returns undefined if code is not 23505', () => {
@@ -36,33 +62,35 @@ describe('db-errors helpers', () => {
         {
           driverError: {
             code: '23503',
-            detail: 'Key (id)=(1) is still referenced from table tickets.',
+            constraint: 'UQ_users_email',
           },
         },
       );
-      expect(uniqueViolationColumn(error)).toBeUndefined();
+      expect(uniqueViolationColumn(error, fakeMetadata)).toBeUndefined();
     });
 
-    it('returns undefined if detail format does not match', () => {
+    it('returns undefined if error has only detail and no constraint (no text parsing)', () => {
       const error = Object.assign(
         new QueryFailedError('INSERT ...', [], new Error()),
         {
           driverError: {
             code: '23505',
-            detail: 'Some unexpected message',
+            detail: 'Key (email)=(test@example.com) already exists.',
           },
         },
       );
-      expect(uniqueViolationColumn(error)).toBeUndefined();
+      expect(uniqueViolationColumn(error, fakeMetadata)).toBeUndefined();
     });
 
     it('returns undefined if error is not a QueryFailedError', () => {
       expect(
-        uniqueViolationColumn(new Error('Standard error')),
+        uniqueViolationColumn(new Error('Standard error'), fakeMetadata),
       ).toBeUndefined();
-      expect(uniqueViolationColumn(null)).toBeUndefined();
-      expect(uniqueViolationColumn(undefined)).toBeUndefined();
-      expect(uniqueViolationColumn('string error')).toBeUndefined();
+      expect(uniqueViolationColumn(null, fakeMetadata)).toBeUndefined();
+      expect(uniqueViolationColumn(undefined, fakeMetadata)).toBeUndefined();
+      expect(
+        uniqueViolationColumn('string error', fakeMetadata),
+      ).toBeUndefined();
     });
   });
 

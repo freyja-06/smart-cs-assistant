@@ -28,9 +28,66 @@ describe('seed-data', () => {
       ).toThrow(/SEED_ADMIN_PASSWORD environment variable is required/);
     });
 
+    it('throws when SEED_USER_PASSWORD is missing/undefined', () => {
+      expect(() =>
+        buildSeedUsers({ SEED_ADMIN_PASSWORD: 'SecureAdminPassword123' }),
+      ).toThrow(/SEED_USER_PASSWORD environment variable is required/);
+    });
+
+    it('throws when SEED_USER_PASSWORD is empty or only whitespace', () => {
+      expect(() =>
+        buildSeedUsers({
+          SEED_ADMIN_PASSWORD: 'SecureAdminPassword123',
+          SEED_USER_PASSWORD: '',
+        }),
+      ).toThrow(/SEED_USER_PASSWORD environment variable is required/);
+      expect(() =>
+        buildSeedUsers({
+          SEED_ADMIN_PASSWORD: 'SecureAdminPassword123',
+          SEED_USER_PASSWORD: '   ',
+        }),
+      ).toThrow(/SEED_USER_PASSWORD environment variable is required/);
+    });
+
+    it('throws when SEED_USER_PASSWORD is "change-me"', () => {
+      expect(() =>
+        buildSeedUsers({
+          SEED_ADMIN_PASSWORD: 'SecureAdminPassword123',
+          SEED_USER_PASSWORD: 'change-me',
+        }),
+      ).toThrow(/SEED_USER_PASSWORD environment variable is required/);
+      expect(() =>
+        buildSeedUsers({
+          SEED_ADMIN_PASSWORD: 'SecureAdminPassword123',
+          SEED_USER_PASSWORD: ' change-me ',
+        }),
+      ).toThrow(/SEED_USER_PASSWORD environment variable is required/);
+    });
+
+    it('throws when SEED_ADMIN_EMAIL collides with user email', () => {
+      expect(() =>
+        buildSeedUsers({
+          SEED_ADMIN_EMAIL: 'user1@smartcs.com',
+          SEED_ADMIN_PASSWORD: 'SecureAdminPassword123',
+          SEED_USER_PASSWORD: 'SecureUserPassword123',
+        }),
+      ).toThrow(/Duplicate seed user email.*SEED_ADMIN_EMAIL/);
+    });
+
+    it('throws when SEED_ADMIN_EMAIL collides with user email with different case and spaces', () => {
+      expect(() =>
+        buildSeedUsers({
+          SEED_ADMIN_EMAIL: '  USER1@SmartCS.com  ',
+          SEED_ADMIN_PASSWORD: 'SecureAdminPassword123',
+          SEED_USER_PASSWORD: 'SecureUserPassword123',
+        }),
+      ).toThrow(/Duplicate seed user email.*SEED_ADMIN_EMAIL/);
+    });
+
     it('defaults admin email to admin@smartcs.com when SEED_ADMIN_EMAIL is not set', () => {
       const users = buildSeedUsers({
         SEED_ADMIN_PASSWORD: 'SecureAdminPassword123',
+        SEED_USER_PASSWORD: 'SecureUserPassword123',
       });
       expect(users).toHaveLength(2);
       const admin = users.find((u) => u.role === UserRole.ADMIN);
@@ -43,6 +100,7 @@ describe('seed-data', () => {
       const users = buildSeedUsers({
         SEED_ADMIN_EMAIL: '  NewAdmin@SmartCS.COM  ',
         SEED_ADMIN_PASSWORD: 'SecureAdminPassword123',
+        SEED_USER_PASSWORD: 'SecureUserPassword123',
       });
       const admin = users.find((u) => u.role === UserRole.ADMIN);
       expect(admin?.email).toBe('newadmin@smartcs.com');
@@ -53,33 +111,27 @@ describe('seed-data', () => {
         buildSeedUsers({
           SEED_ADMIN_EMAIL: 'not-an-email',
           SEED_ADMIN_PASSWORD: 'SecureAdminPassword123',
+          SEED_USER_PASSWORD: 'SecureUserPassword123',
         }),
       ).toThrow(/Invalid SEED_ADMIN_EMAIL/);
       expect(() =>
         buildSeedUsers({
           SEED_ADMIN_EMAIL: '   ',
           SEED_ADMIN_PASSWORD: 'SecureAdminPassword123',
+          SEED_USER_PASSWORD: 'SecureUserPassword123',
         }),
       ).toThrow(/Invalid SEED_ADMIN_EMAIL/);
     });
 
-    it('uses default password for user1 when SEED_USER_PASSWORD is unset', () => {
-      const users = buildSeedUsers({
-        SEED_ADMIN_PASSWORD: 'SecureAdminPassword123',
-      });
-      const user1 = users.find((u) => u.email === 'user1@smartcs.com');
-      expect(user1).toBeDefined();
-      expect(user1?.role).toBe(UserRole.USER);
-      expect(user1?.fullName).toBe('User One');
-      expect(user1?.password).toBe('User@123456');
-    });
-
-    it('overrides user1 password when SEED_USER_PASSWORD is set', () => {
+    it('sets user1 password from SEED_USER_PASSWORD', () => {
       const users = buildSeedUsers({
         SEED_ADMIN_PASSWORD: 'SecureAdminPassword123',
         SEED_USER_PASSWORD: 'CustomUserPassword456',
       });
       const user1 = users.find((u) => u.email === 'user1@smartcs.com');
+      expect(user1).toBeDefined();
+      expect(user1?.role).toBe(UserRole.USER);
+      expect(user1?.fullName).toBe('User One');
       expect(user1?.password).toBe('CustomUserPassword456');
     });
   });
