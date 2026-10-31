@@ -33,8 +33,8 @@ export default function Login() {
       <fieldset disabled={mutation.isPending} className="flex min-w-0 flex-col gap-5">
         <div><label htmlFor="email" className={fieldLabel}>Địa chỉ email</label><div className={inputShell}><Mail size={18} className="shrink-0 text-[#8c8f91]" /><input id="email" name="email" className={textInput} type="email" autoComplete="username" placeholder="ban@congty.com" required aria-invalid={!!errors.email} aria-describedby={errors.email ? 'email-error' : undefined} value={email} onChange={e => { setEmail(e.target.value); setErrors(state => ({ ...state, email: undefined })); mutation.reset(); }} /></div>{errors.email && <p id="email-error" className={errorText} role="alert">{errors.email}</p>}</div>
         <PasswordField id="password" label="Mật khẩu" value={password} onChange={value => { setPassword(value); setErrors(state => ({ ...state, password: undefined })); mutation.reset(); }} autoComplete="current-password" error={errors.password} />
-        <Link className={`-mt-2 self-end text-sm ${linkText}`} to="/forgot-password" state={{ email, from: location.state?.from }}>Quên mật khẩu?</Link>
-        {mutation.isError && <p className={errorBox} role="alert">{MOCK_AUTH_ENABLED ? mutation.error.message : 'Không thể đăng nhập. Kiểm tra tài khoản hoặc kết nối API.'}</p>}
+        {MOCK_AUTH_ENABLED && <Link className={`-mt-2 self-end text-sm ${linkText}`} to="/forgot-password" state={{ email, from: location.state?.from }}>Quên mật khẩu?</Link>}
+        {mutation.isError && <p className={errorBox} role="alert">{mutation.error.message}</p>}
         <button className={submitButton} disabled={mutation.isPending}>{mutation.isPending ? 'Đang đăng nhập…' : 'Đăng nhập'}<ArrowRight size={19} /></button>
       </fieldset>
     </form>
