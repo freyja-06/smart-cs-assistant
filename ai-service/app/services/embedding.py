@@ -26,9 +26,17 @@ def _validate_dimensions(
 
 
 class OllamaEmbeddingService(BaseEmbeddingService):
-    """(Đã có — chỉ thêm _validate_dimensions trước khi return trong embed())."""
+    """Ollama embedding service (local, free)."""
 
-    # ... __init__ giữ nguyên như hiện tại ...
+    def __init__(self, settings: Settings) -> None:
+        super().__init__(settings)
+        from langchain_ollama import OllamaEmbeddings
+
+        self.embeddings = OllamaEmbeddings(
+            base_url=settings.ollama_base_url,
+            model=settings.ollama_embedding_model,
+        )
+        self.model_name = settings.ollama_embedding_model
 
     async def embed(self, text: str | list[str], **kwargs: Any) -> dict:
         input_texts = text if isinstance(text, list) else [text]

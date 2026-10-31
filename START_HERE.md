@@ -43,8 +43,8 @@ OTHER_BASE_URL=https://api.shopaikey.com/v1
 OTHER_MODEL=gpt-4o-mini
 
 SEED_ADMIN_EMAIL=admin@smartcs.com
-SEED_ADMIN_PASSWORD=Admin@123456
-SEED_USER_PASSWORD=User@123456
+SEED_ADMIN_PASSWORD=<choose-a-strong-password>   # required, no default — set your own
+SEED_USER_PASSWORD=<choose-a-strong-password>    # optional, set your own or omit for default
 ```
 *(Hoặc dùng Ollama local không cần API key: set `LLM_PROVIDER=ollama`)*
 
@@ -78,7 +78,7 @@ Requires PostgreSQL running with `DATABASE_URL` configured. Note that products r
 
 Accounts created:
 - Admin: `admin@smartcs.com` (or configured `SEED_ADMIN_EMAIL`, password from `SEED_ADMIN_PASSWORD`)
-- User: `user1@smartcs.com` / `User@123456` (password configurable via `SEED_USER_PASSWORD`)
+- User: `user1@smartcs.com` (password from `SEED_USER_PASSWORD`, or a generated default if unset — check seed script output)
 
 ```bash
 # Windows
