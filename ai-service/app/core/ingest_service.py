@@ -39,6 +39,7 @@ async def ingest_document_chunks(
     await db.commit()
     return len(records)
 
+
 async def search_similar_chunks(
     db: AsyncSession,
     embedding_service: BaseEmbeddingService,
