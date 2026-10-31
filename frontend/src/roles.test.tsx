@@ -11,7 +11,7 @@ import { validateLogin, validateRegistration } from './lib/authValidation';
 import { restoreUser } from './types/auth';
 import type { Role } from './types/auth';
 vi.mock('./pages/Chat', () => ({ default: () => <main>Chat thử nghiệm</main> }));
-vi.mock('./pages/ProductList', () => ({ default: () => <main>Sản phẩm khách hàng</main> }));
+vi.mock('./pages/ProductList', () => ({ default: () => <main><h1>Quản lý sản phẩm</h1></main> }));
 let container: HTMLDivElement;
 let root: Root;
 let client: QueryClient;

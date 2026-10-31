@@ -2,7 +2,7 @@
 Route: /chat. Available after sign-in. The sidebar and home banner link to it.
 
 ## Scope
-Chat is enabled only when the existing development Mock Auth switch is true.
+Chat demo is enabled in development with VITE_MOCK_CHAT=true (or explicit legacy VITE_MOCK_AUTH=true). Real authentication does not require mock authentication.
 Auth remains separate from the reply simulator: no AI or backend request is made.
 Production/non-mock mode displays a connection notice and disables send.
 Replies are deterministic Vietnamese scenario text, not real diagnosis, citations or warranty advice.

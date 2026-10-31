@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, BookOpen, MessageSquareText, Plus, ShieldCheck, Squ
 import { useAuthStore } from '../store/authStore';
 import { useChatStore } from '../store/chatStore';
 import { streamChatReply } from '../services/chat';
-import { MOCK_AUTH_ENABLED } from '../lib/authMode';
+import { MOCK_CHAT_ENABLED } from '../lib/chatMode';
 import type { ChatMessage } from '../types/chat';
 import './Chat.css';
 
@@ -60,7 +60,7 @@ function ChatWorkspace({ owner, name }: { owner: string; name: string }) {
   }
   async function send(text: string) {
     const question = text.trim();
-    if (!question || question.length > MAX_LENGTH || request.current || !MOCK_AUTH_ENABLED) return;
+    if (!question || question.length > MAX_LENGTH || request.current || !MOCK_CHAT_ENABLED) return;
     setError('');
     let id: string;
     try { id = useChatStore.getState().startTurn(owner, question); }
@@ -122,7 +122,7 @@ function ChatWorkspace({ owner, name }: { owner: string; name: string }) {
   }
   return <main className="chat-page">
     <header className="chat-heading">
-      <div className="chat-heading-title"><span className="chat-agent-icon"><MessageSquareText size={23} /></span><div><h1>Trợ lý Smart CS</h1><p><span className="status-dot" /> {MOCK_AUTH_ENABLED ? 'Sẵn sàng trò chuyện · Bản demo' : 'Chưa kết nối dịch vụ AI'}</p></div></div>
+      <div className="chat-heading-title"><span className="chat-agent-icon"><MessageSquareText size={23} /></span><div><h1>Trợ lý Smart CS</h1><p><span className="status-dot" /> {MOCK_CHAT_ENABLED ? 'Sẵn sàng trò chuyện · Bản demo' : 'Chưa kết nối dịch vụ AI'}</p></div></div>
       <button className="secondary-button new-chat-button" aria-label="Cuộc trò chuyện mới" title="Cuộc trò chuyện mới" onClick={() => isEmpty ? input.current?.focus() : setShowClear(true)}><Plus size={18} /><span>Cuộc trò chuyện mới</span></button>
     </header>
     {showClear && <section className="chat-reset-notice" aria-label="Xác nhận cuộc trò chuyện mới"><div><strong>Bắt đầu cuộc trò chuyện mới?</strong><p>Nội dung demo hiện tại sẽ được xóa khỏi tab này.</p></div><button className="secondary-button" onClick={() => setShowClear(false)}>Giữ lại</button><button className="primary-button" onClick={newConversation}>Bắt đầu mới</button></section>}
@@ -137,7 +137,7 @@ function ChatWorkspace({ owner, name }: { owner: string; name: string }) {
         <span className="section-kicker">LẮNG NGHE. THẤU HIỂU. ĐỒNG HÀNH.</span>
         <h2>Thiết bị của bạn<br /><span>đang gặp vấn đề gì?</span></h2>
         <p>Chào {name}. Hãy kể mình nghe về thiết bị,<br className="desktop-break" /> mã lỗi hoặc điều bạn cần hỗ trợ.</p>
-        <div className="chat-prompts">{prompts.map(({ icon: Icon, title, text }) => <button key={title} onClick={() => void send(text)} disabled={busy || !MOCK_AUTH_ENABLED}><Icon size={23} strokeWidth={1.5} /><strong>{title}</strong><span>Bắt đầu hỏi <ArrowUp size={14} /></span></button>)}</div>
+        <div className="chat-prompts">{prompts.map(({ icon: Icon, title, text }) => <button key={title} onClick={() => void send(text)} disabled={busy || !MOCK_CHAT_ENABLED}><Icon size={23} strokeWidth={1.5} /><strong>{title}</strong><span>Bắt đầu hỏi <ArrowUp size={14} /></span></button>)}</div>
       </section> : <div className="chat-messages" role="log" aria-label="Nội dung cuộc trò chuyện" aria-live="off">
         <div className="chat-session-label"><span /> Cuộc trò chuyện hiện tại <span /></div>
         {messages.map(message => <article key={message.id} className={`chat-message message-${message.role}`}>
@@ -153,13 +153,13 @@ function ChatWorkspace({ owner, name }: { owner: string; name: string }) {
     </div>
     <div className="chat-compose-area">
       {!atBottom && <button className="chat-jump" onClick={() => { follow.current = true; setAtBottom(true); scrollArea.current?.scrollTo({ top: scrollArea.current.scrollHeight, behavior: 'smooth' }); }}><ArrowDown size={16} /> Tin nhắn mới nhất</button>}
-      {!MOCK_AUTH_ENABLED && <p className="form-error" role="status">Chat thật chưa được triển khai. Bật Mock Auth trong môi trường development để dùng bản demo.</p>}
+      {!MOCK_CHAT_ENABLED && <p className="form-error" role="status">Chat thật chưa được triển khai. Bật Mock Auth trong môi trường development để dùng bản demo.</p>}
       {storageWarning && <p className="chat-storage-note" role="status">Trình duyệt không lưu được lịch sử demo. Bạn vẫn có thể trò chuyện trong phiên hiện tại.</p>}
       {error && <div className="chat-error" role="alert"><span>{error}</span><button className="icon-button" aria-label="Đóng thông báo lỗi" onClick={() => setError('')}><X size={16} /></button></div>}
       <form className="chat-composer" onSubmit={submit}>
         <label className="sr-only" htmlFor="chat-question">Câu hỏi của bạn</label>
-        <textarea ref={input} id="chat-question" placeholder={busy ? 'Bạn có thể soạn câu hỏi tiếp theo…' : 'Nhập câu hỏi, ví dụ: Máy giặt của tôi đang báo lỗi E10…'} value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={onKeyDown} rows={2} maxLength={MAX_LENGTH} disabled={!MOCK_AUTH_ENABLED} aria-describedby="chat-input-hint" />
-        <div className="chat-composer-bottom"><span id="chat-input-hint">Enter để gửi · Shift + Enter xuống dòng</span><div><span className="chat-char-count">{draft.length}/{MAX_LENGTH}</span>{busy ? <button type="button" className="chat-send is-stop" onClick={stop} aria-label="Dừng trả lời" title="Dừng trả lời"><Square size={17} fill="currentColor" /></button> : <button type="submit" className="chat-send" disabled={!draft.trim() || !MOCK_AUTH_ENABLED} aria-label="Gửi câu hỏi" title="Gửi câu hỏi"><ArrowUp size={21} /></button>}</div></div>
+        <textarea ref={input} id="chat-question" placeholder={busy ? 'Bạn có thể soạn câu hỏi tiếp theo…' : 'Nhập câu hỏi, ví dụ: Máy giặt của tôi đang báo lỗi E10…'} value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={onKeyDown} rows={2} maxLength={MAX_LENGTH} disabled={!MOCK_CHAT_ENABLED} aria-describedby="chat-input-hint" />
+        <div className="chat-composer-bottom"><span id="chat-input-hint">Enter để gửi · Shift + Enter xuống dòng</span><div><span className="chat-char-count">{draft.length}/{MAX_LENGTH}</span>{busy ? <button type="button" className="chat-send is-stop" onClick={stop} aria-label="Dừng trả lời" title="Dừng trả lời"><Square size={17} fill="currentColor" /></button> : <button type="submit" className="chat-send" disabled={!draft.trim() || !MOCK_CHAT_ENABLED} aria-label="Gửi câu hỏi" title="Gửi câu hỏi"><ArrowUp size={21} /></button>}</div></div>
       </form>
       <p className="chat-footnote" role="status" aria-live="polite">{busy ? 'Trợ lý đang soạn câu trả lời mô phỏng…' : 'Lịch sử demo lưu trong tab này, tối đa 50 lượt hỏi đáp.'}</p>
     </div>

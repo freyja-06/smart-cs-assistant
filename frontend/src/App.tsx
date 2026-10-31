@@ -9,7 +9,7 @@ import Chat from './pages/Chat';
 import ProductList from './pages/ProductList';
 import Home from './pages/Home';
 import MyTickets from './pages/MyTickets';
-import AdminProducts from './pages/admin/AdminProducts';
+
 import AdminDocuments from './pages/admin/AdminDocuments';
 import AdminTickets from './pages/admin/AdminTickets';
 import './auth.css';
@@ -23,7 +23,7 @@ export function AppRoutes() {
       <Route path="/admin" element={<AdminLayout />}>
         <Route index element={<Navigate to="/admin/products" replace />} />
         <Route path="chat" element={<Chat />} />
-        <Route path="products" element={<AdminProducts />} />
+        <Route path="products" element={<ProductList />} />
         <Route path="documents" element={<AdminDocuments />} />
         <Route path="tickets" element={<AdminTickets />} />
         <Route path="*" element={<Navigate to="/admin/products" replace />} />

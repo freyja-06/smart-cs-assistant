@@ -63,10 +63,10 @@ describe('registration and password recovery', () => {
     };
     const { register, requestPasswordReset } = await import('./services/auth');
     await register(account);
-    await requestPasswordReset({ email: account.email });
+    await expect(requestPasswordReset({ email: account.email })).rejects.toThrow('chưa được hỗ trợ');
     expect(calls).toEqual([
-      { url: '/auth/register', body: { full_name: 'Test User', email: 'new@example.com', password: account.password } },
-      { url: '/auth/forgot-password', body: { email: 'new@example.com' } },
+      { url: '/auth/register', body: { fullName: 'Test User', email: 'new@example.com', password: account.password } },
+
     ]);
     expect(sessionStorage.getItem('smart-cs-demo-accounts')).toBeNull();
   });

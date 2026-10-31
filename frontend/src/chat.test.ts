@@ -57,7 +57,7 @@ describe('mock chat replies', () => {
     expect(buildMockReply([{ role: 'user', content: 'Tôi cần kỹ thuật viên' }])).toContain('chưa tạo phiếu');
   });
   it('does not silently use mock replies when mock auth is disabled', async () => {
-    vi.stubEnv('VITE_MOCK_AUTH', 'false');
+    vi.stubEnv('VITE_MOCK_AUTH', 'false'); vi.stubEnv('VITE_MOCK_CHAT', 'false');
     const { streamChatReply } = await import('./services/chat');
     await expect(streamChatReply([{ role: 'user', content: 'Xin chào' }], new AbortController().signal).next())
       .rejects.toThrow('Chat thật chưa được kết nối');
