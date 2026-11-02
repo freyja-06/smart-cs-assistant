@@ -1,19 +1,11 @@
-"""
-Application configuration.
-
-Reads settings from environment variables / .env file.
-Uses @lru_cache so .env is loaded only once per process.
-
-Supports multiple LLM providers:
-    - ollama (local, free, no API key)
-    - google  (Google GenAI / Gemini)
-    - other   (OpenAI-compatible API endpoints)
-"""
-
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings
+
+# Nguồn sự thật duy nhất cho số chiều vector (khớp với cột vector(768) trong PostgreSQL)
+FIXED_EMBEDDING_DIMENSION: int = 768
 
 
 class Settings(BaseSettings):
@@ -25,15 +17,11 @@ class Settings(BaseSettings):
     debug: bool = False
 
     # ── LLM Provider ────────────────────────────────────
-    llm_provider: Literal["ollama", "google", "other"] = "other"
+    llm_provider: Literal["ollama", "other"] = "other"
 
     # ── Ollama ───────────────────────────────────────────
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama3.2"
-
-    # ── Google GenAI ─────────────────────────────────────
-    google_api_key: str = ""
-    google_model: str = "gemini-2.5-flash"
 
     # ── Other Provider (OpenAI-compatible) ──────────────
     other_api_key: str = ""
@@ -46,19 +34,35 @@ class Settings(BaseSettings):
     llm_timeout: int = 30  # seconds
 
     # ── Embedding ────────────────────────────────────────
-    embedding_provider: Literal["ollama", "google"] = "google"
-    embedding_model: str = "models/text-embedding-004"
+    embedding_provider: Literal["ollama", "shopaikey", "local"] = "shopaikey"
     ollama_embedding_model: str = "nomic-embed-text"
+    shopaikey_embedding_model: str = "text-embedding-3-small"
+    embedding_dimension: int = FIXED_EMBEDDING_DIMENSION
+
+    # ── Database (pgvector) ──────────────────────────────
+    database_url: str = "postgresql://postgres:postgres@localhost:5432/smart_cs_db"
 
     # ── Server ───────────────────────────────────────────
     host: str = "0.0.0.0"
     port: int = 8000
     log_level: str = "INFO"
 
+    @field_validator("embedding_dimension")
+    @classmethod
+    def validate_fixed_embedding_dimension(cls, value: int) -> int:
+        if value != FIXED_EMBEDDING_DIMENSION:
+            raise ValueError(
+                f"embedding_dimension bắt buộc phải bằng {FIXED_EMBEDDING_DIMENSION} "
+                f"để khớp với schema PostgreSQL vector({FIXED_EMBEDDING_DIMENSION}) "
+                f"(nhận được: {value})."
+            )
+        return value
+
     model_config = {
         "env_file": ".env",
         "env_file_encoding": "utf-8",
         "case_sensitive": False,
+        "extra": "ignore",
     }
 
 

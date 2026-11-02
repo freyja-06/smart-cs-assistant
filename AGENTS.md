@@ -60,7 +60,7 @@ docker-compose up --build   # chạy cả 4 container (frontend, backend, ai-ser
 | Frontend | React 18 + Vite + Tailwind, React Query, Zustand | Trang trong `src/pages/`, API client trong `src/services/`, type trong `src/types/` |
 | Backend | NestJS + TypeORM + PostgreSQL + Swagger + JWT (`@nestjs/jwt`, `passport-jwt`) | Module pattern NestJS (`src/modules/<feature>/`), Entity trong `src/database/entities/`. Giữ nguyên TypeORM decorator-style |
 | AI Service | FastAPI + LangGraph + LangChain + MCP SDK | REST endpoint trong `app/api/`, agent/service trong `app/services/`, MCP tools trong `app/mcp/` |
-| LLM/Embedding | Factory Pattern — `BaseLLMProvider`/`BaseEmbeddingProvider`, 2 impl: `ShopaikeyProvider`, `OllamaProvider` | Chọn qua `.env`: `LLM_PROVIDER`, `EMBEDDING_PROVIDER`. Không đổi provider giữa kỳ nếu đã có data embedding (dimension cố định `vector(768)`) |
+| LLM/Embedding | Factory Pattern — `AgentService`/`BaseEmbeddingService` (`ai-service/app/services/base.py`), LLM impl qua `llm_factory.py` (provider `ollama`/`google`/`other`, `other` = endpoint OpenAI-compatible mặc định shopaikey.com), Embedding impl qua `embedding.py` (`GoogleEmbeddingService`, `OllamaEmbeddingService`) | Chọn qua `.env`: `LLM_PROVIDER` (`ollama`\|`google`\|`other`), `EMBEDDING_PROVIDER` (`ollama`\|`google`). Không đổi provider giữa kỳ nếu đã có data embedding (dimension cố định `vector(768)`) |
 | Database | PostgreSQL 16 + pgvector, 1 container | Bảng chung `document_chunks` (metadata JSONB) cho mọi loại tài liệu |
 | Async | Node.js async/await trong NestJS | Không dùng Redis/BullMQ (quy mô demo không cần) |
 

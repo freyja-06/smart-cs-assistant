@@ -2,7 +2,7 @@
 Route: /chat. Available after sign-in. The sidebar and home banner link to it.
 
 ## Scope
-Chat is enabled only when the existing development Mock Auth switch is true.
+Chat demo is enabled in development with VITE_MOCK_CHAT=true (or explicit legacy VITE_MOCK_AUTH=true). Real authentication does not require mock authentication.
 Auth remains separate from the reply simulator: no AI or backend request is made.
 Production/non-mock mode displays a connection notice and disables send.
 Replies are deterministic Vietnamese scenario text, not real diagnosis, citations or warranty advice.
@@ -30,3 +30,6 @@ Source citation modals, safety boxes, ticket confirmation and a saved-conversati
 ## Checks
 npm run test; npm run build; npm run lint.
 Browser checks: login redirect to /chat; prompt/send; multiple turns; blank input; stop; reload; new conversation; desktop/mobile overflow.
+
+## Admin chat
+Admin opens /admin/chat from AdminLayout; customer continues to use /chat. Both use the same mock streaming, stop, new-conversation and tab history features. History is isolated by account user.id. Guests return to login; customer access to /admin/chat redirects to /chat. Backend AI integration remains pending, as for customer chat.

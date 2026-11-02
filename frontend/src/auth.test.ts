@@ -5,7 +5,7 @@ import { AxiosError, AxiosHeaders } from 'axios';
 beforeEach(() => { localStorage.clear(); vi.resetModules(); vi.stubEnv('VITE_MOCK_AUTH', 'false'); });
 const session = {
   access_token: 'jwt-test', token_type: 'bearer' as const,
-  user: { id: '1', email: 'demo@example.com', full_name: 'Demo', role: 'agent' },
+  user: { id: '1', email: 'demo@example.com', full_name: 'Demo', role: 'user' as const },
 };
 describe('authentication infrastructure', () => {
   it('persists and restores session; logout clears persisted credentials', async () => {

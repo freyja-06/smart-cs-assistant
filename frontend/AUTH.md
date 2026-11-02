@@ -1,74 +1,57 @@
-# Frontend authentication
+# Auth thật và CRUD Products
 
-## Run without backend
-Copy .env.example to .env.local, set VITE_MOCK_AUTH=true, then run npm run dev.
-Login with demo@example.com / Demo123!.
-Mock mode works only in Vite development; production builds always call the real API.
-Mock tokens are opaque test identifiers, not signed JWTs. Mock and real sessions use separate localStorage keys.
-Products still require the products backend; the home page is independent.
-
-## Proposed API contract — confirm with TV2
-POST /auth/login (relative to VITE_API_URL)
-Content-Type: application/json
-Request:
-```json
-{ "email": "agent@example.com", "password": "your-password" }
+## Chạy frontend
+Backend phải chạy tại http://localhost:3000 và database đã seed.
+Mở frontend qua http://localhost:5173 để khớp CORS backend.
+Trong .env.local:
+```dotenv
+VITE_API_URL=http://localhost:3000/api/v1
+VITE_MOCK_AUTH=false
+VITE_MOCK_CHAT=true
 ```
-200 response (no data wrapper):
-```json
-{
-  "access_token": "<JWT>",
-  "token_type": "bearer",
-  "user": {
-    "id": "user-123",
-    "email": "agent@example.com",
-    "full_name": "Nguyen Van A",
-    "role": "agent"
-  }
-}
+Chạy npm.cmd run dev. Không có tài khoản/mật khẩu thật được nhúng trong frontend.
+Admin dùng tài khoản được backend seed; đăng ký mới luôn là khách hàng.
+Sau khi đổi biến môi trường, khởi động lại Vite nếu cần.
+
+## Contract backend
+- POST /auth/login: { email, password }.
+- Response: { access_token, user: { id, email, fullName, role } }.
+- services/auth.ts chuyển fullName thành full_name và thêm token_type: 'bearer' cho store nội bộ.
+- POST /auth/register: { fullName, email, password }; không gửi role hoặc confirmation.
+- Đăng ký thành công hiển thị liên kết đăng nhập với email đã điền; không tự đăng nhập bằng response đăng ký.
+- Họ tên tối đa 255 ký tự; mật khẩu đăng ký 8–72 ký tự.
+- JWT tự gắn bằng Axios. 401 của phiên hiện tại đăng xuất; 403 không đăng xuất.
+- Đăng xuất/đổi phiên xóa React Query cache. Mock và real localStorage được tách riêng.
+- Backend chưa có forgot-password: ẩn liên kết ở chế độ thật, route trực tiếp hiển thị thông báo chưa khả dụng.
+- Mock Auth còn là fixture phát triển opt-in, mặc định tắt; production luôn dùng API thật.
+
+## Products
+/admin/products và /products cùng dùng src/pages/ProductList.tsx.
+Khách hàng chỉ xem; admin có modal thêm/sửa và xác nhận xóa. Backend vẫn là nơi thực thi phân quyền.
+- GET /products trả { data, total }, tải qua useQuery; lọc category/tên/model/hãng ở frontend.
+- POST /products và PATCH /products/:id gửi modelCode, name, category, manufacturer, description.
+- DELETE /products/:id trả 204; không đọc body.
+- Category: washing_machine, air_conditioner, fryer, network_device.
+- Mã model 1–100 ký tự; tên 1–255; nhà sản xuất tối đa 255; description có thể để trống.
+- Giá trị nullable từ API được chuyển thành chuỗi rỗng trong form.
+- useMutation khóa thao tác khi đang gửi; thành công invalidate ['products'].
+- Hiển thị lỗi mạng, 400/401/403/404/409/429. 409 gồm trùng model hoặc bị ticket tham chiếu.
+- Modal native dialog giữ focus bên trong, Escape đóng khi không gửi, khôi phục focus khi đóng.
+- Không tạo dữ liệu seed từ frontend, không tự thêm sản phẩm minh họa.
+
+## Kiểm tra
+```powershell
+npx.cmd tsc --noEmit -p tsconfig.app.json
+npx.cmd tsc --noEmit -p tsconfig.node.json
+npm.cmd run lint
+npm.cmd test
+npm.cmd run build
 ```
-401 response proposal: { "message": "Invalid credentials" }.
-User id is a string; role values must be agreed with TV2. The frontend does not implement role-based authorization yet.
-If TV2 uses a different envelope, adapt src/services/auth.ts.
-No refresh-token endpoint is assumed.
+tsconfig.json gốc là solution references; chạy từng config để thực sự kiểm tra app và Vite config.
+Browser acceptance: login admin/user, refresh phiên, user bị chuyển khỏi /admin/*, danh sách 10 seed,
+lọc category, form trống, create/edit/delete sản phẩm kiểm thử riêng, lỗi trùng model, đăng ký email trùng.
+Chỉ xóa dữ liệu kiểm thử do chính mình tạo; không sửa/xóa seed khi kiểm tra.
 
-## Behavior
-Zustand persists token/user, validates restored fields, and syncs browser tabs.
-Axios reads the latest token for every request and adds Authorization: Bearer <token>.
-A 401 for the current authenticated request clears the session and redirects through the route guard.
-An old request's 401 cannot clear a newer session.
-Logout clears session fields and React Query cache. Client guards do not replace server authorization.
-Tokens in localStorage are accessible to JavaScript: avoid unsafe HTML and never store passwords.
-
-## Manual acceptance
-1. Visit /products while logged out: redirected to /login.
-2. Wrong mock password: error, no session.
-3. Correct mock login: returns to original route; use / for the backend-independent home.
-4. Reload: still signed in. Logout: returns to login; browser Back cannot access protected content.
-5. Logout in another tab: protected page returns to login.
-6. With mock disabled, test real login against the contract, inspect Bearer header, then return 401 for a protected request: session clears.
-7. npm run build and npm run lint.
-
-## Registration and password recovery (frontend)
-- /login: sign-in, link to recovery, and registration navigation.
-- /register: name, email, password (8+ characters), confirmation; success returns to login with the email prefilled.
-- /forgot-password: email request form; returns to login and retains the original protected destination.
-- Mock registrations persist in sessionStorage for this tab only. Reloading preserves them; closing the tab removes them. Only fake details and a demo-only password should be used.
-- Mock records store a salted PBKDF2 verifier, never the plaintext password. This is a development fixture, not a server authentication mechanism.
-- Mock recovery simulates a request only. No email is sent and no password is changed. A real reset-link page awaits TV2's token/link contract.
-
-### Additional proposed endpoints — TV2 confirmation required
-POST /auth/register:
-Request: { "full_name": "Nguyen Van A", "email": "agent@example.com", "password": "demo-only-password" }
-Expected: HTTP 201 (account immediately ready to sign in); response body may contain { "message": "Account created" }.
-409: duplicate email; 429: rate limited. No role is accepted from the registration form; the server assigns role/access.
-If verification or invitation is required, update this success flow when that contract is confirmed.
-
-POST /auth/forgot-password:
-Request: { "email": "agent@example.com" }
-Expected: HTTP 200 or 202 for any syntactically valid email, regardless of whether an account exists.
-The backend sends recovery mail and enforces throttling. Frontend displays a generic acknowledgement only after success.
-Email delivery and actual password reset require backend implementation.
-
-### Additional checks
-Run npm test. Manually check mismatched confirmation, duplicate registration, switching between auth pages, signing in with a registered demo user after a page reload, recovery acknowledgement, and desktop/mobile layout.
+## Chat
+VITE_MOCK_CHAT=true giữ chat demo trong development độc lập với Auth thật.
+Giao diện vẫn ghi Bản demo. Chưa ghép API AI; production không sinh câu trả lời mock.

@@ -1,0 +1,40 @@
+.products-page{max-width:1600px;margin:0 auto}
+.products-page .page-heading{gap:24px;align-items:center}
+.products-page .primary-button,.products-page .secondary-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
+.product-filter-bar{display:flex;align-items:center;gap:14px;margin:28px 0 20px;flex-wrap:wrap}
+.product-filter-bar .input-wrap{flex:1;min-width:240px;margin:0}
+.product-filter-bar select,.product-fields input,.product-fields select,.product-fields textarea{border:1px solid #dacebf;border-radius:10px;background:#fffdfa;color:#243245;font:inherit;padding:12px 14px;min-height:46px}
+.product-filter-bar select{max-width:100%}
+.product-result-summary{display:flex;justify-content:space-between;gap:12px;color:#6d747b;font-size:15px;margin:18px 0}
+.product-table-wrap{overflow-x:auto;border:1px solid #e0d7cd;border-radius:16px;background:#fffdfa}
+.product-table{width:100%;min-width:820px;border-collapse:collapse;text-align:left;font-size:15px}
+.product-table th{background:#eee8e1;padding:17px 20px;color:#625644;font-size:13px;font-weight:600}
+.product-table td{padding:22px 20px;border-top:1px solid #eee8e1;vertical-align:middle}
+.product-table td:first-child{min-width:240px;max-width:430px}
+.product-table strong{font-size:16px;font-weight:600;line-height:1.6;overflow-wrap:anywhere}
+.product-table tbody tr:hover{background:#faf8f5}
+.product-description{color:#6d747b;font-size:14px;margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.product-model{font-size:14px;overflow-wrap:anywhere}
+.product-category{display:inline-block;background:#eee8e1;color:#725d46;border-radius:7px;padding:6px 10px;white-space:nowrap;font-size:13px}
+.product-actions{display:flex;gap:8px}
+.product-action{display:inline-flex;align-items:center;gap:6px;border:1px solid #dfd4c7;background:transparent;border-radius:8px;padding:9px 11px;cursor:pointer;font:inherit;color:#314053}
+.product-action:hover{background:#eee8e1}.product-delete{color:#a13e32}
+.product-notice{padding:14px 18px;background:#edf3ed;color:#345a3d;border:1px solid #c9d9ca;border-radius:10px}
+.product-error{background:#fff0eb;color:#903c30;border:1px solid #e6c1b6;padding:14px 18px;border-radius:10px;margin:16px 0;line-height:1.6}
+.product-error .secondary-button{margin-top:10px}
+.product-dialog{position:fixed;inset:0;margin:auto;width:min(660px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow:auto;border:1px solid #dacebf;border-radius:18px;background:#fffdfa;color:#243245;padding:0;box-shadow:0 24px 80px #16233440}
+.product-dialog::backdrop{background:#16233480;backdrop-filter:blur(3px)}
+.product-dialog-header{display:flex;justify-content:space-between;align-items:center;padding:24px 28px;border-bottom:1px solid #e9e1d8}
+.product-dialog-header h2{font-size:24px;margin:8px 0 0}
+.product-dialog-body{padding:24px 28px;line-height:1.7}
+.product-muted{color:#6d747b;margin-top:12px}
+.product-fields{border:0;padding:0;margin:0;display:grid;grid-template-columns:1fr 1fr;gap:20px;min-width:0}
+.product-fields>div{min-width:0}.product-fields label{display:block;font-size:14px;font-weight:600;margin-bottom:8px}
+.product-fields input,.product-fields select,.product-fields textarea{width:100%;box-sizing:border-box}
+.product-fields textarea{resize:vertical}.product-field-wide{grid-column:1/-1}
+.product-field-error{color:#a13e32;font-size:13px;margin:6px 0 0}
+.product-dialog-footer{display:flex;justify-content:flex-end;gap:12px;padding:18px 28px;border-top:1px solid #e9e1d8}
+.product-danger-button{background:#a13e32;color:white;padding:12px 20px;border:0;border-radius:10px;font:inherit;cursor:pointer}
+.product-dialog button:disabled{opacity:.6;cursor:wait}
+.product-dialog :focus-visible,.products-page :focus-visible{outline:3px solid #b79a7a;outline-offset:3px}
+@media(max-width:640px){.products-page .page-heading{align-items:stretch;flex-direction:column}.product-filter-bar>*{width:100%}.product-fields{grid-template-columns:1fr}.product-dialog-header,.product-dialog-body{padding:20px}.product-dialog-footer{padding:16px 20px}.product-dialog-header h2{font-size:22px}}

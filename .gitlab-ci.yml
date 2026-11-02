@@ -39,6 +39,14 @@ lint:
 test:
   stage: test
   image: python:${PYTHON_VERSION}
+  services:
+    - name: pgvector/pgvector:pg16
+      alias: postgres
+  variables:
+    POSTGRES_DB: smart_cs_db
+    POSTGRES_USER: postgres
+    POSTGRES_PASSWORD: postgres
+    DATABASE_URL: "postgresql://postgres:postgres@postgres:5432/smart_cs_db"
   before_script:
     - *setup_python
   script:

@@ -24,7 +24,7 @@
 
 - **Frontend**: Customer Chat Portal (SSE streaming, citation, safety warning) + Admin Dashboard (upload tài liệu, quản lý Ticket).
 - **Backend (NestJS)**: Orchestrator — Auth (JWT, role `admin`/`user`), Product/Document/Ticket, async ingestion đơn giản, forward SSE từ AI Service.
-- **AI Service (FastAPI)**: LangGraph Agent (1 node ReAct/Tool-calling) + MCP Server (4 tools), LLM/Embedding qua Factory Pattern (`shopaikey` ↔ `ollama`).
+- **AI Service (FastAPI)**: LangGraph Agent (1 node ReAct/Tool-calling) + MCP Server (4 tools), LLM/Embedding qua Factory Pattern (`AgentService`/`BaseEmbeddingService` làm abstraction; LLM đổi qua `LLM_PROVIDER`=`ollama`/`google`/`other`, Embedding đổi qua `EMBEDDING_PROVIDER`=`ollama`/`google`).
 - **Database**: PostgreSQL + pgvector, 1 container duy nhất (relational + vector).
 
 ## Decision Log (rút gọn)
@@ -32,7 +32,7 @@
 | Hạng mục | Quyết định |
 | :--- | :--- |
 | Vector DB | pgvector, gộp vào Postgres |
-| LLM/Embedding Provider | Factory Pattern, đổi qua `.env` (`shopaikey` ↔ `ollama`) |
+| LLM/Embedding Provider | Factory Pattern, đổi qua `.env`: `LLM_PROVIDER` (`ollama`\|`google`\|`other`, `other` = endpoint OpenAI-compatible mặc định shopaikey.com), `EMBEDDING_PROVIDER` (`ollama`\|`google`) |
 | Auth | JWT, 2 role: `admin`, `user` |
 | Mã lỗi kỹ thuật | Không tách bảng riêng; Hybrid Search (keyword + vector) trên `document_chunks` |
 | Schema vector chunks | 1 bảng chung `document_chunks`, metadata JSONB |

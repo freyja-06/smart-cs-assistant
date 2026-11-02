@@ -4,7 +4,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { QueryFailedError, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
 import bcrypt from 'bcryptjs';
 import { User } from '../../entities/user.entity.js';
@@ -13,6 +13,7 @@ import { RegisterDto } from './dto/register.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { AuthResponseDto } from './dto/auth-response.dto.js';
 import { JwtPayload } from './auth.types.js';
+import { uniqueViolationColumn } from '../../common/db-errors.js';
 
 @Injectable()
 export class AuthService {
@@ -44,7 +45,9 @@ export class AuthService {
       savedUser = await this.userRepository.save(user);
     } catch (error) {
       // concurrent register with the same email hits the unique constraint
-      if (isUniqueViolation(error, this.emailUniqueConstraint())) {
+      if (
+        uniqueViolationColumn(error, this.userRepository.metadata) === 'email'
+      ) {
         throw new ConflictException('Email already registered');
       }
       throw error;
@@ -72,13 +75,6 @@ export class AuthService {
     return this.generateAuthResponse(user);
   }
 
-  // name TypeORM generated for the users.email unique constraint
-  private emailUniqueConstraint(): string | undefined {
-    return this.userRepository.metadata.uniques.find((unique) =>
-      unique.columns.some((column) => column.propertyName === 'email'),
-    )?.name;
-  }
-
   private async generateAuthResponse(user: User): Promise<AuthResponseDto> {
     const payload: JwtPayload = {
       sub: user.id,
@@ -98,16 +94,4 @@ export class AuthService {
       },
     };
   }
-}
-
-function isUniqueViolation(
-  error: unknown,
-  constraint: string | undefined,
-): boolean {
-  if (!(error instanceof QueryFailedError)) return false;
-  const driverError = error.driverError as {
-    code?: string;
-    constraint?: string;
-  };
-  return driverError.code === '23505' && driverError.constraint === constraint;
 }

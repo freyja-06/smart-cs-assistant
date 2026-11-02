@@ -1,73 +1,27 @@
-"""
-Embedding service — concrete implementations of BaseEmbeddingService.
-
-Supports:
-    - Google GenAI embeddings (models/text-embedding-004)
-    - Ollama embeddings (nomic-embed-text)
-
-To swap provider: change EMBEDDING_PROVIDER in .env
-"""
-
+import hashlib
 import logging
+import math
 import time
 from typing import Any
 
-from app.config import Settings
+import httpx
+from app.config import FIXED_EMBEDDING_DIMENSION, Settings
 from app.services.base import BaseEmbeddingService
 
 logger = logging.getLogger(__name__)
 
+EMBEDDING_DIMENSION = FIXED_EMBEDDING_DIMENSION
 
-class GoogleEmbeddingService(BaseEmbeddingService):
-    """Google GenAI embedding service."""
 
-    def __init__(self, settings: Settings) -> None:
-        super().__init__(settings)
-        from langchain_google_genai import GoogleGenerativeAIEmbeddings
-
-        self.embeddings = GoogleGenerativeAIEmbeddings(
-            model=settings.embedding_model,
-            google_api_key=settings.google_api_key,
-        )
-        self.model_name = settings.embedding_model
-
-    async def embed(self, text: str | list[str], **kwargs: Any) -> dict:
-        """Create embeddings using Google GenAI."""
-        input_texts = text if isinstance(text, list) else [text]
-        start = time.perf_counter()
-
-        try:
-            vectors = await self.embeddings.aembed_documents(input_texts)
-            latency_ms = (time.perf_counter() - start) * 1000
-
-            logger.info(
-                "Embedding completed",
-                extra={
-                    "model": self.model_name,
-                    "input_count": len(input_texts),
-                    "latency_ms": f"{latency_ms:.1f}",
-                },
+def _validate_dimensions(
+    vectors: list[list[float]], expected_dim: int = EMBEDDING_DIMENSION
+) -> None:
+    for idx, vec in enumerate(vectors):
+        if len(vec) != expected_dim:
+            raise ValueError(
+                f"Vector tại vị trí {idx} có {len(vec)} chiều, "
+                f"không khớp {expected_dim} chiều yêu cầu của document_chunks."
             )
-
-            return {
-                "embedding": vectors,
-                "model": self.model_name,
-                "dimensions": len(vectors[0]) if vectors else 0,
-                "usage": None,
-                "latency_ms": round(latency_ms, 1),
-            }
-
-        except Exception as exc:
-            latency_ms = (time.perf_counter() - start) * 1000
-            logger.error(
-                "Embedding failed",
-                extra={
-                    "model": self.model_name,
-                    "latency_ms": f"{latency_ms:.1f}",
-                    "error": str(exc),
-                },
-            )
-            raise
 
 
 class OllamaEmbeddingService(BaseEmbeddingService):
@@ -84,14 +38,12 @@ class OllamaEmbeddingService(BaseEmbeddingService):
         self.model_name = settings.ollama_embedding_model
 
     async def embed(self, text: str | list[str], **kwargs: Any) -> dict:
-        """Create embeddings using Ollama."""
         input_texts = text if isinstance(text, list) else [text]
         start = time.perf_counter()
-
         try:
             vectors = await self.embeddings.aembed_documents(input_texts)
+            _validate_dimensions(vectors)  # đảm bảo đúng 768 chiều
             latency_ms = (time.perf_counter() - start) * 1000
-
             logger.info(
                 "Embedding completed",
                 extra={
@@ -100,7 +52,6 @@ class OllamaEmbeddingService(BaseEmbeddingService):
                     "latency_ms": f"{latency_ms:.1f}",
                 },
             )
-
             return {
                 "embedding": vectors,
                 "model": self.model_name,
@@ -108,15 +59,87 @@ class OllamaEmbeddingService(BaseEmbeddingService):
                 "usage": None,
                 "latency_ms": round(latency_ms, 1),
             }
-
         except Exception as exc:
-            latency_ms = (time.perf_counter() - start) * 1000
             logger.error(
                 "Embedding failed",
-                extra={
-                    "model": self.model_name,
-                    "latency_ms": f"{latency_ms:.1f}",
-                    "error": str(exc),
-                },
+                extra={"model": self.model_name, "error": str(exc)},
             )
             raise
+
+
+class ShopaikeyEmbeddingService(BaseEmbeddingService):
+    """OpenAI-compatible embedding.
+
+    Dùng lại settings.other_api_key / other_base_url.
+    """
+
+    def __init__(self, settings: Settings) -> None:
+        super().__init__(settings)
+        if not settings.other_api_key.strip():
+            raise ValueError(
+                "OTHER_API_KEY is required when " "EMBEDDING_PROVIDER=shopaikey."
+            )
+        self.api_key = settings.other_api_key
+        self.base_url = settings.other_base_url.rstrip("/")
+        self.model_name = settings.shopaikey_embedding_model
+
+    async def embed(self, text: str | list[str], **kwargs: Any) -> dict:
+        input_texts = text if isinstance(text, list) else [text]
+        start = time.perf_counter()
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            payload: dict = {"input": input_texts, "model": self.model_name}
+            if "text-embedding-3" in self.model_name:
+                payload["dimensions"] = EMBEDDING_DIMENSION
+            resp = await client.post(
+                f"{self.base_url}/embeddings",
+                headers={"Authorization": f"Bearer {self.api_key}"},
+                json=payload,
+            )
+            resp.raise_for_status()
+            data = resp.json()["data"]
+            vectors = [item["embedding"][:EMBEDDING_DIMENSION] for item in data]
+        _validate_dimensions(vectors)
+        latency_ms = (time.perf_counter() - start) * 1000
+        return {
+            "embedding": vectors,
+            "model": self.model_name,
+            "dimensions": EMBEDDING_DIMENSION,
+            "usage": None,
+            "latency_ms": round(latency_ms, 1),
+        }
+
+
+class DeterministicLocalEmbeddingService(BaseEmbeddingService):
+    """Vector giả lập (hash SHA-256, chuẩn hóa L2).
+
+    Chỉ dùng cho test/CI khi chưa có Ollama/API key.
+    """
+
+    def __init__(self, settings: Settings) -> None:
+        super().__init__(settings)
+        self.model_name = "deterministic-local"
+
+    async def embed(self, text: str | list[str], **kwargs: Any) -> dict:
+        input_texts = text if isinstance(text, list) else [text]
+        start = time.perf_counter()
+        vectors: list[list[float]] = []
+        for t in input_texts:
+            raw: list[float] = []
+            counter = 0
+            while len(raw) < EMBEDDING_DIMENSION:
+                digest = hashlib.sha256(f"{t}::{counter}".encode("utf-8")).digest()
+                for b in digest:
+                    if len(raw) < EMBEDDING_DIMENSION:
+                        raw.append((b / 127.5) - 1.0)
+                counter += 1
+            norm = math.sqrt(sum(x * x for x in raw)) or 1.0
+            vectors.append([x / norm for x in raw])
+        _validate_dimensions(vectors)
+        latency_ms = (time.perf_counter() - start) * 1000
+        return {
+            "embedding": vectors,
+            "model": self.model_name,
+            "dimensions": EMBEDDING_DIMENSION,
+            "usage": None,
+            "latency_ms": round(latency_ms, 1),
+        }

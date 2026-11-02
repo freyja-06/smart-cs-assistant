@@ -1,4 +1,4 @@
-import { MOCK_AUTH_ENABLED } from '../lib/authMode';
+import { MOCK_CHAT_ENABLED } from '../lib/chatMode';
 import type { ChatTurn } from '../types/chat';
 
 function normalize(value: string) {
@@ -47,7 +47,7 @@ function wait(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 export async function* streamChatReply(history: ChatTurn[], signal: AbortSignal): AsyncGenerator<string> {
-  if (!MOCK_AUTH_ENABLED) throw new Error('Chat thật chưa được kết nối. Hãy bật Mock Auth để thử luồng chat.');
+  if (!MOCK_CHAT_ENABLED) throw new Error('Chat thật chưa được kết nối. Chức năng chat chưa khả dụng.');
   await wait(450, signal);
   const chunks = buildMockReply(history).match(/\S+\s*/g) ?? [];
   for (let index = 0; index < chunks.length; index += 3) {

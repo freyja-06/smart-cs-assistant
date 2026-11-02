@@ -24,15 +24,16 @@ describe('registration and password recovery', () => {
     vi.resetModules();
     const { login } = await import('./services/auth');
     const result = await login({ email: ' NEW@example.com ', password: account.password });
-    expect(result.user).toMatchObject({ email: 'new@example.com', full_name: 'Test User', role: 'agent' });
+    expect(result.user).toMatchObject({ email: 'new@example.com', full_name: 'Test User', role: 'user' as const });
     await expect(login({ email: 'new@example.com', password: 'incorrect' })).rejects.toThrow('Email hoặc mật khẩu');
     expect(localStorage.getItem('smart-cs-auth')).toBeNull();
   });
   it('rejects duplicate and reserved demo emails', async () => {
-    const { register, MOCK_CREDENTIALS } = await import('./services/auth');
+    const { register, MOCK_CREDENTIALS, MOCK_ADMIN_CREDENTIALS } = await import('./services/auth');
     await register(account);
     await expect(register({ ...account, email: 'new@example.com' })).rejects.toThrow('đã được đăng ký');
     await expect(register({ ...account, email: MOCK_CREDENTIALS.email })).rejects.toThrow('đã được đăng ký');
+    await expect(register({ ...account, email: MOCK_ADMIN_CREDENTIALS.email })).rejects.toThrow('đã được đăng ký');
   });
   it('rejects invalid registration fields before storing an account', async () => {
     const { register } = await import('./services/auth');
@@ -62,10 +63,10 @@ describe('registration and password recovery', () => {
     };
     const { register, requestPasswordReset } = await import('./services/auth');
     await register(account);
-    await requestPasswordReset({ email: account.email });
+    await expect(requestPasswordReset({ email: account.email })).rejects.toThrow('chưa được hỗ trợ');
     expect(calls).toEqual([
-      { url: '/auth/register', body: { full_name: 'Test User', email: 'new@example.com', password: account.password } },
-      { url: '/auth/forgot-password', body: { email: 'new@example.com' } },
+      { url: '/auth/register', body: { fullName: 'Test User', email: 'new@example.com', password: account.password } },
+
     ]);
     expect(sessionStorage.getItem('smart-cs-demo-accounts')).toBeNull();
   });
@@ -81,4 +82,23 @@ describe('registration and password recovery', () => {
     await expect(register(account)).rejects.toThrow('đã được đăng ký');
     await expect(requestPasswordReset({ email: account.email })).rejects.toThrow('Chưa thể gửi yêu cầu');
   });
+});
+
+it('provides separate customer and admin fixtures', async () => {
+  const { login, MOCK_CREDENTIALS, MOCK_ADMIN_CREDENTIALS } = await import('./services/auth');
+  expect((await login(MOCK_CREDENTIALS)).user.role).toBe('user');
+  expect((await login(MOCK_ADMIN_CREDENTIALS)).user.role).toBe('admin');
+  await expect(login({ ...MOCK_ADMIN_CREDENTIALS, password: 'wrong' })).rejects.toThrow();
+});
+it('migrates only old mock persisted sessions to user', async () => {
+  const old = { token: 'mock-session-old', user: { id: 'old', email: 'old@example.com', full_name: 'Old', role: 'agent' } };
+  localStorage.setItem('smart-cs-auth-mock', JSON.stringify({ state: old, version: 0 }));
+  const { useAuthStore } = await import('./store/authStore');
+  await useAuthStore.persist.rehydrate();
+  expect(useAuthStore.getState().user?.role).toBe('user');
+  vi.resetModules(); vi.stubEnv('VITE_MOCK_AUTH', 'false');
+  localStorage.setItem('smart-cs-auth', JSON.stringify({ state: old, version: 0 }));
+  const real = await import('./store/authStore');
+  await real.useAuthStore.persist.rehydrate();
+  expect(real.useAuthStore.getState().token).toBeNull();
 });

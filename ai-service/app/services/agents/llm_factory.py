@@ -6,15 +6,16 @@ based on the provider configuration.
 
 Supports:
     - ollama: Local Ollama instance
-    - google: Google Gemini/GenAI
     - other: OpenAI-compatible endpoints (e.g., shopaikey)
+
+Google GenAI / Gemini is intentionally NOT supported: it requires a Google API
+key and has been removed from this service.
 """
 
 import logging
 from typing import Any
 
 from app.config import Settings
-from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_ollama import ChatOllama
 from langchain_openai import ChatOpenAI
 
@@ -36,7 +37,7 @@ def _create_llm(settings: Settings) -> Any:
         settings: Application settings containing LLM configuration
 
     Returns:
-        ChatOllama, ChatGoogleGenerativeAI, or ChatOpenAI instance
+        ChatOllama or ChatOpenAI instance
 
     Raises:
         ValueError: If llm_provider is not supported or required API key is missing
@@ -46,8 +47,6 @@ def _create_llm(settings: Settings) -> Any:
     # Create cache key based on provider and model
     if provider == "ollama":
         cache_key = f"ollama:{settings.ollama_model}"
-    elif provider == "google":
-        cache_key = f"google:{settings.google_model}"
     elif provider == "other":
         cache_key = f"other:{settings.other_model}:{settings.other_base_url}"
     else:
@@ -67,18 +66,6 @@ def _create_llm(settings: Settings) -> Any:
             model=settings.ollama_model,
             temperature=settings.llm_temperature,
             num_predict=settings.llm_max_tokens,
-            timeout=settings.llm_timeout,
-        )
-
-    elif provider == "google":
-        if not settings.google_api_key:
-            raise ValueError("GOOGLE_API_KEY must be set when llm_provider=google")
-
-        llm = ChatGoogleGenerativeAI(
-            model=settings.google_model,
-            google_api_key=settings.google_api_key,
-            temperature=settings.llm_temperature,
-            max_output_tokens=settings.llm_max_tokens,
             timeout=settings.llm_timeout,
         )
 
@@ -105,8 +92,7 @@ def _create_llm(settings: Settings) -> Any:
 
     else:
         raise ValueError(
-            f"Unsupported llm_provider: {provider}. "
-            f"Supported: ollama, google, other"
+            f"Unsupported llm_provider: {provider}. Supported: ollama, other"
         )
 
     # Cache the instance

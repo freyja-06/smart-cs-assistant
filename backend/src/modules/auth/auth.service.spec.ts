@@ -28,7 +28,10 @@ describe('AuthService', () => {
       save: vi.fn((entity) => Promise.resolve(entity)),
       metadata: {
         uniques: [
-          { name: 'UQ_users_email', columns: [{ propertyName: 'email' }] },
+          {
+            name: 'UQ_users_email',
+            columns: [{ propertyName: 'email' }],
+          },
         ],
       },
     };
@@ -127,7 +130,10 @@ describe('AuthService', () => {
       mockRepository.findOne.mockResolvedValue(null);
       mockRepository.save.mockRejectedValue(
         Object.assign(new QueryFailedError('INSERT ...', [], new Error()), {
-          driverError: { code: '23505', constraint: 'UQ_users_email' },
+          driverError: {
+            code: '23505',
+            constraint: 'UQ_users_email',
+          },
         }),
       );
 
@@ -138,6 +144,42 @@ describe('AuthService', () => {
           fullName: 'Race User',
         }),
       ).rejects.toThrow(ConflictException);
+    });
+
+    it('should rethrow unrelated unique constraint violation on register', async () => {
+      mockRepository.findOne.mockResolvedValue(null);
+      const unrelatedUniqueError = Object.assign(
+        new QueryFailedError('INSERT ...', [], new Error()),
+        {
+          driverError: {
+            code: '23505',
+            constraint: 'UQ_users_other',
+          },
+        },
+      );
+      mockRepository.save.mockRejectedValue(unrelatedUniqueError);
+
+      await expect(
+        service.register({
+          email: 'race@example.com',
+          password: 'password123',
+          fullName: 'Race User',
+        }),
+      ).rejects.toThrow(unrelatedUniqueError);
+    });
+
+    it('should rethrow unrelated DB error on register', async () => {
+      mockRepository.findOne.mockResolvedValue(null);
+      const unrelatedError = new Error('Connection timeout');
+      mockRepository.save.mockRejectedValue(unrelatedError);
+
+      await expect(
+        service.register({
+          email: 'race@example.com',
+          password: 'password123',
+          fullName: 'Race User',
+        }),
+      ).rejects.toThrow(unrelatedError);
     });
   });
 

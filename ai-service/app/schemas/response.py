@@ -60,3 +60,12 @@ class ErrorResponse(BaseModel):
     detail: str | None = None
     request_id: str | None = None
     timestamp: datetime = Field(default_factory=_utcnow)
+
+
+class IngestResponse(BaseModel):
+    """Response từ POST /api/v1/ingest."""
+
+    status: str = "success"
+    document_id: str | None = None
+    chunks_indexed: int
+    timestamp: datetime = Field(default_factory=_utcnow)

@@ -35,10 +35,14 @@ chmod +x scripts/setup-dev.sh
 
 ### Step 2: Configure API Keys (1 minute)
 
-Edit `.env` file and add your Google API key:
+Edit `.env` file and add your OpenAI-compatible API key:
 ```env
-GOOGLE_API_KEY=your-actual-api-key-here
+OTHER_API_KEY=your-actual-api-key-here
+OTHER_BASE_URL=https://api.shopaikey.com/v1
+OTHER_MODEL=gpt-4o-mini
 ```
+
+Hoặc dùng Ollama local (không cần API key): set `LLM_PROVIDER=ollama`.
 
 ### Step 3: Start Everything (2 minutes)
 
@@ -228,7 +232,7 @@ taskkill /PID <process_id> /F
 3. View logs: `docker-compose logs postgres`
 
 ### AI Service Not Starting
-1. Check you added GOOGLE_API_KEY in `.env`
+1. Check `LLM_PROVIDER` / `OTHER_API_KEY` (hoặc Ollama) in `.env`
 2. View logs: `docker-compose logs ai-service`
 
 ## 📚 Development Workflow
