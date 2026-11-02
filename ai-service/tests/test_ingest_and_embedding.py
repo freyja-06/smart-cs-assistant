@@ -1,5 +1,6 @@
 # ai-service/tests/test_ingest_and_embedding.py
-from unittest.mock import AsyncMock
+import uuid
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from app.config import Settings
@@ -56,6 +57,92 @@ async def test_ingest_service_raises_when_vector_count_mismatches_chunks():
 
     mock_db.add_all.assert_not_called()
     mock_db.commit.assert_not_called()
+
+
+@pytest.mark.anyio
+async def test_ingest_service_validates_document_id_before_embedding():
+    """document_id không hợp lệ phải bị chặn trước khi gọi provider embedding."""
+    mock_db = AsyncMock()
+    mock_embedding_svc = AsyncMock()
+    chunks = [{"chunk_index": 0, "content": "Chunk 1", "metadata": {}}]
+
+    with pytest.raises(ValueError, match="document_id"):
+        await ingest_document_chunks(
+            db=mock_db,
+            embedding_service=mock_embedding_svc,
+            document_id="not-a-uuid",
+            chunks=chunks,
+        )
+
+    mock_embedding_svc.embed.assert_not_called()
+    mock_db.add_all.assert_not_called()
+    mock_db.commit.assert_not_called()
+
+
+@pytest.mark.anyio
+async def test_ingest_endpoint_rejects_invalid_document_id_before_embedding(client):
+    """document_id sai định dạng phải trả 422 và không tốn lượt gọi embedding provider."""
+    mock_db = AsyncMock()
+    mock_embedding_svc = AsyncMock()
+
+    async def _override_db():
+        yield mock_db
+
+    app.dependency_overrides[get_db_session] = _override_db
+    app.dependency_overrides[get_embedding_service] = lambda: mock_embedding_svc
+
+    try:
+        response = await client.post(
+            "/api/v1/ingest",
+            json={
+                "document_id": "not-a-uuid",
+                "chunks": [{"chunk_index": 0, "content": "Test chunk", "metadata": {}}],
+            },
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 422
+    mock_embedding_svc.embed.assert_not_called()
+
+
+@pytest.mark.anyio
+async def test_ingest_endpoint_accepts_valid_uuid_document_id(client):
+    """document_id hợp lệ vẫn được lưu và trả về dạng chuỗi UUID."""
+    document_id = uuid.uuid4()
+    mock_db = MagicMock()
+    mock_db.commit = AsyncMock()
+    mock_embedding_svc = AsyncMock()
+    mock_embedding_svc.embed.return_value = {
+        "embedding": [[0.1] * 768],
+        "model": "mock",
+        "dimensions": 768,
+        "usage": None,
+        "latency_ms": 1.0,
+    }
+
+    async def _override_db():
+        yield mock_db
+
+    app.dependency_overrides[get_db_session] = _override_db
+    app.dependency_overrides[get_embedding_service] = lambda: mock_embedding_svc
+
+    try:
+        response = await client.post(
+            "/api/v1/ingest",
+            json={
+                "document_id": str(document_id),
+                "chunks": [{"chunk_index": 0, "content": "Test chunk", "metadata": {}}],
+            },
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["document_id"] == str(document_id)
+    assert body["chunks_indexed"] == 1
+    mock_embedding_svc.embed.assert_awaited_once()
 
 
 @pytest.mark.anyio

@@ -35,4 +35,7 @@ async def ingest_chunks(
         document_id=request.document_id,
         chunks=chunks_payload,
     )
-    return IngestResponse(document_id=request.document_id, chunks_indexed=count)
+    return IngestResponse(
+        document_id=str(request.document_id) if request.document_id else None,
+        chunks_indexed=count,
+    )

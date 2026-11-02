@@ -8,6 +8,18 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
+def _parse_document_id(document_id: str | uuid.UUID | None) -> uuid.UUID | None:
+    """Chuyển document_id sang UUID trước khi gọi provider để tránh tốn lượt gọi khi dữ liệu sai."""
+    if document_id is None:
+        return None
+    try:
+        return uuid.UUID(str(document_id))
+    except ValueError as exc:
+        raise ValueError(
+            f"Invalid document_id: {document_id!r} is not a valid UUID."
+        ) from exc
+
+
 async def ingest_document_chunks(
     db: AsyncSession,
     embedding_service: BaseEmbeddingService,
@@ -15,6 +27,8 @@ async def ingest_document_chunks(
     chunks: list[dict[str, Any]],
 ) -> int:
     """Nhúng vector 768 chiều cho từng chunk và lưu vào document_chunks."""
+    doc_uuid = _parse_document_id(document_id)
+
     if not chunks:
         return 0
 
@@ -37,8 +51,6 @@ async def ingest_document_chunks(
             f"Embedding count mismatch: expected {len(chunks)} vectors "
             f"for {len(chunks)} chunks, but received {actual_count}."
         )
-
-    doc_uuid = uuid.UUID(str(document_id)) if document_id else None
 
     records = [
         DocumentChunk(

@@ -2,6 +2,8 @@
 Request schemas — validated by FastAPI before reaching any endpoint.
 """
 
+import uuid
+
 from pydantic import BaseModel, Field
 
 
@@ -52,5 +54,8 @@ class ChunkItem(BaseModel):
 
 
 class IngestRequest(BaseModel):
-    document_id: str | None = Field(default=None)
+    document_id: uuid.UUID | None = Field(
+        default=None,
+        description="UUID của knowledge_documents.id (validate trước khi gọi embedding provider)",
+    )
     chunks: list[ChunkItem]
