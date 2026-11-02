@@ -31,6 +31,9 @@ export class DocumentChunk {
 
   @Column({ type: 'vector', length: 768 })
   embedding: number[];
+  
+  @Column({ name: 'chunk_index', type: 'int', default: 0 })
+  chunkIndex: number;
 
   @Column({ type: 'jsonb', default: () => "'{}'::jsonb" })
   metadata: Record<string, unknown>;

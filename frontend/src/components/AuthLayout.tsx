@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { NavLink, Navigate, useLocation } from 'react-router-dom';
 import { Check, MessageSquareText, ShieldCheck, Sparkles } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
@@ -9,7 +9,22 @@ interface Props { kicker: string; title: ReactNode; description: string; childre
 export default function AuthLayout({ kicker, title, description, children }: Props) {
   const token = useAuthStore(state => state.token);
   const user = useAuthStore(state => state.user);
+  const logout = useAuthStore(state => state.logout);
   const location = useLocation();
+  const hasValidToken = typeof token === 'string' && token.trim() !== '';
+  const hasValidUser = isUser(user);
+
+  useEffect(() => {
+      if (hasValidToken !== hasValidUser || (token !== null && !hasValidToken) || (user !== null && !hasValidUser)) {
+        logout();
+      }
+    }, [hasValidToken, hasValidUser, token, user, logout]);
+
+    if (hasValidToken && hasValidUser) {
+      return <Navigate to={postLoginDestination(user.role, location.state?.from)} replace />;
+    }
+
+
   if (token && isUser(user)) return <Navigate to={postLoginDestination(user.role, location.state?.from)} replace />;
   return <main className="grid min-h-svh bg-[#f7f5f2] p-3 text-[#243245] min-[900px]:grid-cols-2 max-sm:p-0">
     <section className="flex flex-col overflow-hidden rounded-2xl bg-[#314053] p-8 text-[#f7f5f2] xl:p-12 max-sm:rounded-none max-sm:p-6" aria-label="Giới thiệu Smart CS">

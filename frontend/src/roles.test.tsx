@@ -120,3 +120,10 @@ it('preserves the admin chat return destination only for admin', () => {
   expect(postLoginDestination('admin', '/admin/chat')).toBe('/admin/chat');
   expect(postLoginDestination('user', '/admin/chat')).toBe('/chat');
 });
+it('clears inconsistent auth state when token exists without a valid user', async () => {
+  useAuthStore.setState({ token: 'orphan-jwt', user: null });
+  await renderPath('/login');
+  expect(useAuthStore.getState().token).toBeNull();
+  expect(useAuthStore.getState().user).toBeNull();
+  expect(currentPath()).toBe('/login');
+});

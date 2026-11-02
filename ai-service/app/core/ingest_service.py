@@ -1,7 +1,7 @@
-# ai-service/app/core/ingest_service.py
 import uuid
 from typing import Any
 
+from app.core.exceptions import EmbeddingProviderError
 from app.models.document_chunk import DocumentChunk
 from app.services.base import BaseEmbeddingService
 from sqlalchemy import select
@@ -14,13 +14,29 @@ async def ingest_document_chunks(
     document_id: str | uuid.UUID | None,
     chunks: list[dict[str, Any]],
 ) -> int:
-    """Nhúng vector 768 chiều cho từng chunk (qua BaseEmbeddingService đã inject) và lưu vào document_chunks."""
+    """Nhúng vector 768 chiều cho từng chunk và lưu vào document_chunks."""
     if not chunks:
         return 0
 
     texts = [c["content"] for c in chunks]
-    result = await embedding_service.embed(texts)
-    embeddings = result["embedding"]
+    try:
+        result = await embedding_service.embed(texts)
+    except EmbeddingProviderError:
+        raise
+    except TimeoutError:
+        raise
+    except Exception as exc:
+        raise EmbeddingProviderError(
+            f"Failed to generate embeddings during ingestion: {exc}"
+        ) from exc
+
+    embeddings = result.get("embedding") if isinstance(result, dict) else None
+    if not isinstance(embeddings, list) or len(embeddings) != len(chunks):
+        actual_count = len(embeddings) if isinstance(embeddings, list) else 0
+        raise EmbeddingProviderError(
+            f"Embedding count mismatch: expected {len(chunks)} vectors "
+            f"for {len(chunks)} chunks, but received {actual_count}."
+        )
 
     doc_uuid = uuid.UUID(str(document_id)) if document_id else None
 
@@ -32,7 +48,7 @@ async def ingest_document_chunks(
             embedding=vector,
             chunk_metadata=chunk_data.get("metadata", {}),
         )
-        for idx, (chunk_data, vector) in enumerate(zip(chunks, embeddings))
+        for idx, (chunk_data, vector) in enumerate(zip(chunks, embeddings, strict=True))
     ]
 
     db.add_all(records)

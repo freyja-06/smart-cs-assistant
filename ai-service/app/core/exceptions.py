@@ -73,3 +73,25 @@ async def general_exception_handler(request: Request, exc: Exception) -> JSONRes
             request_id=_request_id(request),
         ).model_dump(mode="json"),
     )
+
+
+class EmbeddingProviderError(Exception):
+    """Ngoại lệ khi gọi dịch vụ Embedding bên ngoài thất bại hoặc trả dữ liệu sai chuẩn."""
+
+    def __init__(self, detail: str) -> None:
+        super().__init__(detail)
+        self.detail = detail
+
+
+async def embedding_provider_error_handler(
+    request: Request, exc: EmbeddingProviderError
+) -> JSONResponse:
+    logger.error("Embedding provider error: %s", exc.detail)
+    return JSONResponse(
+        status_code=502,
+        content=ErrorResponse(
+            error="EMBEDDING_PROVIDER_ERROR",
+            detail=exc.detail,
+            request_id=_request_id(request),
+        ).model_dump(mode="json"),
+    )

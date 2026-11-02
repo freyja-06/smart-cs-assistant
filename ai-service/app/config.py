@@ -1,20 +1,11 @@
-"""
-Application configuration.
-
-Reads settings from environment variables / .env file.
-Uses @lru_cache so .env is loaded only once per process.
-
-Supports multiple LLM providers (no Google API key required):
-    - ollama (local, free, no API key)
-    - other  (OpenAI-compatible API endpoints)
-
-Embeddings always run through Ollama (local, free, no API key).
-"""
-
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings
+
+# Nguồn sự thật duy nhất cho số chiều vector (khớp với cột vector(768) trong PostgreSQL)
+FIXED_EMBEDDING_DIMENSION: int = 768
 
 
 class Settings(BaseSettings):
@@ -42,31 +33,37 @@ class Settings(BaseSettings):
     llm_max_tokens: int = 2048
     llm_timeout: int = 30  # seconds
 
-    # ── Embedding (Ollama only) ──────────────────────────
+    # ── Embedding ────────────────────────────────────────
+    embedding_provider: Literal["ollama", "shopaikey", "local"] = "shopaikey"
     ollama_embedding_model: str = "nomic-embed-text"
+    shopaikey_embedding_model: str = "text-embedding-3-small"
+    embedding_dimension: int = FIXED_EMBEDDING_DIMENSION
+
+    # ── Database (pgvector) ──────────────────────────────
+    database_url: str = "postgresql://postgres:postgres@localhost:5432/smart_cs_db"
 
     # ── Server ───────────────────────────────────────────
     host: str = "0.0.0.0"
     port: int = 8000
     log_level: str = "INFO"
 
+    @field_validator("embedding_dimension")
+    @classmethod
+    def validate_fixed_embedding_dimension(cls, value: int) -> int:
+        if value != FIXED_EMBEDDING_DIMENSION:
+            raise ValueError(
+                f"embedding_dimension bắt buộc phải bằng {FIXED_EMBEDDING_DIMENSION} "
+                f"để khớp với schema PostgreSQL vector({FIXED_EMBEDDING_DIMENSION}) "
+                f"(nhận được: {value})."
+            )
+        return value
+
     model_config = {
         "env_file": ".env",
         "env_file_encoding": "utf-8",
         "case_sensitive": False,
-        # Bỏ qua biến môi trường cũ (GOOGLE_API_KEY, EMBEDDING_PROVIDER, ...)
-        # để deployment không crash sau khi gỡ provider Google.
         "extra": "ignore",
     }
-
-    database_url: str = "postgresql://postgres:postgres@localhost:5432/smart_cs_db"
-
-    # ── Embedding Provider (mở rộng, Ollama vẫn là mặc định) ─
-    embedding_provider: Literal["ollama", "shopaikey", "local"] = "shopaikey"
-    embedding_dimension: int = 768
-    # Dùng lại other_api_key / other_base_url đã có cho LLM "other" khi provider="shopaikey",
-    # chỉ thêm tên model embedding riêng vì model chat và model embedding khác nhau.
-    shopaikey_embedding_model: str = "text-embedding-3-small"
 
 
 @lru_cache

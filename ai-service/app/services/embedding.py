@@ -1,4 +1,3 @@
-# ai-service/app/services/embedding.py — bổ sung vào file hiện có
 import hashlib
 import logging
 import math
@@ -6,12 +5,12 @@ import time
 from typing import Any
 
 import httpx
-from app.config import Settings
+from app.config import FIXED_EMBEDDING_DIMENSION, Settings
 from app.services.base import BaseEmbeddingService
 
 logger = logging.getLogger(__name__)
 
-EMBEDDING_DIMENSION = 768
+EMBEDDING_DIMENSION = FIXED_EMBEDDING_DIMENSION
 
 
 def _validate_dimensions(
@@ -43,7 +42,7 @@ class OllamaEmbeddingService(BaseEmbeddingService):
         start = time.perf_counter()
         try:
             vectors = await self.embeddings.aembed_documents(input_texts)
-            _validate_dimensions(vectors)  # [MỚI] đảm bảo đúng 768 chiều
+            _validate_dimensions(vectors)  # đảm bảo đúng 768 chiều
             latency_ms = (time.perf_counter() - start) * 1000
             logger.info(
                 "Embedding completed",
@@ -62,16 +61,24 @@ class OllamaEmbeddingService(BaseEmbeddingService):
             }
         except Exception as exc:
             logger.error(
-                "Embedding failed", extra={"model": self.model_name, "error": str(exc)}
+                "Embedding failed",
+                extra={"model": self.model_name, "error": str(exc)},
             )
             raise
 
 
 class ShopaikeyEmbeddingService(BaseEmbeddingService):
-    """OpenAI-compatible embedding (dùng lại settings.other_api_key / other_base_url)."""
+    """OpenAI-compatible embedding.
+
+    Dùng lại settings.other_api_key / other_base_url.
+    """
 
     def __init__(self, settings: Settings) -> None:
         super().__init__(settings)
+        if not settings.other_api_key.strip():
+            raise ValueError(
+                "OTHER_API_KEY is required when " "EMBEDDING_PROVIDER=shopaikey."
+            )
         self.api_key = settings.other_api_key
         self.base_url = settings.other_base_url.rstrip("/")
         self.model_name = settings.shopaikey_embedding_model
@@ -103,7 +110,10 @@ class ShopaikeyEmbeddingService(BaseEmbeddingService):
 
 
 class DeterministicLocalEmbeddingService(BaseEmbeddingService):
-    """Vector giả lập (hash SHA-256, chuẩn hóa L2) — chỉ dùng cho test/CI khi chưa có Ollama/API key."""
+    """Vector giả lập (hash SHA-256, chuẩn hóa L2).
+
+    Chỉ dùng cho test/CI khi chưa có Ollama/API key.
+    """
 
     def __init__(self, settings: Settings) -> None:
         super().__init__(settings)
