@@ -23,9 +23,7 @@ from sqlalchemy import delete, text
 
 pytestmark = pytest.mark.anyio
 
-TEST_CONTENT = (
-    f"The refund policy for cancelled subscriptions allows prorated amounts [{uuid.uuid4()}]."
-)
+TEST_CONTENT = f"The refund policy for cancelled subscriptions allows prorated amounts [{uuid.uuid4()}]."
 
 
 @pytest.fixture
@@ -42,21 +40,16 @@ async def db_session():
             await session.commit()
 
 
-async def _create_temp_document_if_needed(session) -> tuple[uuid.UUID | None, uuid.UUID | None]:
+async def _create_temp_document_if_needed(
+    session,
+) -> tuple[uuid.UUID | None, uuid.UUID | None]:
     """Nếu document_chunks.document_id đang là NOT NULL (do TypeORM tạo), tạo user + document tạm."""
-    is_nullable = (
-        await session.execute(
-            text(
-                """
-                SELECT is_nullable
-                FROM information_schema.columns
-                WHERE table_schema = 'public'
-                  AND table_name = 'document_chunks'
-                  AND column_name = 'document_id'
-                """
-            )
-        )
-    ).scalar()
+    column_info_query = text(
+        "SELECT is_nullable FROM information_schema.columns "
+        "WHERE table_schema = 'public' AND table_name = 'document_chunks' "
+        "AND column_name = 'document_id'"
+    )
+    is_nullable = (await session.execute(column_info_query)).scalar()
 
     if is_nullable == "NO":
         user_id = uuid.uuid4()
