@@ -23,76 +23,78 @@ from sqlalchemy import delete, text
 
 pytestmark = pytest.mark.anyio
 
-TEST_CONTENT = "The refund policy for cancelled subscriptions allows prorated amounts."
+TEST_CONTENT = (
+    f"The refund policy for cancelled subscriptions allows prorated amounts [{uuid.uuid4()}]."
+)
 
 
 @pytest.fixture
 async def db_session():
-    """Cung cấp AsyncSession thật từ engine (asyncpg → PostgreSQL / pgvector)."""
+    """Cung cấp AsyncSession thật và đảm bảo dọn dẹp dữ liệu test trong teardown."""
     async with AsyncSessionLocal() as session:
-        yield session
+        try:
+            yield session
+        finally:
+            await session.rollback()
+            await session.execute(
+                delete(DocumentChunk).where(DocumentChunk.content == TEST_CONTENT)
+            )
+            await session.commit()
 
 
-async def _create_parent_document_if_needed(db_session) -> uuid.UUID | None:
-    """Tạo knowledge_documents cha nếu schema yêu cầu document_id NOT NULL.
-
-    Bảng do backend (TypeORM) tạo có FK bắt buộc; bảng do ai-service tự tạo
-    (CI) cho phép document_id NULL.
-    """
-    is_nullable = (await db_session.execute(text("""
+async def _create_temp_document_if_needed(session) -> tuple[uuid.UUID | None, uuid.UUID | None]:
+    """Nếu document_chunks.document_id đang là NOT NULL (do TypeORM tạo), tạo user + document tạm."""
+    is_nullable = (
+        await session.execute(
+            text(
+                """
                 SELECT is_nullable
                 FROM information_schema.columns
                 WHERE table_schema = 'public'
                   AND table_name = 'document_chunks'
                   AND column_name = 'document_id'
-                """))).scalar()
-
-    if is_nullable != "NO":
-        return None
-
-    uploaded_by = (
-        await db_session.execute(text("SELECT id FROM users LIMIT 1"))
-    ).scalar()
-    if uploaded_by is None:
-        raise RuntimeError(
-            "Schema yêu cầu document_id NOT NULL nhưng bảng users chưa có "
-            "bản ghi nào để làm uploaded_by."
+                """
+            )
         )
+    ).scalar()
 
-    document_id = uuid.uuid4()
-    await db_session.execute(
-        text("""
-            INSERT INTO knowledge_documents
-                (id, doc_type, file_name, file_path, uploaded_by)
-            VALUES (:id, 'other', :file_name, :file_path, :uploaded_by)
-            """),
-        {
-            "id": document_id,
-            "file_name": "db-integration-test.pdf",
-            "file_path": "/tmp/db-integration-test.pdf",
-            "uploaded_by": uploaded_by,
-        },
-    )
-    await db_session.commit()
-    return document_id
+    if is_nullable == "NO":
+        user_id = uuid.uuid4()
+        doc_id = uuid.uuid4()
+        await session.execute(
+            text(
+                "INSERT INTO users (id, email, password_hash, full_name, role) "
+                "VALUES (:id, :email, 'hash', 'Test User', 'admin')"
+            ),
+            {"id": str(user_id), "email": f"pgvector-test-{user_id}@smartcs.local"},
+        )
+        await session.execute(
+            text(
+                "INSERT INTO knowledge_documents (id, doc_type, file_name, file_path, status, progress, uploaded_by) "
+                "VALUES (:id, 'manual', 'test.pdf', '/tmp/test.pdf', 'completed', 100, :user_id)"
+            ),
+            {"id": str(doc_id), "user_id": str(user_id)},
+        )
+        await session.commit()
+        return user_id, doc_id
+
+    return None, None
 
 
 @pytest.mark.anyio
 async def test_pgvector_document_chunks_roundtrip(db_session):
-    """Full DB round-trip: init extension → ingest vector → cosine search → cleanup."""
+    """Full DB round-trip: init extension → ingest vector → cosine search → guaranteed cleanup."""
     settings = get_settings()
     embedding_service = DeterministicLocalEmbeddingService(settings)
 
-    # 1. Đảm bảo extension `vector` + bảng `document_chunks` tồn tại.
     await init_pgvector_and_tables()
-    document_id = await _create_parent_document_if_needed(db_session)
+    user_id, doc_id = await _create_temp_document_if_needed(db_session)
 
     try:
-        # 2. Ingest 1 chunk → sinh vector 768 chiều → lưu vào document_chunks.
         indexed = await ingest_document_chunks(
             db=db_session,
             embedding_service=embedding_service,
-            document_id=document_id,
+            document_id=doc_id,
             chunks=[
                 {
                     "chunk_index": 0,
@@ -103,8 +105,6 @@ async def test_pgvector_document_chunks_roundtrip(db_session):
         )
         assert indexed == 1
 
-        # 3. Tìm kiếm tương tự: query trùng content → vector giống nhau
-        #    → distance ≈ 0.
         results = await search_similar_chunks(
             db=db_session,
             embedding_service=embedding_service,
@@ -116,13 +116,18 @@ async def test_pgvector_document_chunks_roundtrip(db_session):
         assert top["content"] == TEST_CONTENT
         assert top["similarity_score"] == 1.0
     finally:
-        # 4. Cleanup dữ liệu test.
+        await db_session.rollback()
         await db_session.execute(
             delete(DocumentChunk).where(DocumentChunk.content == TEST_CONTENT)
         )
-        if document_id is not None:
+        if doc_id is not None:
             await db_session.execute(
                 text("DELETE FROM knowledge_documents WHERE id = :id"),
-                {"id": document_id},
+                {"id": str(doc_id)},
+            )
+        if user_id is not None:
+            await db_session.execute(
+                text("DELETE FROM users WHERE id = :id"),
+                {"id": str(user_id)},
             )
         await db_session.commit()
