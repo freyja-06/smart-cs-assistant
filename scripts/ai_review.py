@@ -175,6 +175,9 @@ def call_ai(diff_text: str) -> str:
 
     response.raise_for_status()
     data = response.json()
+    if "choices" not in data:
+        error_msg = data.get("error") or data
+        raise RuntimeError(f"API không trả về 'choices'. Response nhận được: {error_msg}")
     return data["choices"][0]["message"]["content"]
 
 
@@ -208,7 +211,7 @@ def main() -> int:
         post_mr_comment(api_url, project_id, mr_iid, review)
         print("Đã đăng AI review lên merge request.")
         return 0
-    except requests.RequestException as exc:
+    except (requests.RequestException, Exception) as exc:
         # Advisory job: never fail the pipeline hard because of this.
         print(f"AI review gặp lỗi khi gọi API: {exc}", file=sys.stderr)
         return 0
