@@ -262,9 +262,13 @@ export class ChunkingService {
         const spIdx = trimmed.slice(start, maxEnd).lastIndexOf(' ');
         if (spIdx > 0) {
           cutOffset = start + spIdx;
-        } else {
-          cutOffset = maxEnd;
         }
+      }
+
+      // A boundary is only usable if it is far enough from start (> start + CHUNK_OVERLAP)
+      // to ensure the next chunk advances meaningfully. Otherwise hard-cut at start + MAX_CHUNK_CHARS.
+      if (cutOffset === -1 || cutOffset <= start + CHUNK_OVERLAP) {
+        cutOffset = maxEnd;
       }
 
       const chunkContent = trimmed.slice(start, cutOffset).trim();
