@@ -1,10 +1,14 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { In } from 'typeorm';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'node:fs';
-import { DocumentsService } from './documents.service.js';
+import {
+  DocumentsService,
+  INTERRUPTED_BY_RESTART_MESSAGE,
+} from './documents.service.js';
 import { DocumentParserService } from './document-parser.service.js';
 import { ChunkingService } from './chunking.service.js';
 import { KnowledgeDocument } from '../../entities/knowledge-document.entity.js';
@@ -24,6 +28,7 @@ describe('DocumentsService', () => {
     save: ReturnType<typeof vi.fn>;
     findOne: ReturnType<typeof vi.fn>;
     findAndCount: ReturnType<typeof vi.fn>;
+    update: ReturnType<typeof vi.fn>;
   };
   let mockProductRepository: {
     findOne: ReturnType<typeof vi.fn>;
@@ -71,6 +76,7 @@ describe('DocumentsService', () => {
       ),
       findOne: vi.fn(),
       findAndCount: vi.fn(),
+      update: vi.fn(),
     };
 
     mockProductRepository = {
@@ -549,6 +555,32 @@ describe('DocumentsService', () => {
       ).resolves.toBeUndefined();
 
       expect(mockDocumentParserService.parse).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('onApplicationBootstrap', () => {
+    it('updates PENDING and PROCESSING documents to FAILED with restart message and leaves COMPLETED / FAILED untouched', async () => {
+      mockDocumentRepository.update.mockResolvedValue({ affected: 2 });
+
+      await service.onApplicationBootstrap();
+
+      expect(mockDocumentRepository.update).toHaveBeenCalledWith(
+        {
+          status: In([DocumentStatus.PENDING, DocumentStatus.PROCESSING]),
+        },
+        {
+          status: DocumentStatus.FAILED,
+          errorMessage: INTERRUPTED_BY_RESTART_MESSAGE,
+        },
+      );
+    });
+
+    it('resolves without throwing if repository update rejects', async () => {
+      mockDocumentRepository.update.mockRejectedValue(
+        new Error('Database connection failed'),
+      );
+
+      await expect(service.onApplicationBootstrap()).resolves.toBeUndefined();
     });
   });
 });

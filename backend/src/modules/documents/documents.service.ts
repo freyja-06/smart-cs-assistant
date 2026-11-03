@@ -3,10 +3,11 @@ import {
   NotFoundException,
   BadRequestException,
   Logger,
+  OnApplicationBootstrap,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
-import { FindOptionsWhere, Repository } from 'typeorm';
+import { FindOptionsWhere, In, Repository } from 'typeorm';
 import * as fs from 'node:fs';
 import { KnowledgeDocument } from '../../entities/knowledge-document.entity.js';
 import { Product } from '../../entities/product.entity.js';
@@ -21,8 +22,11 @@ import type { JwtUser } from '../auth/auth.types.js';
 import { DocumentParserService } from './document-parser.service.js';
 import { ChunkingService } from './chunking.service.js';
 
+export const INTERRUPTED_BY_RESTART_MESSAGE =
+  'Processing was interrupted by a server restart. Please upload the file again.';
+
 @Injectable()
-export class DocumentsService {
+export class DocumentsService implements OnApplicationBootstrap {
   private readonly logger = new Logger(DocumentsService.name);
 
   constructor(
@@ -34,6 +38,31 @@ export class DocumentsService {
     private readonly chunkingService: ChunkingService,
     private readonly configService: ConfigService,
   ) {}
+
+  async onApplicationBootstrap(): Promise<void> {
+    try {
+      // Safe because processing only runs in-process: at boot nothing can legitimately be in progress (single backend instance).
+      const result = await this.documentRepository.update(
+        {
+          status: In([DocumentStatus.PENDING, DocumentStatus.PROCESSING]),
+        },
+        {
+          status: DocumentStatus.FAILED,
+          errorMessage: INTERRUPTED_BY_RESTART_MESSAGE,
+        },
+      );
+
+      if (result.affected && result.affected > 0) {
+        this.logger.log(
+          `Marked ${result.affected} interrupted document(s) as FAILED on startup`,
+        );
+      }
+    } catch (error) {
+      this.logger.error(
+        `Failed to mark interrupted documents as FAILED on startup: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
 
   async upload(
     file: Express.Multer.File,
