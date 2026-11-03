@@ -383,4 +383,294 @@ describe('ChunkingService', () => {
       ),
     ).toEqual([]);
   });
+
+  it('should ignore running header lines repeated across pages (with page numbers) as section titles and drop them from chunk content', () => {
+    const pages: ParsedPage[] = [
+      {
+        pageNumber: 1,
+        text: '1 TÊN TÀI LIỆU SẢN PHẨM\n1. Giới thiệu\nNội dung giới thiệu trang đầu tiên.',
+      },
+      {
+        pageNumber: 2,
+        text: '2 TÊN TÀI LIỆU SẢN PHẨM\nNội dung tiếp theo của phần giới thiệu.',
+      },
+      {
+        pageNumber: 3,
+        text: '3 TÊN TÀI LIỆU SẢN PHẨM\n2. Hướng dẫn sử dụng\nCác bước vận hành thiết bị.',
+      },
+    ];
+
+    const chunks = service.chunk(pages, defaultContext);
+
+    expect(chunks.length).toBeGreaterThanOrEqual(2);
+    const sectionTitles = new Set(chunks.map((c) => c.metadata.section_title));
+    expect(sectionTitles).toContain('Giới thiệu');
+    expect(sectionTitles).toContain('Hướng dẫn sử dụng');
+    expect(sectionTitles).not.toContain('TÊN TÀI LIỆU SẢN PHẨM');
+
+    for (const chunk of chunks) {
+      expect(chunk.content).not.toContain('TÊN TÀI LIỆU SẢN PHẨM');
+    }
+
+    expect(chunks.some((c) => c.content.includes('Nội dung giới thiệu trang đầu tiên.'))).toBe(true);
+    expect(chunks.some((c) => c.content.includes('Nội dung tiếp theo của phần giới thiệu.'))).toBe(true);
+    expect(chunks.some((c) => c.content.includes('Các bước vận hành thiết bị.'))).toBe(true);
+  });
+
+  it('should not treat lowercase-starting wrapped lines with a keyword as headings', () => {
+    const pages: ParsedPage[] = [
+      {
+        pageNumber: 1,
+        text: [
+          '1. Hướng dẫn sử dụng',
+          'Người dùng cần chú ý kiểm tra máy trước khi thao tác.',
+          'bảo trì có thể dễ dàng tiếp cận được thiết bị nếu tuân thủ chỉ dẫn.',
+          'vận hành này cùng với sách hướng dẫn an toàn riêng đi kèm.',
+          'hướng dẫn sử dụng này để làm khoai tây chiên giòn.',
+          'bảo hành của nhà sản xuất hoặc đại lý ủy quyền.',
+        ].join('\n'),
+      },
+    ];
+
+    const chunks = service.chunk(pages, defaultContext);
+
+    expect(chunks).toHaveLength(1);
+    expect(chunks[0].metadata.section_title).toBe('Hướng dẫn sử dụng');
+    expect(chunks[0].content).toContain('bảo trì có thể dễ dàng');
+    expect(chunks[0].content).toContain('vận hành này cùng với');
+    expect(chunks[0].content).toContain('hướng dẫn sử dụng này để làm');
+    expect(chunks[0].content).toContain('bảo hành của nhà sản xuất');
+  });
+
+  it('should not treat CẢNH BÁO, WARNING, and LƯU Ý callouts as headings, keeping them inside current section', () => {
+    const pages: ParsedPage[] = [
+      {
+        pageNumber: 1,
+        text: [
+          '1. Hướng dẫn sử dụng',
+          'Nội dung phần hướng dẫn.',
+          'CẢNH BÁO',
+          'Không chạm tay vào bề mặt nóng.',
+          'LƯU Ý',
+          'Đặt máy trên mặt phẳng.',
+          'THẬN TRỌNG',
+          'Ngắt nguồn điện trước khi tháo rời.',
+          'WARNING',
+          'High voltage inside.',
+          'CAUTION',
+          'Do not expose to moisture.',
+          'NOTE',
+          'Clean filters regularly.',
+        ].join('\n'),
+      },
+    ];
+
+    const chunks = service.chunk(pages, defaultContext);
+
+    expect(chunks).toHaveLength(1);
+    expect(chunks[0].metadata.section_title).toBe('Hướng dẫn sử dụng');
+    expect(chunks[0].content).toContain('CẢNH BÁO');
+    expect(chunks[0].content).toContain('LƯU Ý');
+    expect(chunks[0].content).toContain('THẬN TRỌNG');
+    expect(chunks[0].content).toContain('WARNING');
+    expect(chunks[0].content).toContain('CAUTION');
+    expect(chunks[0].content).toContain('NOTE');
+  });
+
+  it('should not treat AUTO, OFF/ON, CS-XU9BKH-8, or dimensions like W 651 D 680 H 1060 as headings', () => {
+    const pages: ParsedPage[] = [
+      {
+        pageNumber: 1,
+        text: [
+          '1. Hướng dẫn sử dụng',
+          'Các nút bấm chức năng trên điều khiển:',
+          'AUTO',
+          'OFF/ON',
+          'QUIET',
+          'Mã model tương thích:',
+          'CS-XU9BKH-8',
+          'ACXF55-40121',
+          'Kích thước máy:',
+          'W 651 D 680 H 1060',
+          'Bảng dữ liệu đo lường lặp lại:',
+          'DBT WBT DBT WBT',
+        ].join('\n'),
+      },
+    ];
+
+    const chunks = service.chunk(pages, defaultContext);
+
+    expect(chunks).toHaveLength(1);
+    expect(chunks[0].metadata.section_title).toBe('Hướng dẫn sử dụng');
+    expect(chunks[0].content).toContain('AUTO');
+    expect(chunks[0].content).toContain('OFF/ON');
+    expect(chunks[0].content).toContain('QUIET');
+    expect(chunks[0].content).toContain('CS-XU9BKH-8');
+    expect(chunks[0].content).toContain('W 651 D 680 H 1060');
+    expect(chunks[0].content).toContain('DBT WBT DBT WBT');
+  });
+
+  it('should reject table-of-contents lines with dot leaders or page numbers from becoming headings', () => {
+    const pages: ParsedPage[] = [
+      {
+        pageNumber: 1,
+        text: [
+          'MỤC LỤC TÀI LIỆU',
+          'Vệ sinh Máy Điều hòa ..........8',
+          'Troubleshooting .............19-21',
+          'How to Use ....................14-16',
+          'Xử lý sự cố 20',
+          '1. Thông số kỹ thuật',
+          'Điện áp: 220V - 50Hz.',
+        ].join('\n'),
+      },
+    ];
+
+    const chunks = service.chunk(pages, defaultContext);
+
+    const titles = chunks.map((c) => c.metadata.section_title);
+    expect(titles).not.toContain('Vệ sinh Máy Điều hòa ..........8');
+    expect(titles).not.toContain('Troubleshooting .............19-21');
+    expect(titles).not.toContain('How to Use ....................14-16');
+    expect(titles).not.toContain('Xử lý sự cố 20');
+    expect(titles).toContain('Thông số kỹ thuật');
+  });
+
+  it('should not drop captions with numbers unrelated to the page number (e.g. Hình 1, Hình 2) as running headers', () => {
+    const pages: ParsedPage[] = [
+      {
+        pageNumber: 10,
+        text: '1. Hướng dẫn lắp đặt\nNội dung hướng dẫn lắp ráp ban đầu.\nHình 1\nSơ đồ lắp ráp chân đế thiết bị.',
+      },
+      {
+        pageNumber: 11,
+        text: 'Tiếp tục quy trình nối dây điện vào nguồn.\nHình 2\nSơ đồ bảng mạch cấp nguồn.',
+      },
+      {
+        pageNumber: 12,
+        text: 'Kiểm tra đường ống dẫn nước trước khi chạy.\nHình 3\nSơ đồ đường ống xả.',
+      },
+    ];
+
+    const chunks = service.chunk(pages, defaultContext);
+
+    const allContent = chunks.map((c) => c.content).join('\n');
+    expect(allContent).toContain('Hình 1');
+    expect(allContent).toContain('Hình 2');
+    expect(allContent).toContain('Hình 3');
+  });
+
+  it('should reject titles that start with parentheses or have unbalanced parentheses', () => {
+    const pages: ParsedPage[] = [
+      {
+        pageNumber: 1,
+        text: [
+          '1. Hướng dẫn sử dụng',
+          'Nội dung phần điều khiển.',
+          'NHIỆT ĐỘ), TEMP DOWN',
+          'Thao tác cài đặt nhiệt độ phòng.',
+          '(NGUỒN) (HẸN GIỜ) (ECO) (Chỉ báo',
+          'Các đèn hiển thị trên màn hình.',
+        ].join('\n'),
+      },
+    ];
+
+    const chunks = service.chunk(pages, defaultContext);
+
+    expect(chunks).toHaveLength(1);
+    expect(chunks[0].metadata.section_title).toBe('Hướng dẫn sử dụng');
+    expect(chunks[0].content).toContain('NHIỆT ĐỘ), TEMP DOWN');
+    expect(chunks[0].content).toContain('(NGUỒN) (HẸN GIỜ) (ECO) (Chỉ báo');
+  });
+
+  it('should reject titles composed mostly of single-letter tokens with average letters per word < 2', () => {
+    const pages: ParsedPage[] = [
+      {
+        pageNumber: 1,
+        text: [
+          '1. Giới thiệu',
+          'Mô tả các bộ phận trên sơ đồ:',
+          'J H I',
+          'Chi tiết linh kiện máy.',
+        ].join('\n'),
+      },
+    ];
+
+    const chunks = service.chunk(pages, defaultContext);
+
+    expect(chunks).toHaveLength(1);
+    expect(chunks[0].metadata.section_title).toBe('Giới thiệu');
+    expect(chunks[0].content).toContain('J H I');
+  });
+
+  it('should reject ALL-CAPS candidate headings that contain lowercase letters in words', () => {
+    const pages: ParsedPage[] = [
+      {
+        pageNumber: 1,
+        text: [
+          '1. Hướng dẫn sử dụng',
+          'DRY iAUTO-X COOL',
+          'Chế độ làm mát nâng cao.',
+          'Ở chế độ COOL (LÀM LẠNH)',
+          'Nhiệt độ cài đặt mặc định.',
+          'ON (BẬT) hay TIMER',
+          'Hẹn giờ bật tắt máy.',
+        ].join('\n'),
+      },
+    ];
+
+    const chunks = service.chunk(pages, defaultContext);
+
+    expect(chunks).toHaveLength(1);
+    expect(chunks[0].metadata.section_title).toBe('Hướng dẫn sử dụng');
+    expect(chunks[0].content).toContain('DRY iAUTO-X COOL');
+    expect(chunks[0].content).toContain('Ở chế độ COOL (LÀM LẠNH)');
+    expect(chunks[0].content).toContain('ON (BẬT) hay TIMER');
+  });
+
+  it('should require ALL-CAPS headings to have >= 2 words outside parentheses', () => {
+    const pages: ParsedPage[] = [
+      {
+        pageNumber: 1,
+        text: [
+          '1. Hướng dẫn sử dụng',
+          'QUIET (YÊN TĨNH)',
+          'Nút chọn chế độ yên tĩnh.',
+          'FAN SPEED (TỐC ĐỘ QUẠT)',
+          'Nút điều chỉnh tốc độ quạt gió.',
+          'LỖI CỬA',
+          'Mô tả lỗi đóng mở cửa.',
+        ].join('\n'),
+      },
+    ];
+
+    const chunks = service.chunk(pages, defaultContext);
+
+    const titles = chunks.map((c) => c.metadata.section_title);
+    expect(titles).not.toContain('QUIET (YÊN TĨNH)');
+    expect(titles).toContain('FAN SPEED (TỐC ĐỘ QUẠT)');
+    expect(titles).toContain('LỖI CỬA');
+  });
+
+  it('should reject TIẾNG VIỆT and ENGLISH language labels from becoming headings even without repeating', () => {
+    const pages: ParsedPage[] = [
+      {
+        pageNumber: 1,
+        text: [
+          'HƯỚNG DẪN SỬ DỤNG',
+          'TIẾNG VIỆT',
+          'Nội dung tài liệu tiếng Việt.',
+          'ENGLISH',
+          'English section content.',
+        ].join('\n'),
+      },
+    ];
+
+    const chunks = service.chunk(pages, defaultContext);
+
+    const titles = chunks.map((c) => c.metadata.section_title);
+    expect(titles).not.toContain('TIẾNG VIỆT');
+    expect(titles).not.toContain('ENGLISH');
+    expect(titles).toContain('HƯỚNG DẪN SỬ DỤNG');
+  });
 });
