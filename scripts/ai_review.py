@@ -170,7 +170,7 @@ def call_ai(diff_text: str) -> str:
             ],
             "temperature": 0.1,
         },
-        timeout=3600,
+        timeout=300,
     )
 
     response.raise_for_status()
