@@ -2,11 +2,19 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import * as fs from 'node:fs';
 import { DocumentsService } from './documents.service.js';
+import { DocumentParserService } from './document-parser.service.js';
+import { ChunkingService } from './chunking.service.js';
 import { KnowledgeDocument } from '../../entities/knowledge-document.entity.js';
 import { Product } from '../../entities/product.entity.js';
-import { DocType, DocumentStatus, UserRole } from '../../entities/enums.js';
+import {
+  DocType,
+  DocumentStatus,
+  ProductCategory,
+  UserRole,
+} from '../../entities/enums.js';
 import type { JwtUser } from '../auth/auth.types.js';
 
 describe('DocumentsService', () => {
@@ -19,6 +27,15 @@ describe('DocumentsService', () => {
   };
   let mockProductRepository: {
     findOne: ReturnType<typeof vi.fn>;
+  };
+  let mockDocumentParserService: {
+    parse: ReturnType<typeof vi.fn>;
+  };
+  let mockChunkingService: {
+    chunk: ReturnType<typeof vi.fn>;
+  };
+  let mockConfigService: {
+    get: ReturnType<typeof vi.fn>;
   };
 
   const sampleUser: JwtUser = {
@@ -60,6 +77,37 @@ describe('DocumentsService', () => {
       findOne: vi.fn(),
     };
 
+    mockDocumentParserService = {
+      parse: vi
+        .fn()
+        .mockResolvedValue([{ pageNumber: 1, text: 'Sample parsed text' }]),
+    };
+
+    mockChunkingService = {
+      chunk: vi.fn().mockReturnValue([
+        {
+          chunkIndex: 0,
+          content: 'Sample chunk 1',
+          metadata: {
+            product_model: 'WM-100',
+            category: 'WASHING_MACHINE',
+            doc_type: 'MANUAL',
+            page_number: 1,
+            file_name: 'user-guide.pdf',
+            section_title: 'Introduction',
+          },
+        },
+      ]),
+    };
+
+    mockConfigService = {
+      get: vi.fn((key: string) => {
+        if (key === 'AI_SERVICE_URL') return 'http://mock-ai:8000';
+        if (key === 'AI_INGEST_TIMEOUT_MS') return 300000;
+        return null;
+      }),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         DocumentsService,
@@ -71,6 +119,18 @@ describe('DocumentsService', () => {
           provide: getRepositoryToken(Product),
           useValue: mockProductRepository,
         },
+        {
+          provide: DocumentParserService,
+          useValue: mockDocumentParserService,
+        },
+        {
+          provide: ChunkingService,
+          useValue: mockChunkingService,
+        },
+        {
+          provide: ConfigService,
+          useValue: mockConfigService,
+        },
       ],
     }).compile();
 
@@ -79,6 +139,7 @@ describe('DocumentsService', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   describe('upload', () => {
@@ -116,6 +177,30 @@ describe('DocumentsService', () => {
       expect(result.progress).toBe(0);
       expect(result.uploadedById).toBe(sampleUser.id);
       expect((result as Record<string, unknown>).filePath).toBeUndefined();
+    });
+
+    it('returns the pending record without waiting for processing, and triggers processDocument', async () => {
+      mockProductRepository.findOne.mockResolvedValue({
+        id: 'product-uuid-1',
+        name: 'Smart Washing Machine',
+      });
+      const processDocSpy = vi
+        .spyOn(service, 'processDocument')
+        .mockImplementation(() => new Promise(() => {}));
+
+      const result = await service.upload(
+        sampleFile,
+        {
+          docType: DocType.MANUAL,
+          productId: 'product-uuid-1',
+        },
+        sampleUser,
+      );
+
+      expect(result.status).toBe(DocumentStatus.PENDING);
+      expect(result.progress).toBe(0);
+      expect(result.id).toBe('doc-uuid-5678');
+      expect(processDocSpy).toHaveBeenCalledWith('doc-uuid-5678');
     });
 
     it('unknown productId throws BadRequestException (400) and stored file is removed', async () => {
@@ -246,6 +331,224 @@ describe('DocumentsService', () => {
       expect((status as Record<string, unknown>).fileName).toBeUndefined();
       expect((status as Record<string, unknown>).filePath).toBeUndefined();
       expect((status as Record<string, unknown>).docType).toBeUndefined();
+    });
+  });
+
+  describe('processDocument', () => {
+    const sampleDocEntity = {
+      id: 'doc-uuid-5678',
+      fileName: 'user-guide.pdf',
+      filePath: 'uploads/mock-uuid-1234.pdf',
+      status: DocumentStatus.PENDING,
+      progress: 0,
+      uploadedById: sampleUser.id,
+      productId: 'product-uuid-1',
+      docType: DocType.MANUAL,
+      errorMessage: null,
+      createdAt: new Date('2026-11-03T12:00:00Z'),
+      updatedAt: new Date('2026-11-03T12:00:00Z'),
+    };
+
+    const sampleProductEntity = {
+      id: 'product-uuid-1',
+      modelCode: 'WM-100',
+      category: ProductCategory.WASHING_MACHINE,
+      name: 'Smart Washing Machine',
+    };
+
+    beforeEach(() => {
+      mockDocumentRepository.findOne.mockResolvedValue({ ...sampleDocEntity });
+      mockProductRepository.findOne.mockResolvedValue({
+        ...sampleProductEntity,
+      });
+    });
+
+    it('success: fetch is called once with ${AI_SERVICE_URL}/api/v1/ingest, POST, body has document_id and snake_case chunks; final saved state is COMPLETED 100', async () => {
+      const mockFetch = vi
+        .fn()
+        .mockResolvedValue(
+          new Response(
+            JSON.stringify({ document_id: 'doc-uuid-5678', chunks_indexed: 1 }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      vi.stubGlobal('fetch', mockFetch);
+
+      await service.processDocument('doc-uuid-5678');
+
+      expect(mockDocumentParserService.parse).toHaveBeenCalledWith(
+        'uploads/mock-uuid-1234.pdf',
+      );
+      expect(mockChunkingService.chunk).toHaveBeenCalledWith(
+        [{ pageNumber: 1, text: 'Sample parsed text' }],
+        {
+          productModel: 'WM-100',
+          category: ProductCategory.WASHING_MACHINE,
+          docType: DocType.MANUAL,
+          fileName: 'user-guide.pdf',
+        },
+      );
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      const [url, requestInit] = mockFetch.mock.calls[0];
+      expect(url).toBe('http://mock-ai:8000/api/v1/ingest');
+      expect(requestInit.method).toBe('POST');
+      expect(requestInit.headers).toEqual({
+        'Content-Type': 'application/json',
+      });
+      expect(JSON.parse(requestInit.body as string)).toEqual({
+        document_id: 'doc-uuid-5678',
+        chunks: [
+          {
+            chunk_index: 0,
+            content: 'Sample chunk 1',
+            metadata: {
+              product_model: 'WM-100',
+              category: 'WASHING_MACHINE',
+              doc_type: 'MANUAL',
+              page_number: 1,
+              file_name: 'user-guide.pdf',
+              section_title: 'Introduction',
+            },
+          },
+        ],
+      });
+      expect(requestInit.signal).toBeInstanceOf(AbortSignal);
+
+      expect(mockDocumentRepository.save).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          status: DocumentStatus.COMPLETED,
+          progress: 100,
+          errorMessage: null,
+        }),
+      );
+    });
+
+    it('progress passes through PROCESSING and 50 before completion (assert the sequence of saved states)', async () => {
+      const mockFetch = vi
+        .fn()
+        .mockResolvedValue(
+          new Response(
+            JSON.stringify({ document_id: 'doc-uuid-5678', chunks_indexed: 1 }),
+            { status: 200 },
+          ),
+        );
+      vi.stubGlobal('fetch', mockFetch);
+
+      await service.processDocument('doc-uuid-5678');
+
+      const savedStates = mockDocumentRepository.save.mock.calls.map(
+        ([entity]) => ({
+          status: entity.status,
+          progress: entity.progress,
+        }),
+      );
+
+      expect(savedStates).toEqual([
+        { status: DocumentStatus.PROCESSING, progress: 10 },
+        { status: DocumentStatus.PROCESSING, progress: 50 },
+        { status: DocumentStatus.COMPLETED, progress: 100 },
+      ]);
+    });
+
+    it('ai-service returns 500 -> FAILED with an errorMessage containing the status', async () => {
+      const mockFetch = vi.fn().mockResolvedValue(
+        new Response('Internal Embedding Failure', {
+          status: 500,
+          statusText: 'Internal Server Error',
+        }),
+      );
+      vi.stubGlobal('fetch', mockFetch);
+
+      await service.processDocument('doc-uuid-5678');
+
+      expect(mockDocumentRepository.save).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          status: DocumentStatus.FAILED,
+          progress: 50,
+          errorMessage: expect.stringMatching(
+            /500.*Internal Embedding Failure/,
+          ),
+        }),
+      );
+    });
+
+    it('parser throws (e.g. scanned PDF) -> FAILED with that message; fetch NOT called', async () => {
+      const mockFetch = vi.fn();
+      vi.stubGlobal('fetch', mockFetch);
+      mockDocumentParserService.parse.mockRejectedValue(
+        new Error('Scanned PDF has no extractable text'),
+      );
+
+      await service.processDocument('doc-uuid-5678');
+
+      expect(mockFetch).not.toHaveBeenCalled();
+      expect(mockDocumentRepository.save).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          status: DocumentStatus.FAILED,
+          progress: 10,
+          errorMessage: 'Scanned PDF has no extractable text',
+        }),
+      );
+    });
+
+    it('zero chunks after chunking -> FAILED with Document contains no text; fetch NOT called', async () => {
+      const mockFetch = vi.fn();
+      vi.stubGlobal('fetch', mockFetch);
+      mockChunkingService.chunk.mockReturnValue([]);
+
+      await service.processDocument('doc-uuid-5678');
+
+      expect(mockFetch).not.toHaveBeenCalled();
+      expect(mockDocumentRepository.save).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          status: DocumentStatus.FAILED,
+          progress: 10,
+          errorMessage: 'Document contains no text',
+        }),
+      );
+    });
+
+    it('network error / timeout (fetch rejects) -> FAILED, and processDocument resolves (does not throw)', async () => {
+      const mockFetch = vi
+        .fn()
+        .mockRejectedValue(new Error('fetch failed: connect ECONNREFUSED'));
+      vi.stubGlobal('fetch', mockFetch);
+
+      await expect(
+        service.processDocument('doc-uuid-5678'),
+      ).resolves.toBeUndefined();
+
+      expect(mockDocumentRepository.save).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          status: DocumentStatus.FAILED,
+          progress: 50,
+          errorMessage: expect.stringContaining('ECONNREFUSED'),
+        }),
+      );
+    });
+
+    it('truncates errorMessage to 500 chars if error message exceeds limit', async () => {
+      const hugeError = 'A'.repeat(600);
+      mockDocumentParserService.parse.mockRejectedValue(new Error(hugeError));
+
+      await service.processDocument('doc-uuid-5678');
+
+      expect(mockDocumentRepository.save).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          status: DocumentStatus.FAILED,
+          errorMessage: 'A'.repeat(500),
+        }),
+      );
+    });
+
+    it('gracefully handles missing document ID without throwing', async () => {
+      mockDocumentRepository.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.processDocument('non-existent-uuid'),
+      ).resolves.toBeUndefined();
+
+      expect(mockDocumentParserService.parse).not.toHaveBeenCalled();
     });
   });
 });
