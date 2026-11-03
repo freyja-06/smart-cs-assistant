@@ -264,6 +264,7 @@ frontend/.env.local
 uploads/
 *.pdf
 *.docx
+!**/__fixtures__/**
 
 # PostgreSQL data
 postgres_data/
