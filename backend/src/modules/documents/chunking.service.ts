@@ -187,8 +187,8 @@ export class ChunkingService {
 
     // Check known keywords (length <= 80)
     if (trimmed.length <= 80) {
-      const lower = trimmed.toLowerCase();
-      const hasKeyword = SECTION_KEYWORDS.some((kw) => lower.includes(kw));
+      const lowerTitle = title.toLowerCase();
+      const hasKeyword = SECTION_KEYWORDS.some((kw) => lowerTitle.startsWith(kw.toLowerCase()));
       if (hasKeyword) {
         return { isHeading: true, title };
       }

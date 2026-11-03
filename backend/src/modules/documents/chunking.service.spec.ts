@@ -121,6 +121,75 @@ describe('ChunkingService', () => {
     expect(chunks[2].content).toContain('Nội dung trong mục viết hoa toàn bộ.');
   });
 
+  it('should not treat instruction steps containing keywords mid-phrase as headings and preserve section_title across pages', () => {
+    const pages: ParsedPage[] = [
+      {
+        pageNumber: 1,
+        text: [
+          '1. Hướng dẫn sử dụng',
+          'Bắt đầu các bước vận hành thiết bị.',
+          '1. Nhấn nút để bắt đầu vận hành',
+          'Bấm nút Start để vận hành máy',
+          'Press the button to start operation',
+          'Kiểm tra mã lỗi trên màn hình',
+          'Hoàn tất quá trình cài đặt ban đầu.',
+        ].join('\n'),
+      },
+      {
+        pageNumber: 2,
+        text: 'Nội dung tiếp theo của phần hướng dẫn sử dụng.',
+      },
+    ];
+
+    const chunks = service.chunk(pages, defaultContext);
+
+    expect(chunks).toHaveLength(2);
+    // Page 1 chunk retains "Hướng dẫn sử dụng" section_title and includes all step lines
+    expect(chunks[0].metadata.section_title).toBe('Hướng dẫn sử dụng');
+    expect(chunks[0].metadata.page_number).toBe(1);
+    expect(chunks[0].content).toContain('1. Nhấn nút để bắt đầu vận hành');
+    expect(chunks[0].content).toContain('Bấm nút Start để vận hành máy');
+    expect(chunks[0].content).toContain('Press the button to start operation');
+    expect(chunks[0].content).toContain('Kiểm tra mã lỗi trên màn hình');
+
+    // Page 2 chunk continues with "Hướng dẫn sử dụng" section_title
+    expect(chunks[1].metadata.section_title).toBe('Hướng dẫn sử dụng');
+    expect(chunks[1].metadata.page_number).toBe(2);
+    expect(chunks[1].content).toContain('Nội dung tiếp theo của phần hướng dẫn sử dụng.');
+  });
+
+  it('should recognize headings starting with section keywords and strip numbering or prefixes', () => {
+    const pages: ParsedPage[] = [
+      {
+        pageNumber: 1,
+        text: [
+          '3. Bảng mã lỗi và cách khắc phục',
+          'Nội dung phần bảng mã lỗi.',
+          'Hướng dẫn lắp đặt',
+          'Nội dung phần lắp đặt thiết bị.',
+          'Error Codes & Troubleshooting',
+          'Content for error codes and troubleshooting.',
+          '2.1 Thông số kỹ thuật',
+          'Kích thước và công suất thiết bị.',
+          'Chương 3: Bảo hành',
+          'Chính sách bảo hành sản phẩm.',
+          'Safety Warnings',
+          'Important safety instructions.',
+        ].join('\n'),
+      },
+    ];
+
+    const chunks = service.chunk(pages, defaultContext);
+
+    expect(chunks).toHaveLength(6);
+    expect(chunks[0].metadata.section_title).toBe('Bảng mã lỗi và cách khắc phục');
+    expect(chunks[1].metadata.section_title).toBe('Hướng dẫn lắp đặt');
+    expect(chunks[2].metadata.section_title).toBe('Error Codes & Troubleshooting');
+    expect(chunks[3].metadata.section_title).toBe('Thông số kỹ thuật');
+    expect(chunks[4].metadata.section_title).toBe('Bảo hành');
+    expect(chunks[5].metadata.section_title).toBe('Safety Warnings');
+  });
+
   it('should assign DEFAULT_SECTION_TITLE (General) to text before the first heading', () => {
     const pages: ParsedPage[] = [
       {
