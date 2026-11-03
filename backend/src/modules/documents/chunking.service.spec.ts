@@ -203,6 +203,56 @@ describe('ChunkingService', () => {
     }
   });
 
+  it('should not create tiny redundant chunks when the only space is near the beginning (reviewer repro)', () => {
+    const text = 'abc ' + 'x'.repeat(2400);
+    const pages: ParsedPage[] = [{ pageNumber: 1, text }];
+
+    const chunks = service.chunk(pages, defaultContext);
+
+    // Number of chunks is small (<= 3)
+    expect(chunks.length).toBeLessThanOrEqual(3);
+    expect(chunks.length).toBeGreaterThanOrEqual(1);
+
+    // Every chunk <= 1200 chars
+    for (const chunk of chunks) {
+      expect(chunk.content.length).toBeLessThanOrEqual(MAX_CHUNK_CHARS);
+    }
+
+    // No chunk is a suffix/substring of the previous chunk (no "abc", "bc", "c" junk)
+    const contents = chunks.map((c) => c.content);
+    expect(contents).not.toContain('abc');
+    expect(contents).not.toContain('bc');
+    expect(contents).not.toContain('c');
+
+    // First chunk starts with abc, last chunk ends with x
+    expect(chunks[0].content.startsWith('abc')).toBe(true);
+    expect(chunks[chunks.length - 1].content.endsWith('x')).toBe(true);
+  });
+
+  it('should split long text with no spaces by hard-cutting with overlap in <= 4 chunks', () => {
+    const text = 'x'.repeat(3000);
+    const pages: ParsedPage[] = [{ pageNumber: 1, text }];
+
+    const chunks = service.chunk(pages, defaultContext);
+
+    // <= 4 chunks
+    expect(chunks.length).toBeLessThanOrEqual(4);
+    expect(chunks.length).toBeGreaterThanOrEqual(1);
+
+    // Every chunk <= 1200 chars
+    for (const chunk of chunks) {
+      expect(chunk.content.length).toBeLessThanOrEqual(MAX_CHUNK_CHARS);
+    }
+
+    // Consecutive chunks overlap
+    for (let i = 1; i < chunks.length; i++) {
+      const prevChunk = chunks[i - 1];
+      const currChunk = chunks[i];
+      const overlapSnippet = currChunk.content.slice(0, 60);
+      expect(prevChunk.content).toContain(overlapSnippet);
+    }
+  });
+
   it('should never merge text from two different sections into the same chunk', () => {
     const pages: ParsedPage[] = [
       {

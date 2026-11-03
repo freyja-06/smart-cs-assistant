@@ -16,6 +16,10 @@ export class DocumentParseError extends Error {
   }
 }
 
+/**
+ * Minimum number of non-whitespace characters on at least one page
+ * for a PDF to be considered text-selectable rather than a scanned image.
+ */
 export const MIN_CHARS_PER_PAGE = 20;
 
 export function cleanText(raw: string): string {
@@ -75,14 +79,11 @@ export class DocumentParserService {
       text: cleanText(page.text || ''),
     }));
 
-    const totalNonWhitespace = cleanedList.reduce((sum, p) => {
-      return sum + p.text.replace(/\s/g, '').length;
-    }, 0);
+    const hasTextPage = cleanedList.some(
+      (p) => p.text.replace(/\s/g, '').length >= MIN_CHARS_PER_PAGE,
+    );
 
-    if (
-      pageCount === 0 ||
-      totalNonWhitespace < MIN_CHARS_PER_PAGE * pageCount
-    ) {
+    if (pageCount === 0 || !hasTextPage) {
       throw new DocumentParseError(
         'PDF appears to be a scanned image without selectable text',
       );
