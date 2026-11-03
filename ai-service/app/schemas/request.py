@@ -3,8 +3,9 @@ Request schemas — validated by FastAPI before reaching any endpoint.
 """
 
 import uuid
+from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class ChatRequest(BaseModel):
@@ -48,14 +49,38 @@ class EmbeddingRequest(BaseModel):
 
 
 class ChunkItem(BaseModel):
-    chunk_index: int = Field(default=0)
-    content: str
-    metadata: dict = Field(default_factory=dict)
+    chunk_index: int = Field(
+        default=0,
+        ge=0,
+        description="Thứ tự chunk trong tài liệu (bắt đầu từ 0)",
+    )
+    content: str = Field(
+        ...,
+        min_length=1,
+        description="Nội dung văn bản của chunk",
+    )
+    metadata: dict[str, Any] = Field(
+        default_factory=dict,
+        description="6 trường metadata: product_model, category, doc_type, page_number, file_name, section_title",
+    )
 
 
 class IngestRequest(BaseModel):
-    document_id: uuid.UUID | None = Field(
+    document_id: str | None = Field(
         default=None,
-        description="UUID của knowledge_documents.id (validate trước khi gọi embedding provider)",
+        description="UUID của bản ghi knowledge_documents bên Backend",
     )
-    chunks: list[ChunkItem]
+    chunks: list[ChunkItem] = Field(
+        default_factory=list,
+        description="Danh sách các chunks cần nhúng vector và lưu DB",
+    )
+
+    @field_validator("document_id")
+    @classmethod
+    def validate_document_uuid(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        try:
+            return str(uuid.UUID(str(value)))
+        except ValueError as exc:
+            raise ValueError(f"document_id '{value}' is not a valid UUID") from exc
