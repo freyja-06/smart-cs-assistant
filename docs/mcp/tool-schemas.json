@@ -1,0 +1,344 @@
+[
+  {
+    "name": "search_user_manuals",
+    "description": "[Week 2 STUB] Tìm kiếm ngữ nghĩa trong hướng dẫn sử dụng, quy trình vận hành, cảnh báo an toàn theo model sản phẩm.",
+    "requires_user_confirmation": false,
+    "input_schema": {
+      "properties": {
+        "query": {
+          "description": "Câu hỏi hoặc từ khóa trong hướng dẫn sử dụng",
+          "minLength": 1,
+          "title": "Query",
+          "type": "string"
+        },
+        "product_model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Mã model sản phẩm (ví dụ: T2310VBTN)",
+          "title": "Product Model"
+        },
+        "doc_type": {
+          "const": "manual",
+          "default": "manual",
+          "description": "Chỉ tìm tài liệu hướng dẫn sử dụng",
+          "title": "Doc Type",
+          "type": "string"
+        },
+        "top_k": {
+          "default": 5,
+          "description": "Số lượng chunks tối đa cần trả về",
+          "maximum": 20,
+          "minimum": 1,
+          "title": "Top K",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "title": "SearchUserManualsInput",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "ManualSearchResult": {
+          "properties": {
+            "content": {
+              "description": "Nội dung đoạn hướng dẫn",
+              "title": "Content",
+              "type": "string"
+            },
+            "file_name": {
+              "description": "Tên file tài liệu gốc",
+              "title": "File Name",
+              "type": "string"
+            },
+            "page_number": {
+              "description": "Số trang trong tài liệu gốc",
+              "minimum": 1,
+              "title": "Page Number",
+              "type": "integer"
+            },
+            "section_title": {
+              "description": "Tiêu đề mục trong tài liệu",
+              "title": "Section Title",
+              "type": "string"
+            },
+            "similarity_score": {
+              "description": "Điểm tương đồng ngữ nghĩa Cosine",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Similarity Score",
+              "type": "number"
+            }
+          },
+          "required": [
+            "content",
+            "file_name",
+            "page_number",
+            "section_title",
+            "similarity_score"
+          ],
+          "title": "ManualSearchResult",
+          "type": "object"
+        }
+      },
+      "items": {
+        "$ref": "#/$defs/ManualSearchResult"
+      },
+      "type": "array"
+    }
+  },
+  {
+    "name": "lookup_error_code",
+    "description": "[Week 2 STUB] Tra cứu nguyên nhân và các bước tự xử lý cho một mã lỗi cụ thể (Hybrid Search từ khóa mã lỗi và ngữ nghĩa triệu chứng).",
+    "requires_user_confirmation": false,
+    "input_schema": {
+      "properties": {
+        "error_code": {
+          "description": "Mã lỗi trên màn hình (ví dụ: E10, OE, LE)",
+          "minLength": 1,
+          "title": "Error Code",
+          "type": "string"
+        },
+        "product_model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Mã model thiết bị",
+          "title": "Product Model"
+        },
+        "symptom_description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Mô tả hiện tượng thực tế đi kèm",
+          "title": "Symptom Description"
+        }
+      },
+      "required": [
+        "error_code"
+      ],
+      "title": "LookupErrorCodeInput",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "ErrorCodeSource": {
+          "properties": {
+            "file_name": {
+              "description": "Tên file hướng dẫn chứa mã lỗi",
+              "title": "File Name",
+              "type": "string"
+            },
+            "page_number": {
+              "description": "Số trang chứa mã lỗi",
+              "minimum": 1,
+              "title": "Page Number",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "file_name",
+            "page_number"
+          ],
+          "title": "ErrorCodeSource",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "cause": {
+          "description": "Nguyên nhân gây ra mã lỗi",
+          "title": "Cause",
+          "type": "string"
+        },
+        "steps": {
+          "description": "Các bước tự kiểm tra và khắc phục tại nhà",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Steps",
+          "type": "array"
+        },
+        "safety_notes": {
+          "description": "Cảnh báo an toàn điện/nước trước khi thao tác",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Safety Notes",
+          "type": "array"
+        },
+        "source": {
+          "$ref": "#/$defs/ErrorCodeSource",
+          "description": "Nguồn tài liệu trích dẫn"
+        }
+      },
+      "required": [
+        "cause",
+        "steps",
+        "safety_notes",
+        "source"
+      ],
+      "title": "ErrorCodeLookupResult",
+      "type": "object"
+    }
+  },
+  {
+    "name": "check_warranty_policy",
+    "description": "[Week 2 STUB] Tra cứu chính sách đổi trả, điều kiện và thời hạn bảo hành.",
+    "requires_user_confirmation": false,
+    "input_schema": {
+      "properties": {
+        "product_model": {
+          "description": "Mã model cần tra cứu chính sách bảo hành",
+          "minLength": 1,
+          "title": "Product Model",
+          "type": "string"
+        },
+        "query": {
+          "description": "Câu hỏi về thời hạn, điều kiện hoặc đổi trả",
+          "minLength": 1,
+          "title": "Query",
+          "type": "string"
+        }
+      },
+      "required": [
+        "product_model",
+        "query"
+      ],
+      "title": "CheckWarrantyPolicyInput",
+      "type": "object"
+    },
+    "output_schema": {
+      "$defs": {
+        "WarrantyPolicyChunk": {
+          "properties": {
+            "content": {
+              "description": "Nội dung điều khoản bảo hành",
+              "title": "Content",
+              "type": "string"
+            },
+            "file_name": {
+              "description": "Tên file chính sách bảo hành",
+              "title": "File Name",
+              "type": "string"
+            },
+            "page_number": {
+              "description": "Số trang trong chính sách",
+              "minimum": 1,
+              "title": "Page Number",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "content",
+            "file_name",
+            "page_number"
+          ],
+          "title": "WarrantyPolicyChunk",
+          "type": "object"
+        }
+      },
+      "items": {
+        "$ref": "#/$defs/WarrantyPolicyChunk"
+      },
+      "type": "array"
+    }
+  },
+  {
+    "name": "create_support_ticket",
+    "description": "[Week 2 STUB] Khởi tạo phiếu kỹ thuật khi khách đã thử các bước mà vẫn lỗi. CHỈ gọi sau khi khách hàng (role 'user') đã bấm xác nhận trên UI. Agent chỉ gợi ý suggested_action: create_ticket, không tự gọi tool này.",
+    "requires_user_confirmation": true,
+    "input_schema": {
+      "properties": {
+        "conversation_id": {
+          "description": "ID của phiên hội thoại hiện tại",
+          "minLength": 1,
+          "title": "Conversation Id",
+          "type": "string"
+        },
+        "product_model": {
+          "description": "Mã model gặp sự cố",
+          "minLength": 1,
+          "title": "Product Model",
+          "type": "string"
+        },
+        "error_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Mã lỗi thiết bị (nếu có)",
+          "title": "Error Code"
+        },
+        "issue_description": {
+          "description": "Tóm tắt hiện tượng lỗi của thiết bị",
+          "minLength": 1,
+          "title": "Issue Description",
+          "type": "string"
+        },
+        "steps_already_tried": {
+          "description": "Các bước khách xác nhận đã thử nhưng không hết lỗi",
+          "minLength": 1,
+          "title": "Steps Already Tried",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversation_id",
+        "product_model",
+        "issue_description",
+        "steps_already_tried"
+      ],
+      "title": "CreateSupportTicketInput",
+      "type": "object"
+    },
+    "output_schema": {
+      "properties": {
+        "ticket_id": {
+          "description": "Mã định danh phiếu hỗ trợ",
+          "title": "Ticket Id",
+          "type": "string"
+        },
+        "status": {
+          "const": "open",
+          "default": "open",
+          "description": "Trạng thái khởi tạo",
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ticket_id"
+      ],
+      "title": "CreateTicketResult",
+      "type": "object"
+    }
+  }
+]
