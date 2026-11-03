@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings
 
 # Nguồn sự thật duy nhất cho số chiều vector (khớp với cột vector(768) trong PostgreSQL)
@@ -33,11 +33,17 @@ class Settings(BaseSettings):
     llm_max_tokens: int = 2048
     llm_timeout: int = 30  # seconds
 
-    # ── Embedding ────────────────────────────────────────
+    # ── Embedding & Ingestion ────────────────────────────
     embedding_provider: Literal["ollama", "shopaikey", "local"] = "shopaikey"
     ollama_embedding_model: str = "nomic-embed-text"
     shopaikey_embedding_model: str = "text-embedding-3-small"
     embedding_dimension: int = FIXED_EMBEDDING_DIMENSION
+    ingest_batch_size: int = Field(
+        default=32,
+        ge=1,
+        le=512,
+        description="Số lượng chunks tối đa trong mỗi lần gọi API embedding",
+    )
 
     # ── Database (pgvector) ──────────────────────────────
     database_url: str = "postgresql://postgres:postgres@localhost:5432/smart_cs_db"

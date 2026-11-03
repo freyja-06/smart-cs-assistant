@@ -119,7 +119,7 @@ def _gitlab_headers() -> dict:
 def get_mr_diff(api_url: str, project_id: str, mr_iid: str) -> str:
     """Fetch and flatten the changes of a merge request into a diff string."""
     url = f"{api_url}/projects/{project_id}/merge_requests/{mr_iid}/changes"
-    response = requests.get(url, headers=_gitlab_headers(), timeout=30)
+    response = requests.get(url, headers=_gitlab_headers(), timeout=120)
     response.raise_for_status()
     data = response.json()
 
@@ -141,7 +141,7 @@ def get_mr_diff(api_url: str, project_id: str, mr_iid: str) -> str:
 def post_mr_comment(api_url: str, project_id: str, mr_iid: str, body: str) -> None:
     url = f"{api_url}/projects/{project_id}/merge_requests/{mr_iid}/notes"
     response = requests.post(
-        url, headers=_gitlab_headers(), json={"body": body}, timeout=30
+        url, headers=_gitlab_headers(), json={"body": body}, timeout=120
     )
     response.raise_for_status()
 
@@ -170,11 +170,14 @@ def call_ai(diff_text: str) -> str:
             ],
             "temperature": 0.1,
         },
-        timeout=120,
+        timeout=3600,
     )
 
     response.raise_for_status()
     data = response.json()
+    if "choices" not in data:
+        error_msg = data.get("error") or data
+        raise RuntimeError(f"API không trả về 'choices'. Response nhận được: {error_msg}")
     return data["choices"][0]["message"]["content"]
 
 
@@ -208,7 +211,7 @@ def main() -> int:
         post_mr_comment(api_url, project_id, mr_iid, review)
         print("Đã đăng AI review lên merge request.")
         return 0
-    except requests.RequestException as exc:
+    except (requests.RequestException, Exception) as exc:
         # Advisory job: never fail the pipeline hard because of this.
         print(f"AI review gặp lỗi khi gọi API: {exc}", file=sys.stderr)
         return 0
