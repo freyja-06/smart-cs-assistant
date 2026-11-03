@@ -1,0 +1,267 @@
+import { describe, expect, it } from 'vitest';
+import { DocType, ProductCategory } from '../../entities/enums.js';
+import {
+  ChunkContext,
+  ChunkingService,
+  DEFAULT_SECTION_TITLE,
+  MAX_CHUNK_CHARS,
+} from './chunking.service.js';
+import { ParsedPage } from './document-parser.service.js';
+
+describe('ChunkingService', () => {
+  const service = new ChunkingService();
+
+  const defaultContext: ChunkContext = {
+    productModel: 'T2310VBTN',
+    category: ProductCategory.WASHING_MACHINE,
+    docType: DocType.MANUAL,
+    fileName: 'LG_T2310VBTN_Manual.pdf',
+  };
+
+  it('should include exactly the 6 required metadata keys with expected values', () => {
+    const pages: ParsedPage[] = [
+      {
+        pageNumber: 14,
+        text: '3. Bảng mã lỗi và cách khắc phục\nMã lỗi IE: Nguồn cấp nước gặp sự cố.',
+      },
+    ];
+
+    const chunks = service.chunk(pages, defaultContext);
+
+    expect(chunks).toHaveLength(1);
+    const chunk = chunks[0];
+
+    expect(chunk.chunkIndex).toBe(0);
+    expect(chunk.content).toContain('3. Bảng mã lỗi và cách khắc phục');
+    expect(chunk.content).toContain('Mã lỗi IE: Nguồn cấp nước gặp sự cố.');
+
+    const metadataKeys = Object.keys(chunk.metadata).sort();
+    expect(metadataKeys).toEqual([
+      'category',
+      'doc_type',
+      'file_name',
+      'page_number',
+      'product_model',
+      'section_title',
+    ]);
+
+    expect(chunk.metadata).toEqual({
+      product_model: 'T2310VBTN',
+      category: 'washing_machine',
+      doc_type: 'manual',
+      page_number: 14,
+      file_name: 'LG_T2310VBTN_Manual.pdf',
+      section_title: 'Bảng mã lỗi và cách khắc phục',
+    });
+  });
+
+  it('should set product_model and category to null for no-product context while keeping keys present', () => {
+    const noProductContext: ChunkContext = {
+      productModel: null,
+      category: null,
+      docType: DocType.MANUAL,
+      fileName: 'general_policy.pdf',
+    };
+
+    const pages: ParsedPage[] = [
+      {
+        pageNumber: 1,
+        text: 'Chính sách bảo hành chung cho mọi sản phẩm.',
+      },
+    ];
+
+    const chunks = service.chunk(pages, noProductContext);
+
+    expect(chunks).toHaveLength(1);
+    expect('product_model' in chunks[0].metadata).toBe(true);
+    expect('category' in chunks[0].metadata).toBe(true);
+    expect(chunks[0].metadata.product_model).toBeNull();
+    expect(chunks[0].metadata.category).toBeNull();
+    expect(chunks[0].metadata.doc_type).toBe('manual');
+    expect(chunks[0].metadata.file_name).toBe('general_policy.pdf');
+  });
+
+  it('should detect Vietnamese and English headings, strip numbering, detect ALL-CAPS, and ignore numbered steps without keywords', () => {
+    const pages: ParsedPage[] = [
+      {
+        pageNumber: 1,
+        text: [
+          '3. Bảng mã lỗi và cách khắc phục',
+          'Nội dung phần mã lỗi tiếng Việt.',
+          'Section 4: Installation Guide',
+          'English section installation details.',
+          '1. Mở nắp máy giặt',
+          'Đây là một bước thực hiện, không phải tiêu đề mục.',
+          'QUY TRÌNH KIỂM TRA',
+          'Nội dung trong mục viết hoa toàn bộ.',
+        ].join('\n'),
+      },
+    ];
+
+    const chunks = service.chunk(pages, defaultContext);
+
+    expect(chunks).toHaveLength(3);
+
+    // Section 1: Vietnamese heading with stripped numbering
+    expect(chunks[0].metadata.section_title).toBe('Bảng mã lỗi và cách khắc phục');
+    expect(chunks[0].content).toContain('3. Bảng mã lỗi và cách khắc phục');
+    expect(chunks[0].content).toContain('Nội dung phần mã lỗi tiếng Việt.');
+
+    // Section 2: English heading with stripped numbering and prefix
+    expect(chunks[1].metadata.section_title).toBe('Installation Guide');
+    expect(chunks[1].content).toContain('Section 4: Installation Guide');
+    expect(chunks[1].content).toContain('English section installation details.');
+    // Step "1. Mở nắp máy giặt" is NOT a heading; belongs to Section 2
+    expect(chunks[1].content).toContain('1. Mở nắp máy giặt');
+    expect(chunks[1].content).toContain('Đây là một bước thực hiện, không phải tiêu đề mục.');
+
+    // Section 3: ALL-CAPS heading
+    expect(chunks[2].metadata.section_title).toBe('QUY TRÌNH KIỂM TRA');
+    expect(chunks[2].content).toContain('QUY TRÌNH KIỂM TRA');
+    expect(chunks[2].content).toContain('Nội dung trong mục viết hoa toàn bộ.');
+  });
+
+  it('should assign DEFAULT_SECTION_TITLE (General) to text before the first heading', () => {
+    const pages: ParsedPage[] = [
+      {
+        pageNumber: 1,
+        text: [
+          'Lời nói đầu của tài liệu hướng dẫn.',
+          'Thông tin chung về nhà sản xuất.',
+          '1. Thông số kỹ thuật',
+          'Công suất: 1200W.',
+        ].join('\n'),
+      },
+    ];
+
+    const chunks = service.chunk(pages, defaultContext);
+
+    expect(chunks).toHaveLength(2);
+    expect(chunks[0].metadata.section_title).toBe(DEFAULT_SECTION_TITLE);
+    expect(chunks[0].content).toContain('Lời nói đầu của tài liệu hướng dẫn.');
+
+    expect(chunks[1].metadata.section_title).toBe('Thông số kỹ thuật');
+    expect(chunks[1].content).toContain('Công suất: 1200W.');
+  });
+
+  it('should handle sections spanning across two pages with consistent section_title and distinct page_numbers', () => {
+    const pages: ParsedPage[] = [
+      {
+        pageNumber: 14,
+        text: '3. Bảng mã lỗi và cách khắc phục\nMã lỗi IE: Kiểm tra vòi nước.',
+      },
+      {
+        pageNumber: 15,
+        text: 'Mã lỗi OE: Kiểm tra ống thoát nước.',
+      },
+    ];
+
+    const chunks = service.chunk(pages, defaultContext);
+
+    expect(chunks).toHaveLength(2);
+
+    expect(chunks[0].metadata.section_title).toBe('Bảng mã lỗi và cách khắc phục');
+    expect(chunks[0].metadata.page_number).toBe(14);
+    expect(chunks[0].content).toContain('Mã lỗi IE: Kiểm tra vòi nước.');
+
+    expect(chunks[1].metadata.section_title).toBe('Bảng mã lỗi và cách khắc phục');
+    expect(chunks[1].metadata.page_number).toBe(15);
+    expect(chunks[1].content).toContain('Mã lỗi OE: Kiểm tra ống thoát nước.');
+  });
+
+  it('should split long sections into sub-chunks <= 1200 chars with overlapping text preserving metadata', () => {
+    const paragraph =
+      'Hướng dẫn bảo trì định kỳ máy giặt nhằm đảm bảo thiết bị hoạt động ổn định và bền bỉ theo thời gian. ';
+    let longContent = '1. Hướng dẫn sử dụng\n';
+    while (longContent.length < 3200) {
+      longContent += paragraph;
+    }
+
+    const pages: ParsedPage[] = [
+      {
+        pageNumber: 5,
+        text: longContent,
+      },
+    ];
+
+    const chunks = service.chunk(pages, defaultContext);
+
+    expect(chunks.length).toBeGreaterThan(1);
+
+    for (let i = 0; i < chunks.length; i++) {
+      const c = chunks[i];
+      expect(c.content.length).toBeLessThanOrEqual(MAX_CHUNK_CHARS);
+      expect(c.metadata.section_title).toBe('Hướng dẫn sử dụng');
+      expect(c.metadata.page_number).toBe(5);
+
+      if (i > 0) {
+        const prevChunk = chunks[i - 1];
+        // Consecutive chunks must share overlapping text: end of chunk N appears at start of chunk N+1
+        const overlapSnippet = c.content.slice(0, 60);
+        expect(prevChunk.content).toContain(overlapSnippet);
+      }
+    }
+  });
+
+  it('should never merge text from two different sections into the same chunk', () => {
+    const pages: ParsedPage[] = [
+      {
+        pageNumber: 1,
+        text: [
+          '1. Thông số kỹ thuật',
+          'Điện áp: 220V - 50Hz. Khối lượng: 8.5kg.',
+          '2. Hướng dẫn lắp đặt',
+          'Đặt thiết bị trên bề mặt phẳng, chắc chắn.',
+        ].join('\n'),
+      },
+    ];
+
+    const chunks = service.chunk(pages, defaultContext);
+
+    expect(chunks).toHaveLength(2);
+
+    expect(chunks[0].metadata.section_title).toBe('Thông số kỹ thuật');
+    expect(chunks[0].content).toContain('Điện áp: 220V - 50Hz');
+    expect(chunks[0].content).not.toContain('Đặt thiết bị trên bề mặt phẳng');
+
+    expect(chunks[1].metadata.section_title).toBe('Hướng dẫn lắp đặt');
+    expect(chunks[1].content).toContain('Đặt thiết bị trên bề mặt phẳng');
+    expect(chunks[1].content).not.toContain('Điện áp: 220V - 50Hz');
+  });
+
+  it('should number chunkIndex sequentially 0..n-1 across the entire document', () => {
+    const pages: ParsedPage[] = [
+      {
+        pageNumber: 1,
+        text: '1. Giới thiệu\nThông tin ban đầu.',
+      },
+      {
+        pageNumber: 2,
+        text: '2. Cảnh báo an toàn\nKhông chạm tay ướt vào dây điện.',
+      },
+      {
+        pageNumber: 3,
+        text: '3. Phụ kiện\nDanh sách phụ kiện kèm theo máy.',
+      },
+    ];
+
+    const chunks = service.chunk(pages, defaultContext);
+
+    expect(chunks).toHaveLength(3);
+    expect(chunks.map((c) => c.chunkIndex)).toEqual([0, 1, 2]);
+  });
+
+  it('should return empty array for empty input or whitespace-only pages', () => {
+    expect(service.chunk([], defaultContext)).toEqual([]);
+    expect(service.chunk([{ pageNumber: 1, text: '' }], defaultContext)).toEqual([]);
+    expect(
+      service.chunk(
+        [
+          { pageNumber: 1, text: '   \n  \t  \n  ' },
+          { pageNumber: 2, text: '' },
+        ],
+        defaultContext,
+      ),
+    ).toEqual([]);
+  });
+});
