@@ -54,10 +54,20 @@ export function documentFileFilter(
   callback(null, true);
 }
 
-export const documentStorage: multer.StorageEngine = diskStorage({
-  destination: (_req, _file, cb) => {
+export function documentDestination(
+  _req: unknown,
+  _file: unknown,
+  cb: (error: Error | null, destination: string) => void,
+): void {
+  try {
     cb(null, getUploadDir());
-  },
+  } catch (error) {
+    cb(error as Error, '');
+  }
+}
+
+export const documentStorage: multer.StorageEngine = diskStorage({
+  destination: documentDestination,
   filename: (_req, file, cb) => {
     const ext = extname(file.originalname).toLowerCase();
     cb(null, `${randomUUID()}${ext}`);

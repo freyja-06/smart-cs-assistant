@@ -54,6 +54,26 @@ describe('DocumentParserService', () => {
         'PDF appears to be a scanned image without selectable text',
       );
     });
+
+    it('parses PDF with real text on one page and multiple blank pages, returning only the text page', async () => {
+      const pdfPath = path.join(fixturesDir, 'text-with-blank-pages.pdf');
+      const pages = await service.parse(pdfPath);
+
+      expect(pages).toHaveLength(1);
+      expect(pages[0].pageNumber).toBe(2);
+      expect(pages[0].text).toContain(
+        'This page contains at least thirty characters of text.',
+      );
+    });
+
+    it('rejects a PDF where every page has fewer than MIN_CHARS_PER_PAGE non-whitespace characters', async () => {
+      const pdfPath = path.join(fixturesDir, 'tiny-text.pdf');
+
+      await expect(service.parse(pdfPath)).rejects.toThrow(DocumentParseError);
+      await expect(service.parse(pdfPath)).rejects.toThrow(
+        'PDF appears to be a scanned image without selectable text',
+      );
+    });
   });
 
   describe('parse DOCX', () => {
