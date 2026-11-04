@@ -1,9 +1,10 @@
+import DocumentTable from '../../components/DocumentTable';
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDropzone } from 'react-dropzone';
 import { FileText, UploadCloud, X, LoaderCircle } from 'lucide-react';
 import { productsApi } from '../../services/products';
-import { documentsApi } from '../../services/documents';
+import { documentsApi, MOCK_DOCUMENTS_ENABLED, MOCK_DOCUMENT_PRODUCTS } from '../../services/documents';
 import { apiErrorMessage } from '../../lib/apiError';
 import { DOC_TYPES, MAX_DOCUMENT_SIZE, type DocType } from '../../types/document';
 import './AdminDocuments.css';
@@ -15,7 +16,7 @@ export default function AdminDocuments() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const client = useQueryClient();
-  const products = useQuery({ queryKey: ['products'], queryFn: ({ signal }) => productsApi.getAll({ signal }) });
+  const products = useQuery({ queryKey: MOCK_DOCUMENTS_ENABLED ? ['document-demo-products'] : ['products'], queryFn: ({ signal }) => MOCK_DOCUMENTS_ENABLED ? Promise.resolve({ data: MOCK_DOCUMENT_PRODUCTS, total: MOCK_DOCUMENT_PRODUCTS.length }) : productsApi.getAll({ signal }) });
   const upload = useMutation({
     mutationFn: documentsApi.upload,
     onSuccess: document => {
@@ -96,5 +97,6 @@ export default function AdminDocuments() {
         </button>
       </footer>
     </form>
+    <DocumentTable products={products.data?.data ?? []} />
   </main>;
 }

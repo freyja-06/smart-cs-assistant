@@ -17,6 +17,7 @@ let client: QueryClient;
 const user = { id: 'u', full_name: 'User', email: 'u@example.com', role: 'user' as const };
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.spyOn(documentsApi, 'getAll').mockResolvedValue({ data: [], total: 0 });
   container = document.createElement('div'); document.body.append(container);
   root = createRoot(container);
   client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -114,4 +115,48 @@ it('sends exact multipart DTO and omits absent productId', async () => {
   expect((body as FormData).get('file')).toBe(file);
   expect((body as FormData).get('docType')).toBe('warranty_policy');
   expect((body as FormData).has('productId')).toBe(false);
+});
+
+it('combines document filters and renders model, status, errors and progress', async () => {
+  const base = { productId: 'p1', docType: 'manual' as const, progress: 100, errorMessage: null, uploadedById: 'a', createdAt: '2026-11-04T02:00:00Z', updatedAt: '' };
+  vi.mocked(documentsApi.getAll).mockResolvedValue({ total: 2, data: [
+    { ...base, id: 'd1', fileName: 'manual.pdf', status: 'completed' },
+    { ...base, id: 'd2', fileName: 'warranty.pdf', docType: 'warranty_policy', productId: null, status: 'failed', progress: 25, errorMessage: 'File bị hỏng' },
+  ] });
+  await render();
+  expect(container.querySelector('tbody')?.textContent).toContain('WM01');
+  expect(container.querySelector('tbody')?.textContent).toContain('File bị hỏng');
+  expect(container.querySelectorAll('progress')).toHaveLength(2);
+  const filterSelects = container.querySelectorAll('.document-filters select');
+  await act(async () => {
+    const select = filterSelects[2] as HTMLSelectElement;
+    select.value = 'completed'; select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(container.querySelector('tbody')?.textContent).toContain('manual.pdf');
+  expect(container.querySelector('tbody')?.textContent).not.toContain('warranty.pdf');
+  await act(async () => {
+    const select = filterSelects[0] as HTMLSelectElement;
+    select.value = 'general'; select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(container.querySelector('tbody')?.textContent).toContain('Không có tài liệu phù hợp');
+});
+it('updates active document status without polling completed documents', async () => {
+  vi.mocked(documentsApi.getAll).mockResolvedValue({ total: 1, data: [{
+    id: 'working', fileName: 'working.pdf', docType: 'manual', productId: 'p1', status: 'processing', progress: 10,
+    errorMessage: null, uploadedById: 'a', createdAt: '', updatedAt: '',
+  }] });
+  const getStatus = vi.spyOn(documentsApi, 'getStatus').mockResolvedValue({ id: 'working', status: 'completed', progress: 100, errorMessage: null });
+  await render(); await settle();
+  expect(getStatus).toHaveBeenCalledWith('working', expect.objectContaining({ signal: expect.any(AbortSignal) }));
+  expect(container.querySelector('tbody')?.textContent).toContain('Hoàn tất');
+  expect(container.querySelector('progress')?.value).toBe(100);
+});
+it('uses real document list and status URLs with cancellation', async () => {
+  vi.mocked(documentsApi.getAll).mockRestore();
+  const get = vi.spyOn(api, 'get').mockResolvedValue({ data: { data: [], total: 0 } });
+  const signal = new AbortController().signal;
+  await documentsApi.getAll({ docType: 'manual' }, { signal });
+  expect(get).toHaveBeenLastCalledWith('/documents', { params: { docType: 'manual' }, signal });
+  await documentsApi.getStatus('doc/id', { signal });
+  expect(get).toHaveBeenLastCalledWith('/documents/doc%2Fid/status', { signal });
 });
