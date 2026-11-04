@@ -2,6 +2,7 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module.js';
+import { resolveCorsOrigins } from './cors.js';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -9,9 +10,9 @@ async function bootstrap() {
   // Global prefix
   app.setGlobalPrefix('api/v1');
 
-  // CORS
+  // CORS (override with a comma-separated CORS_ORIGINS env var)
   app.enableCors({
-    origin: ['http://localhost:5173', 'http://localhost:3000'],
+    origin: resolveCorsOrigins(),
     credentials: true,
   });
 
