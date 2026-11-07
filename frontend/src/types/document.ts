@@ -11,6 +11,16 @@ export const DOC_TYPES = {
 export type DocType = keyof typeof DOC_TYPES;
 export type DocumentStatus = 'pending' | 'processing' | 'completed' | 'failed';
 
+export interface IngestionProgressEvent {
+  documentId: string;
+  status: DocumentStatus;
+  progress: number;
+  stage?: string;
+  processedChunks?: number;
+  totalChunks?: number;
+  errorMessage?: string | null;
+}
+
 // Names match the backend DocumentResponseDto.
 export interface KnowledgeDocument {
   id: string;

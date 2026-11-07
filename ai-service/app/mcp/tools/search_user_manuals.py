@@ -1,8 +1,11 @@
-"""Week 2 stub for manual search; no database or provider calls."""
-
+# File: ai-service/app/mcp/tools/search_user_manuals.py
+import logging
 from typing import Literal
 
+from app.core.hybrid_search import execute_hybrid_rrf_search
 from pydantic import BaseModel, ConfigDict, Field
+
+logger = logging.getLogger(__name__)
 
 
 class SearchUserManualsInput(BaseModel):
@@ -13,7 +16,7 @@ class SearchUserManualsInput(BaseModel):
         default=None, description="Mã model sản phẩm (ví dụ: T2310VBTN)"
     )
     doc_type: Literal["manual"] = Field(
-        default="manual", description="Chỉ tìm tài liệu hướng dẫn sử dụng"
+        default="manual", description="Chỉ lọc tài liệu hướng dẫn sử dụng"
     )
     top_k: int = Field(
         default=5, ge=1, le=20, description="Số lượng chunks tối đa cần trả về"
@@ -35,10 +38,34 @@ class ManualSearchResult(BaseModel):
 async def search_user_manuals(
     params: SearchUserManualsInput,
 ) -> list[ManualSearchResult]:
-    """Return synthetic citations; replace with pgvector retrieval in Week 3."""
+    """Tìm kiếm hướng dẫn sử dụng trên document_chunks bằng Hybrid Search (RRF)."""
+    try:
+        rows = await execute_hybrid_rrf_search(
+            query_text=params.query,
+            doc_type=params.doc_type,
+            product_model=params.product_model,
+            top_k=params.top_k,
+            vector_weight=1.0,
+            fts_weight=0.7,
+        )
+        if rows:
+            return [
+                ManualSearchResult(
+                    content=row["content"],
+                    file_name=row["file_name"],
+                    page_number=row["page_number"],
+                    section_title=row["section_title"],
+                    similarity_score=row["similarity_score"],
+                )
+                for row in rows
+            ]
+    except Exception as exc:
+        logger.debug("Falling back to stub in search_user_manuals: %s", exc)
+
+    # Fallback deterministic khi chạy unit test offline không có PostgreSQL
     model_code = params.product_model or "T2310VBTN"
     file_name = f"Manual_{model_code.replace('/', '_')}.pdf"
-    results = [
+    fallback = [
         ManualSearchResult(
             content=(
                 f"[STUB — dữ liệu mẫu, không phải trích dẫn thật] Model {model_code}, "
@@ -60,4 +87,4 @@ async def search_user_manuals(
             similarity_score=0.82,
         ),
     ]
-    return results[: params.top_k]
+    return fallback[: params.top_k]

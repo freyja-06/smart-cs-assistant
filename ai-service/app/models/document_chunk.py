@@ -5,7 +5,7 @@ from app.config import FIXED_EMBEDDING_DIMENSION
 from app.core.database import Base
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import Column, DateTime, Integer, Text, func, text
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR, UUID
 
 EMBEDDING_DIM = FIXED_EMBEDDING_DIMENSION
 
@@ -22,7 +22,10 @@ class DocumentChunk(Base):
     document_id = Column(UUID(as_uuid=True), nullable=True, index=True)
     chunk_index = Column(Integer, nullable=False, default=0, server_default=text("0"))
     content = Column(Text, nullable=False)
-    embedding = Column(Vector(EMBEDDING_DIM), nullable=False)
+    # Cho phép NULL khi Backend vừa tách chunk thô nhưng AI Service chưa nhúng vector
+    embedding = Column(Vector(EMBEDDING_DIM), nullable=True)
+    # Cột Full-Text Search tsvector phục vụ Keyword & Hybrid Search (RRF)
+    fts = Column(TSVECTOR, nullable=True)
     chunk_metadata = Column(
         "metadata",
         JSONB,

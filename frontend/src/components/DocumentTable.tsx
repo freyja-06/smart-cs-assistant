@@ -1,11 +1,53 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { documentsApi, MOCK_DOCUMENTS_ENABLED } from '../services/documents';
-import { DOC_TYPES, type DocumentStatus } from '../types/document';
+import { DOC_TYPES, type DocumentStatus, type IngestionProgressEvent } from '../types/document';
 import type { Product } from '../types/product';
 
 const STATUS: Record<DocumentStatus, string> = { pending: 'Đang chờ', processing: 'Đang xử lý', completed: 'Hoàn tất', failed: 'Lỗi' };
 const active = (status: DocumentStatus) => status === 'pending' || status === 'processing';
+
+function DocumentProgressCell({
+  doc,
+  activeStatus,
+}: {
+  doc: { id: string; fileName: string; status: DocumentStatus; progress: number; errorMessage: string | null };
+  activeStatus?: { status: DocumentStatus; progress: number; errorMessage: string | null };
+}) {
+  const [sseState, setSseState] = useState<IngestionProgressEvent | null>(null);
+
+  useEffect(() => {
+    const isDocActive = active(doc.status);
+    if (!isDocActive) return;
+
+    const unsubscribe = documentsApi.subscribeProgressStream(
+      doc.id,
+      (event) => {
+        setSseState(event);
+      },
+      () => {
+        // Fallback or silent handling
+      },
+    );
+    return () => {
+      unsubscribe();
+    };
+  }, [doc.id, doc.status]);
+
+  const currentStatus = sseState?.status ?? activeStatus?.status ?? doc.status;
+  const currentProgress = sseState?.progress ?? activeStatus?.progress ?? doc.progress;
+  const progress = currentStatus === 'completed' ? 100 : Math.max(0, Math.min(100, Number.isFinite(currentProgress) ? currentProgress : 0));
+  const stage = sseState?.stage;
+
+  return (
+    <div className={'document-progress status-' + currentStatus}>
+      <progress max={100} value={progress} aria-label={'Tiến độ ' + doc.fileName} />
+      <span>{progress}%</span>
+      {stage && <span className="text-xs text-slate-500 block">({stage})</span>}
+    </div>
+  );
+}
+
 export default function DocumentTable({ products }: { products: Product[] }) {
   const [product, setProduct] = useState('');
   const [type, setType] = useState('');
@@ -44,7 +86,6 @@ export default function DocumentTable({ products }: { products: Product[] }) {
       <thead><tr>{['Tên file', 'Model thiết bị', 'Loại tài liệu', 'Thời gian tải lên', 'Trạng thái', 'Tiến độ'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
       <tbody>{filtered.map(doc => {
         const model = products.find(item => item.id === doc.productId);
-        const progress = doc.status === 'completed' ? 100 : Math.max(0, Math.min(100, Number.isFinite(doc.progress) ? doc.progress : 0));
         const date = new Date(doc.createdAt);
         return <tr key={doc.id}>
           <td className="document-name"><strong>{doc.fileName}</strong>{doc.status === 'failed' && <small className="document-error">{doc.errorMessage || 'Xử lý thất bại. Vui lòng kiểm tra tài liệu.'}</small>}</td>
@@ -52,7 +93,7 @@ export default function DocumentTable({ products }: { products: Product[] }) {
           <td>{doc.docType === 'manual' ? 'HDSD' : doc.docType === 'warranty_policy' ? 'Bảo hành' : DOC_TYPES[doc.docType]}</td>
           <td>{Number.isNaN(date.getTime()) ? '—' : <time dateTime={doc.createdAt}>{date.toLocaleString('vi-VN')}</time>}</td>
           <td><span className={'document-badge status-' + doc.status}>{STATUS[doc.status]}</span></td>
-          <td><div className={'document-progress status-' + doc.status}><progress max={100} value={progress} aria-label={'Tiến độ ' + doc.fileName} /><span>{progress}%</span></div></td>
+          <td><DocumentProgressCell doc={doc} activeStatus={active(doc.status) ? doc : undefined} /></td>
         </tr>;
       })}{!filtered.length && <tr><td colSpan={6} className="document-empty">{rows.length ? 'Không có tài liệu phù hợp với bộ lọc.' : 'Chưa có tài liệu. Hãy tải tài liệu đầu tiên ở trên.'}</td></tr>}</tbody>
     </table></div>}
