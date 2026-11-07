@@ -182,7 +182,8 @@ CREATE TABLE public.document_chunks (
     id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
     document_id uuid NOT NULL,
     content text NOT NULL,
-    embedding public.vector(768) NOT NULL,
+    embedding public.vector(768),
+    fts tsvector GENERATED ALWAYS AS (to_tsvector('simple', coalesce(content, ''))) STORED,
     metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
     created_at timestamp without time zone DEFAULT now() NOT NULL
 );
@@ -390,6 +391,12 @@ CREATE INDEX "IDX_7f9e5689ad3d7f45172fc156fb" ON public.chat_conversations USING
 --
 
 CREATE INDEX "IDX_b371ff8bc1e4f65fc3d01420be" ON public.document_chunks USING btree (document_id);
+
+CREATE INDEX idx_document_chunks_fts ON public.document_chunks USING gin (fts);
+
+CREATE INDEX idx_document_chunks_embedding_hnsw ON public.document_chunks USING hnsw (embedding public.vector_cosine_ops) WITH (m = 16, ef_construction = 64);
+
+CREATE INDEX idx_document_chunks_pending_embed ON public.document_chunks USING btree (document_id) WHERE (embedding IS NULL);
 
 
 --
