@@ -110,3 +110,19 @@ def clear_llm_cache() -> None:
     """
     _llm_cache.clear()
     logger.info("LLM cache cleared")
+
+
+def warmup_llm(settings: Settings) -> None:
+    """
+    Safely pre-creates and caches the LLM instance on startup.
+
+    Prevents cold start latency on the first chat request.
+    """
+    try:
+        _create_llm(settings)
+        logger.info("LLM pre-warming completed successfully")
+    except Exception as exc:
+        logger.warning(
+            "Failed to pre-warm LLM instance at startup",
+            extra={"error": str(exc)},
+        )

@@ -183,7 +183,7 @@ CREATE TABLE public.document_chunks (
     document_id uuid NOT NULL,
     content text NOT NULL,
     embedding public.vector(768),
-    fts tsvector GENERATED ALWAYS AS (to_tsvector('simple', coalesce(content, ''))) STORED,
+    fts tsvector,
     metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
     created_at timestamp without time zone DEFAULT now() NOT NULL
 );
@@ -477,6 +477,22 @@ ALTER TABLE ONLY public.support_tickets
 
 ALTER TABLE ONLY public.document_chunks
     ADD CONSTRAINT "FK_b371ff8bc1e4f65fc3d01420be5" FOREIGN KEY (document_id) REFERENCES public.knowledge_documents(id) ON DELETE CASCADE;
+
+
+CREATE OR REPLACE FUNCTION public.document_chunks_fts_sync()
+RETURNS trigger AS $$
+BEGIN
+    NEW.fts := to_tsvector('simple', coalesce(NEW.content, ''));
+    RETURN NEW;
+END
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_document_chunks_fts ON public.document_chunks;
+CREATE TRIGGER trg_document_chunks_fts
+BEFORE INSERT OR UPDATE OF content
+ON public.document_chunks
+FOR EACH ROW
+EXECUTE FUNCTION public.document_chunks_fts_sync();
 
 
 --

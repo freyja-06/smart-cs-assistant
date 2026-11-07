@@ -6,6 +6,7 @@ from app.config import FIXED_EMBEDDING_DIMENSION
 from app.core.database import AsyncSessionLocal
 from app.core.dependencies import get_embedding_service
 from app.core.ingest_service import _validate_batch_vectors
+from app.core.telemetry import trace_span
 from app.services.base import BaseEmbeddingService
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -31,7 +32,8 @@ async def execute_hybrid_rrf_search(
     Chỉ truy vấn các chunks đã nhúng xong vector (embedding IS NOT NULL).
     """
     svc = embedding_service or get_embedding_service()
-    embed_res = await svc.embed(query_text)
+    async with trace_span("query_embedding", {"query_text_len": len(query_text)}):
+        embed_res = await svc.embed(query_text)
     raw_vecs = embed_res.get("embedding") if isinstance(embed_res, dict) else None
     validated = _validate_batch_vectors(
         batch_vectors=raw_vecs,
@@ -144,11 +146,17 @@ async def execute_hybrid_rrf_search(
         LIMIT :top_k;
         """)
 
+    escaped_exact_kw = (
+        exact_keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        if exact_keyword
+        else None
+    )
+
     params = {
         "doc_type": doc_type,
         "product_model": product_model,
         "include_general": include_general_docs,
-        "exact_kw": exact_keyword,
+        "exact_kw": escaped_exact_kw,
         "query_vec": query_vec_str,
         "query_text": query_text,
         "candidate_pool": candidate_pool,
@@ -159,7 +167,10 @@ async def execute_hybrid_rrf_search(
     }
 
     async def _run_query(session: AsyncSession) -> list[dict[str, Any]]:
-        rows = (await session.execute(sql, params)).mappings().all()
+        async with trace_span(
+            "postgres_rrf_query", {"candidate_pool": candidate_pool, "top_k": top_k}
+        ):
+            rows = (await session.execute(sql, params)).mappings().all()
         results: list[dict[str, Any]] = []
         for row in rows:
             meta = dict(row["metadata"] or {})

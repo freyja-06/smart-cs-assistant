@@ -12,7 +12,7 @@ from app.core.dependencies import get_embedding_service
 from app.core.exceptions import EmbeddingProviderError
 from app.models.document_chunk import DocumentChunk
 from app.services.base import BaseEmbeddingService
-from sqlalchemy import func, select, text, update
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
@@ -35,6 +35,9 @@ class IngestionProgressBroadcaster:
     def publish(self, document_id: str, event_name: str, data: dict[str, Any]) -> None:
         doc_key = str(document_id)
         envelope = {"event": event_name, "data": data}
+        if len(self._latest_state) >= 200 and doc_key not in self._latest_state:
+            oldest_key = next(iter(self._latest_state))
+            self._latest_state.pop(oldest_key, None)
         self._latest_state[doc_key] = envelope
         for queue in list(self._subscribers.get(doc_key, [])):
             queue.put_nowait(envelope)
@@ -226,16 +229,6 @@ async def _ingest_pending_chunks(
 
         for row_obj, vector in zip(batch_rows, validated_vectors, strict=True):
             row_obj.embedding = vector
-            await db.execute(
-                update(DocumentChunk)
-                .where(DocumentChunk.id == row_obj.id)
-                .values(
-                    embedding=vector,
-                    fts=func.to_tsvector(
-                        "simple", func.coalesce(DocumentChunk.content, "")
-                    ),
-                )
-            )
 
         await db.commit()
 

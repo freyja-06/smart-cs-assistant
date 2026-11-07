@@ -10,6 +10,7 @@ import logging
 from typing import Any
 
 from app.config import Settings
+from app.core.telemetry import trace_span
 from app.mcp.server import MCP_TOOLS_REGISTRY, call_mcp_tool
 from app.services.agents.llm_factory import _create_llm
 from langchain_core.messages import HumanMessage, ToolMessage
@@ -126,7 +127,8 @@ async def _llm_invoke_node(state: ProcessState, settings: Settings) -> dict:
     )
 
     messages = [HumanMessage(content=str(state.get("processed_message") or ""))]
-    response = await llm_with_tools.ainvoke(messages)
+    async with trace_span("llm_round_1", {"provider": settings.llm_provider}):
+        response = await llm_with_tools.ainvoke(messages)
 
     usage = {}
     if hasattr(response, "usage_metadata") and response.usage_metadata:
@@ -161,12 +163,40 @@ async def _llm_invoke_node(state: ProcessState, settings: Settings) -> dict:
             spec = MCP_TOOLS_REGISTRY.get(name)
             if spec is None:
                 logger.warning("Unknown MCP tool requested", extra={"tool": str(name)})
+                messages.append(
+                    ToolMessage(
+                        content=json.dumps(
+                            {"error": f"Tool '{name}' is not available."}
+                        ),
+                        tool_call_id=str(tool_call_id),
+                        name=str(name),
+                    )
+                )
                 continue
+
             if spec.requires_user_confirmation:
-                # create_support_ticket yêu cầu xác nhận từ UI — agent không tự gọi.
+                # create_support_ticket yêu cầu xác nhận từ UI — trả kết quả hướng dẫn cho LLM
                 logger.info(
                     "Skipping MCP tool that requires user confirmation",
                     extra={"tool": str(name)},
+                )
+                messages.append(
+                    ToolMessage(
+                        content=json.dumps(
+                            {
+                                "status": "requires_user_confirmation",
+                                "suggested_action": "create_ticket",
+                                "payload": args,
+                                "message": (
+                                    "Tool create_support_ticket requires customer confirmation on UI. "
+                                    "Inform the customer and return suggested_action: create_ticket."
+                                ),
+                            },
+                            ensure_ascii=False,
+                        ),
+                        tool_call_id=str(tool_call_id),
+                        name=str(name),
+                    )
                 )
                 continue
 
@@ -178,7 +208,11 @@ async def _llm_invoke_node(state: ProcessState, settings: Settings) -> dict:
                     "tool_call_id": str(tool_call_id),
                 },
             )
-            result = await call_mcp_tool(name, args, user_confirmed=True)
+            async with trace_span(
+                f"mcp_tool_exec:{name}",
+                {"tool": str(name), "arguments": args},
+            ):
+                result = await call_mcp_tool(name, args, user_confirmed=True)
             logger.info(
                 "MCP Tool executed successfully",
                 extra={
@@ -194,7 +228,12 @@ async def _llm_invoke_node(state: ProcessState, settings: Settings) -> dict:
                 )
             )
 
-        response = await llm_with_tools.ainvoke(messages)
+        round_num = _ + 2
+        span_name = "llm_round_2" if round_num == 2 else f"llm_round_{round_num}"
+        async with trace_span(
+            span_name, {"provider": settings.llm_provider, "round": round_num}
+        ):
+            response = await llm_with_tools.ainvoke(messages)
         final_content = response.content
 
     metadata["response_content"] = final_content
