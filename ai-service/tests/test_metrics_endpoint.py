@@ -4,12 +4,12 @@ Tests for GET /metrics and Server-Timing header & timing field in POST /chat.
 
 from unittest.mock import AsyncMock
 
+import pytest
 from app.core.dependencies import get_agent_service
 from app.core.metrics import metrics_collector
 from app.core.telemetry import trace_span
 from app.main import app
 from httpx import ASGITransport, AsyncClient
-import pytest
 
 
 @pytest.fixture(autouse=True)

@@ -4,9 +4,9 @@ Structured Tracing & Span Instrumentation module.
 Provides concurrency-safe tracing using contextvars for async requests.
 """
 
+import time
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
-import time
 from typing import Any, AsyncGenerator
 
 # ContextVar storing list of span dicts for current async context

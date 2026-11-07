@@ -1,8 +1,8 @@
 """Tests for Structured Tracing & Span Instrumentation."""
 
 import asyncio
-import pytest
 
+import pytest
 from app.core.telemetry import (
     get_current_spans,
     get_spans_summary,
@@ -113,6 +113,7 @@ async def test_reset_current_spans():
 async def test_hybrid_search_spans():
     """Test that execute_hybrid_rrf_search records query_embedding and postgres_rrf_query spans."""
     from unittest.mock import AsyncMock, MagicMock
+
     from app.core.hybrid_search import execute_hybrid_rrf_search
 
     reset_current_spans()

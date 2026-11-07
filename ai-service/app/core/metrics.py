@@ -2,8 +2,8 @@
 In-memory Prometheus-compatible metrics registry and collector.
 """
 
-from collections import defaultdict
 import threading
+from collections import defaultdict
 
 
 class MetricsCollector:
