@@ -1,6 +1,13 @@
-"""Week 2 error-code lookup stub; hybrid search follows in Week 3."""
+# File: ai-service/app/mcp/tools/lookup_error_code.py
+import logging
 
+from app.core.hybrid_search import (
+    execute_hybrid_rrf_search,
+    extract_structured_error_guidance,
+)
 from pydantic import BaseModel, ConfigDict, Field
+
+logger = logging.getLogger(__name__)
 
 
 class LookupErrorCodeInput(BaseModel):
@@ -34,9 +41,40 @@ class ErrorCodeLookupResult(BaseModel):
 
 
 async def lookup_error_code(params: LookupErrorCodeInput) -> ErrorCodeLookupResult:
-    """Return a synthetic diagnosis, not verified guidance for any error code."""
+    """Tra cứu mã lỗi kỹ thuật bằng Hybrid Search chuẩn RRF (Exact/FTS + Vector)."""
     code = params.error_code.strip().upper()
     model_code = params.product_model or "T2310VBTN"
+    combined_query = (
+        f"Mã lỗi {code} {params.symptom_description}".strip()
+        if params.symptom_description
+        else f"Bảng mã lỗi {code} nguyên nhân cách khắc phục"
+    )
+
+    try:
+        rows = await execute_hybrid_rrf_search(
+            query_text=combined_query,
+            doc_type=None,  # Cho phép tìm trong cả manual và faq/guide
+            product_model=params.product_model,
+            exact_keyword=code,
+            top_k=3,
+            vector_weight=1.0,
+            fts_weight=1.35,  # Ưu tiên khớp chính xác từ khóa mã lỗi
+        )
+        if rows:
+            cause, steps, safety_notes = extract_structured_error_guidance(code, rows)
+            top = rows[0]
+            return ErrorCodeLookupResult(
+                cause=cause,
+                steps=steps,
+                safety_notes=safety_notes,
+                source=ErrorCodeSource(
+                    file_name=top["file_name"],
+                    page_number=top["page_number"],
+                ),
+            )
+    except Exception as exc:
+        logger.debug("Falling back to stub in lookup_error_code: %s", exc)
+
     return ErrorCodeLookupResult(
         cause=(
             f"[STUB — chẩn đoán mẫu, chưa tra cứu tài liệu] Mã lỗi {code}, "

@@ -1,6 +1,10 @@
-"""Week 2 warranty stub; real retrieval must filter doc_type=warranty_policy."""
+# File: ai-service/app/mcp/tools/check_warranty_policy.py
+import logging
 
+from app.core.hybrid_search import execute_hybrid_rrf_search
 from pydantic import BaseModel, ConfigDict, Field
+
+logger = logging.getLogger(__name__)
 
 
 class CheckWarrantyPolicyInput(BaseModel):
@@ -23,7 +27,29 @@ class WarrantyPolicyChunk(BaseModel):
 async def check_warranty_policy(
     params: CheckWarrantyPolicyInput,
 ) -> list[WarrantyPolicyChunk]:
-    """Return illustrative policy chunks, never an actual warranty commitment."""
+    """Tra cứu chính sách bảo hành trên document_chunks (doc_type='warranty_policy')."""
+    try:
+        rows = await execute_hybrid_rrf_search(
+            query_text=f"{params.product_model} {params.query}",
+            doc_type="warranty_policy",
+            product_model=params.product_model,
+            include_general_docs=True,  # Lấy cả chính sách bảo hành chung toàn hãng
+            top_k=5,
+            vector_weight=1.0,
+            fts_weight=0.8,
+        )
+        if rows:
+            return [
+                WarrantyPolicyChunk(
+                    content=row["content"],
+                    file_name=row["file_name"],
+                    page_number=row["page_number"],
+                )
+                for row in rows
+            ]
+    except Exception as exc:
+        logger.debug("Falling back to stub in check_warranty_policy: %s", exc)
+
     return [
         WarrantyPolicyChunk(
             content=(

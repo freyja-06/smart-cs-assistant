@@ -1,6 +1,6 @@
 import { api } from '../lib/api';
 import { MOCK_AUTH_ENABLED } from '../lib/authMode';
-import type { KnowledgeDocument, UploadDocumentInput, DocType } from '../types/document';
+import type { KnowledgeDocument, UploadDocumentInput, DocType, IngestionProgressEvent } from '../types/document';
 import type { Product } from '../types/product';
 
 export const MOCK_DOCUMENTS_ENABLED = import.meta.env.DEV &&
@@ -54,5 +54,105 @@ export const documentsApi = {
     form.append('docType', docType);
     if (productId) form.append('productId', productId);
     return (await api.post<KnowledgeDocument>('/documents/upload', form, { timeout: 120_000 })).data;
+  },
+  subscribeProgressStream: (
+    id: string,
+    onProgress: (event: IngestionProgressEvent) => void,
+    onError?: (err: Error) => void,
+  ): (() => void) => {
+    if (MOCK_DOCUMENTS_ENABLED || typeof window === 'undefined' || typeof EventSource === 'undefined') {
+      let cancelled = false;
+      const interval = setInterval(async () => {
+        try {
+          const status = await documentsApi.getStatus(id);
+          if (cancelled) return;
+          onProgress({
+            documentId: status.id,
+            status: status.status,
+            progress: status.progress,
+            errorMessage: status.errorMessage,
+          });
+          if (status.status === 'completed' || status.status === 'failed') {
+            clearInterval(interval);
+          }
+        } catch (err) {
+          if (!cancelled && onError) onError(err instanceof Error ? err : new Error(String(err)));
+        }
+      }, 1500);
+      return () => {
+        cancelled = true;
+        clearInterval(interval);
+      };
+    }
+
+    const baseURL = (api.defaults.baseURL || 'http://localhost:3000/api/v1').replace(/\/+$/, '');
+    const streamUrl = `${baseURL}/documents/${encodeURIComponent(id)}/progress-stream`;
+    let eventSource: EventSource | null = null;
+    let fallbackInterval: ReturnType<typeof setInterval> | null = null;
+    let cancelled = false;
+
+    try {
+      eventSource = new EventSource(streamUrl);
+      eventSource.onmessage = (event) => {
+        try {
+          const parsed = JSON.parse(event.data);
+          const data: IngestionProgressEvent = parsed.data || parsed;
+          onProgress(data);
+          if (data.status === 'completed' || data.status === 'failed') {
+            eventSource?.close();
+          }
+        } catch {
+          // ignore parsing error
+        }
+      };
+      eventSource.onerror = (err) => {
+        eventSource?.close();
+        if (cancelled) return;
+        // Fallback to polling if SSE connection drops or is not supported
+        fallbackInterval = setInterval(async () => {
+          try {
+            const status = await documentsApi.getStatus(id);
+            if (cancelled) return;
+            onProgress({
+              documentId: status.id,
+              status: status.status,
+              progress: status.progress,
+              errorMessage: status.errorMessage,
+            });
+            if (status.status === 'completed' || status.status === 'failed') {
+              if (fallbackInterval) clearInterval(fallbackInterval);
+            }
+          } catch (e) {
+            if (!cancelled && onError) onError(e instanceof Error ? e : new Error(String(e)));
+          }
+        }, 2000);
+        if (onError) onError(new Error('SSE connection failed, falling back to polling: ' + String(err)));
+      };
+    } catch {
+      // EventSource failed to instantiate, fallback polling
+      fallbackInterval = setInterval(async () => {
+        try {
+          const status = await documentsApi.getStatus(id);
+          if (cancelled) return;
+          onProgress({
+            documentId: status.id,
+            status: status.status,
+            progress: status.progress,
+            errorMessage: status.errorMessage,
+          });
+          if (status.status === 'completed' || status.status === 'failed') {
+            if (fallbackInterval) clearInterval(fallbackInterval);
+          }
+        } catch (e) {
+          if (!cancelled && onError) onError(e instanceof Error ? e : new Error(String(e)));
+        }
+      }, 2000);
+    }
+
+    return () => {
+      cancelled = true;
+      if (eventSource) eventSource.close();
+      if (fallbackInterval) clearInterval(fallbackInterval);
+    };
   },
 };

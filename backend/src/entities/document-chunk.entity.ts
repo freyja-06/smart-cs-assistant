@@ -29,9 +29,12 @@ export class DocumentChunk {
   @Column({ type: 'text' })
   content: string;
 
-  @Column({ type: 'vector', length: 768 })
-  embedding: number[];
-  
+  @Column({ type: 'vector', length: 768, nullable: true })
+  embedding: number[] | null;
+
+  @Column({ type: 'tsvector', nullable: true, select: false })
+  fts?: string | null;
+
   @Column({ name: 'chunk_index', type: 'int', default: 0 })
   chunkIndex: number;
 

@@ -27,8 +27,8 @@ Base = declarative_base()
 
 async def init_pgvector_and_tables() -> None:
     """
-    Khởi tạo extension vector và đảm bảo bảng document_chunks tồn tại.
-    Không thực hiện ALTER COLUMN phá vỡ schema chung của Backend TypeORM.
+    Khởi tạo extension vector, bảng document_chunks và các chỉ mục/trigger phục vụ
+    luồng Ingestion bất đồng bộ (embedding nullable) & Hybrid Search (fts + HNSW).
     """
     from app.models.document_chunk import DocumentChunk  # noqa: F401
 
@@ -37,7 +37,7 @@ async def init_pgvector_and_tables() -> None:
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS pgcrypto;"))
         await conn.run_sync(Base.metadata.create_all)
 
-        # Kiểm tra thông tin cột trước khi thêm chunk_index (nếu bảng được tạo bởi TypeORM bản cũ)
+        # 1. Đảm bảo cột chunk_index tồn tại
         has_chunk_index = (await conn.execute(text("""
                     SELECT 1
                     FROM information_schema.columns
@@ -53,6 +53,68 @@ async def init_pgvector_and_tables() -> None:
                     "ADD COLUMN chunk_index INTEGER NOT NULL DEFAULT 0;"
                 )
             )
+
+        # 2. Cho phép cột embedding nhận NULL (phục vụ lưu chunk thô từ Backend)
+        await conn.execute(
+            text("ALTER TABLE document_chunks " "ALTER COLUMN embedding DROP NOT NULL;")
+        )
+
+        # 3. Bổ sung cột fts (tsvector) và Trigger tự động cập nhật
+        await conn.execute(
+            text(
+                "ALTER TABLE document_chunks " "ADD COLUMN IF NOT EXISTS fts tsvector;"
+            )
+        )
+        await conn.execute(text("""
+                UPDATE document_chunks
+                SET fts = to_tsvector('simple', coalesce(content, ''))
+                WHERE fts IS NULL;
+                """))
+        await conn.execute(text("""
+                CREATE OR REPLACE FUNCTION public.document_chunks_fts_trigger_fn()
+                RETURNS trigger AS $$
+                BEGIN
+                  NEW.fts := to_tsvector('simple', coalesce(NEW.content, ''));
+                  RETURN NEW;
+                END
+                $$ LANGUAGE plpgsql;
+                """))
+        await conn.execute(text("""
+                DROP TRIGGER IF EXISTS trg_document_chunks_fts ON public.document_chunks;
+                CREATE TRIGGER trg_document_chunks_fts
+                BEFORE INSERT OR UPDATE OF content
+                ON public.document_chunks
+                FOR EACH ROW
+                EXECUTE FUNCTION public.document_chunks_fts_trigger_fn();
+                """))
+
+        # 4. Tạo các chỉ mục GIN, HNSW và Partial Index
+        await conn.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS idx_document_chunks_fts "
+                "ON document_chunks USING gin(fts);"
+            )
+        )
+        await conn.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS idx_document_chunks_metadata_gin "
+                "ON document_chunks USING gin(metadata);"
+            )
+        )
+        await conn.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS idx_document_chunks_embedding_hnsw "
+                "ON document_chunks USING hnsw (embedding vector_cosine_ops) "
+                "WITH (m = 16, ef_construction = 64);"
+            )
+        )
+        await conn.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS idx_document_chunks_pending_embed "
+                "ON document_chunks (document_id, chunk_index) "
+                "WHERE embedding IS NULL;"
+            )
+        )
 
 
 async def get_db_session():

@@ -12,6 +12,8 @@ import {
   UploadedFile,
   BadRequestException,
   ParseUUIDPipe,
+  Sse,
+  MessageEvent,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -22,6 +24,7 @@ import {
   ApiBody,
 } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { Observable } from 'rxjs';
 import { DocumentsService } from './documents.service.js';
 import { UploadDocumentDto } from './dto/upload-document.dto.js';
 import {
@@ -142,5 +145,19 @@ export class DocumentsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<DocumentStatusDto> {
     return this.documentsService.getStatus(id);
+  }
+
+  @Sse(':id/progress-stream')
+  @ApiOperation({
+    summary: 'Stream real-time document ingestion progress via SSE (admin only)',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'SSE stream emitting started, progress, completed, error events',
+  })
+  streamProgress(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Observable<MessageEvent> {
+    return this.documentsService.streamDocumentProgress(id);
   }
 }
