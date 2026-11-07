@@ -34,12 +34,16 @@ async def chat(
     request: ChatRequest,
     agent: AgentService = Depends(get_agent_service),
 ) -> ChatResponse:
+    conv_id = request.conversation_id or request.session_id
     result = await agent.invoke(
         message=request.message,
         model=request.model,
         temperature=request.temperature,
+        product_model=request.product_model,
+        session_id=request.session_id,
+        conversation_id=request.conversation_id,
     )
-    return ChatResponse(**result, conversation_id=request.conversation_id)
+    return ChatResponse(**result, conversation_id=conv_id)
 
 
 @router.post(

@@ -9,5 +9,6 @@ api_router = APIRouter()
 
 api_router.include_router(health.router)
 api_router.include_router(chat.router)
+api_router.include_router(chat.router, prefix="/api/v1")
 api_router.include_router(embedding.router)
 api_router.include_router(ingest.router)

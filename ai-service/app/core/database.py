@@ -79,8 +79,13 @@ async def init_pgvector_and_tables() -> None:
                 END
                 $$ LANGUAGE plpgsql;
                 """))
+        # asyncpg chỉ hỗ trợ 1 statement per prepared statement → phải tách riêng
+        await conn.execute(
+            text(
+                "DROP TRIGGER IF EXISTS trg_document_chunks_fts ON public.document_chunks;"
+            )
+        )
         await conn.execute(text("""
-                DROP TRIGGER IF EXISTS trg_document_chunks_fts ON public.document_chunks;
                 CREATE TRIGGER trg_document_chunks_fts
                 BEFORE INSERT OR UPDATE OF content
                 ON public.document_chunks

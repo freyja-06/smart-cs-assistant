@@ -22,6 +22,14 @@ class ChatRequest(BaseModel):
         default=None,
         description="Optional conversation ID for multi-turn chat",
     )
+    session_id: str | None = Field(
+        default=None,
+        description="Optional session ID for chat session tracking",
+    )
+    product_model: str | None = Field(
+        default=None,
+        description="Optional product model code (e.g. WM-DEMO, T2310VBTN)",
+    )
     model: str | None = Field(
         default=None,
         description="Override the default LLM model",
