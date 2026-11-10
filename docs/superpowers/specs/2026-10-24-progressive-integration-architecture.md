@@ -728,25 +728,46 @@ Response: {
 #### Ingest (Phase 3) — Internal REST API (single shared table for all document types)
 
 Internal-only endpoint: reachable solely from `backend` over the Docker Compose internal
-network (`ai-service:8000`). Note: Document ingestion uses this internal REST API (`POST /api/v1/ingest`), **not** an MCP tool.
+network (`ai-service:8000`). Note: Document ingestion uses this internal REST API (`POST /api/v1/ingest/trigger` và `POST /api/v1/ingest`), **not** an MCP tool.
 
 ```typescript
+// Luồng Chunk-first: Backend bóc tách và lưu các chunk thô vào DB trước,
+// sau đó trigger AI Service chạy batch embedding R^768 bất đồng bộ.
+POST /api/v1/ingest/trigger
+Request: {
+  document_id: string; // UUID của knowledge_documents
+  total_chunks: number;
+  metadata: {
+    product_model?: string;
+    category?: string;
+    doc_type: string;
+    file_name: string;
+  };
+}
+Response: HTTP 202 Accepted
+{
+  status: "accepted",
+  message: "Ingestion job started in background",
+  document_id: string,
+  stream_url: "/api/v1/ingest/stream/{document_id}",
+  timestamp: string
+}
+
+// AI Service phát tiến độ batch embedding qua SSE
+GET /api/v1/ingest/stream/{document_id}
+Response: SSE stream (events: started, progress, completed, error)
+
+// Legacy Direct Ingest (hỗ trợ tương thích ngược)
 POST /api/v1/ingest
 Request: {
-  documentId: string;
+  document_id?: string;
   chunks: Array<{
+    chunk_index: number;
     content: string;
-    metadata: {
-      productModel: string;
-      category: string;
-      docType: string;
-      pageNumber: number;
-      fileName: string;
-      sectionTitle?: string;
-    };
+    metadata: Record<string, any>;
   }>;
 }
-Response: { status: "success", chunksIndexed: number }
+Response: { status: "success", chunks_indexed: number }
 ```
 
 Both `user_manual` and `warranty_policy` chunks are stored in a single `document_chunks` table (distinguished via `metadata.docType`) rather than separate tables per type.

@@ -41,20 +41,18 @@ Tài liệu này mở rộng toàn bộ business logic (Auth, Products, Ingestio
 
 ## 2. Luồng nghiệp vụ cốt lõi (Core Business Flows)
 
-### Flow A — Admin quản lý thiết bị & nạp tài liệu kỹ thuật (Products CRUD & Ingestion)
+### Flow A — Admin quản lý thiết bị & nạp tài liệu kỹ thuật (Products CRUD & Ingestion Chunk-First)
 
 1. Admin đăng nhập → vào Admin Dashboard:
    - Tại `/admin/products`: Admin xem danh sách, thêm mới (`POST /api/v1/products`), cập nhật (`PATCH /api/v1/products/:id`) hoặc xóa thiết bị (`DELETE /api/v1/products/:id`).
    - Tại `/admin/documents`: Admin chọn Product (model máy) → kéo-thả upload file PDF/DOCX (Manual hoặc Policy) qua `POST /api/v1/documents/upload`.
-2. NestJS lưu file vào disk/volume, tạo record `knowledge_documents` với `status = 'pending'`, trả response ngay (202 Accepted) để không treo UI.
-3. Background async task (trong cùng NestJS process, không cần Redis):
-   - Đọc file bằng `pdf-parse` (PDF) / `mammoth` (DOCX).
-   - Chunking theo cấu trúc tiêu đề: *Thông số kỹ thuật, Hướng dẫn lắp đặt, Bảng mã lỗi & Cách khắc phục, Cảnh báo an toàn, Điều khoản bảo hành*.
-   - Gắn metadata mỗi chunk: `product_model`, `category`, `doc_type`, `page_number`, `file_name`, `section_title`.
-   - Gọi Internal REST API của `ai-service`: `POST /api/v1/ingest` theo batch.
-4. AI Service tạo embedding (qua Factory: `shopaikey` hoặc `ollama`) → lưu vào `document_chunks` (pgvector).
-5. NestJS cập nhật `knowledge_documents.status` (`processing` → `completed`/`failed`) và `progress` (0-100%).
-6. Frontend polling `GET /api/v1/documents/:id/status` để hiển thị Indexing Progress Bar.
+2. NestJS lưu file vào disk/volume (`./uploads/<file_path>`), tạo record `knowledge_documents` với `status = 'pending'`, bóc tách text (`pdf-parse` / `mammoth`), cắt chunks theo cấu trúc tiêu đề (`section_title`) kèm đủ 6 trường metadata (`product_model`, `category`, `doc_type`, `page_number`, `file_name`, `section_title`), lưu toàn bộ chunk thô (`embedding = null`) vào bảng `document_chunks` trước.
+3. NestJS trả response ngay (`HTTP 202 Accepted`) để không treo UI.
+4. NestJS kích hoạt bất đồng bộ sang AI Service qua Internal REST API `POST /api/v1/ingest/trigger` (kèm `document_id`, `total_chunks`, `metadata`).
+5. AI Service chạy batch embedding $\mathbb{R}^{768}$ (qua Factory: `shopaikey` hoặc `ollama`) cập nhật cột `embedding` cho từng chunk trong `document_chunks` và phát tiến độ qua SSE (`GET /api/v1/ingest/stream/{document_id}`).
+   - *Cơ chế Re-ingest an toàn*: Nếu re-ingest tài liệu, AI Service tự dọn sạch chunk cũ của `document_id` để không bị duplicate.
+6. NestJS lắng nghe SSE tiến độ từ AI Service, cập nhật `knowledge_documents.status` (`processing` → `completed`/`failed`) và `progress` (0-100%).
+7. Frontend theo dõi tiến độ qua SSE `GET /api/v1/documents/:id/progress-stream` hoặc polling `GET /api/v1/documents/:id/status` để hiển thị Indexing Progress Bar.
 
 ```mermaid
 flowchart TD
@@ -63,50 +61,28 @@ flowchart TD
     C --> D[Upload PDF / DOCX<br/>Manual hoặc Policy]
 
     D --> E[Frontend gửi request<br/>POST /api/v1/documents/upload]
-    E --> F[Lưu file vào Disk / Volume]
-    F --> G[(PostgreSQL<br/>knowledge_documents)]
-    G --> H["status = pending<br/>progress = 0%"]
+    E --> F[Lưu file vào Disk ./uploads]
+    F --> G[Bóc tách text pdf-parse / mammoth<br/>Cắt chunk theo cấu trúc tiêu đề]
+    G --> H[Gắn đủ 6 trường metadata<br/>Lưu chunk thô embedding=NULL vào DB]
+    H --> I[(PostgreSQL<br/>knowledge_documents & document_chunks)]
+    I --> J["status = pending, progress = 0%"]
 
-    H --> I[Trả HTTP 202 Accepted]
-    I --> J[Frontend hiển thị<br/>Indexing Progress Bar]
+    J --> K[Trả HTTP 202 Accepted]
+    K --> L[Frontend kết nối SSE<br/>/documents/:id/progress-stream]
 
-    H -. Khởi chạy tác vụ nền .-> K["Background Task<br/>Cùng NestJS Process"]
-    K --> L{Định dạng file?}
-    L -->|PDF| M[pdf-parse]
-    L -->|DOCX| N[mammoth]
+    J -. Backend kích hoạt ngầm .-> M["POST /api/v1/ingest/trigger<br/>AI Service (Internal REST)"]
+    M --> N[AI Service chạy Batch Embedding R^768<br/>Factory: ShopAIKey hoặc Ollama]
+    N --> O[(Cập nhật embedding<br/>vào document_chunks)]
+    N --> P[AI Service phát SSE progress<br/>0% -> 100%]
+    P --> Q[NestJS cập nhật knowledge_documents<br/>status = completed, progress = 100%]
+    P --> L
+    
+    M -. Lỗi xử lý .-> R["status = failed<br/>Lưu error_message"]
 
-    M --> O[Trích xuất nội dung]
-    N --> O
-    O --> P[Chunking theo cấu trúc<br/>tiêu đề và nội dung]
-    P --> Q[Gắn metadata cho từng chunk<br/>product_model, category, doc_type<br/>page_number, file_name, section_title]
-
-    Q --> R["Cập nhật status = processing"]
-    R --> S[Chia chunks thành batches]
-    S --> T["POST /api/v1/ingest<br/>AI Service (Internal REST)"]
-
-    T --> U[Embedding Factory]
-    U --> V{Embedding Provider}
-    V -->|ShopAIKey| W[Embedding API]
-    V -->|Ollama| X[Local Embedding Model]
-
-    W --> Y[(PostgreSQL + pgvector<br/>document_chunks)]
-    X --> Y
-
-    Y --> Z{Còn batch?}
-    Z -->|Có| S
-    Z -->|Không| AA["NestJS cập nhật<br/>status = completed<br/>progress = 100%"]
-
-    T -. Lỗi xử lý .-> AB["status = failed<br/>Lưu thông tin lỗi"]
-
-    K -. Lỗi đọc / chunking .-> AB
-
-    J --> AC["Polling GET<br/>/api/v1/documents/:id/status"]
-    AC --> AD[(Đọc trạng thái<br/>và progress từ DB)]
-    AD --> AE[Frontend cập nhật Progress Bar]
-    AE --> AF{Trạng thái cuối?}
-    AF -->|pending / processing| AC
-    AF -->|completed| AG([Hiển thị thành công])
-    AF -->|failed| AH([Hiển thị lỗi])
+    L --> S{Trạng thái tiến độ}
+    S -->|progress < 100%| L
+    S -->|completed| T([Hiển thị thành công 100%])
+    S -->|failed| U([Hiển thị thông báo lỗi])
 
     classDef frontend fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
     classDef backend fill:#dcfce7,stroke:#16a34a,color:#14532d
@@ -114,11 +90,11 @@ flowchart TD
     classDef ai fill:#f3e8ff,stroke:#9333ea,color:#581c87
     classDef error fill:#fee2e2,stroke:#dc2626,color:#991b1b
 
-    class A,B,C,D,J,AC,AE,AG,AH frontend
-    class E,F,K,L,M,N,O,P,Q,R,S,AA backend
-    class G,H,AD,Y storage
-    class T,U,V,W,X ai
-    class AB error
+    class A,B,C,D,L,S,T,U frontend
+    class E,F,G,H,K,Q backend
+    class I,J,O storage
+    class M,N,P ai
+    class R error
 ```
 
 ### Flow B — Khách hàng (hoặc Admin kiểm thử) chat & chẩn đoán lỗi (Chat & Diagnosis)
