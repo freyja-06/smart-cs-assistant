@@ -14,6 +14,7 @@ Status codes:
 import logging
 from asyncio import TimeoutError as AsyncTimeoutError
 
+from app.core.telemetry import format_server_timing, get_spans_summary
 from app.schemas.response import ErrorResponse
 from fastapi import Request
 from fastapi.responses import JSONResponse
@@ -25,15 +26,38 @@ def _request_id(request: Request) -> str | None:
     return getattr(request.state, "request_id", None)
 
 
+def _build_error_response(
+    request: Request, status_code: int, error: str, detail: str | None
+) -> JSONResponse:
+    """Helper to return JSONResponse with standard Server-Timing and X-Request-ID headers."""
+    req_id = _request_id(request)
+    headers: dict[str, str] = {}
+    if req_id:
+        headers["X-Request-ID"] = req_id
+
+    # Collect any spans recorded before exception
+    timing = get_spans_summary()
+    if timing:
+        headers["Server-Timing"] = format_server_timing(timing)
+
+    return JSONResponse(
+        status_code=status_code,
+        content=ErrorResponse(
+            error=error,
+            detail=detail,
+            request_id=req_id,
+        ).model_dump(mode="json"),
+        headers=headers,
+    )
+
+
 async def timeout_handler(request: Request, exc: AsyncTimeoutError) -> JSONResponse:
     logger.error("LLM timeout: %s", exc)
-    return JSONResponse(
+    return _build_error_response(
+        request,
         status_code=504,
-        content=ErrorResponse(
-            error="LLM_TIMEOUT",
-            detail="AI model did not respond in time. Please try again.",
-            request_id=_request_id(request),
-        ).model_dump(mode="json"),
+        error="LLM_TIMEOUT",
+        detail="AI model did not respond in time. Please try again.",
     )
 
 
@@ -44,34 +68,28 @@ async def general_exception_handler(request: Request, exc: Exception) -> JSONRes
     # Detect rate limit errors from any provider
     exc_str = str(exc).lower()
     if "rate" in exc_str and "limit" in exc_str:
-        return JSONResponse(
+        return _build_error_response(
+            request,
             status_code=429,
-            content=ErrorResponse(
-                error="RATE_LIMITED",
-                detail="Too many requests to AI model. Please wait and retry.",
-                request_id=_request_id(request),
-            ).model_dump(mode="json"),
+            error="RATE_LIMITED",
+            detail="Too many requests to AI model. Please wait and retry.",
         )
 
     # Detect timeout errors
     if "timeout" in exc_str or isinstance(exc, (TimeoutError, AsyncTimeoutError)):
-        return JSONResponse(
+        return _build_error_response(
+            request,
             status_code=504,
-            content=ErrorResponse(
-                error="LLM_TIMEOUT",
-                detail="AI model did not respond in time. Please try again.",
-                request_id=_request_id(request),
-            ).model_dump(mode="json"),
+            error="LLM_TIMEOUT",
+            detail="AI model did not respond in time. Please try again.",
         )
 
     # Generic error
-    return JSONResponse(
+    return _build_error_response(
+        request,
         status_code=500,
-        content=ErrorResponse(
-            error="INTERNAL_ERROR",
-            detail=str(exc) if debug else "An unexpected error occurred.",
-            request_id=_request_id(request),
-        ).model_dump(mode="json"),
+        error="INTERNAL_ERROR",
+        detail=str(exc) if debug else "An unexpected error occurred.",
     )
 
 
@@ -87,11 +105,9 @@ async def embedding_provider_error_handler(
     request: Request, exc: EmbeddingProviderError
 ) -> JSONResponse:
     logger.error("Embedding provider error: %s", exc.detail)
-    return JSONResponse(
+    return _build_error_response(
+        request,
         status_code=502,
-        content=ErrorResponse(
-            error="EMBEDDING_PROVIDER_ERROR",
-            detail=exc.detail,
-            request_id=_request_id(request),
-        ).model_dump(mode="json"),
+        error="EMBEDDING_PROVIDER_ERROR",
+        detail=exc.detail,
     )

@@ -10,7 +10,7 @@ from contextvars import ContextVar
 from typing import Any, AsyncGenerator
 
 # ContextVar storing list of span dicts for current async context
-_current_spans: ContextVar[list[dict[str, Any]]] = ContextVar(
+_current_spans: ContextVar[list[dict[str, Any]] | None] = ContextVar(
     "_current_spans", default=None
 )
 
@@ -31,14 +31,29 @@ def reset_current_spans() -> None:
 def get_spans_summary() -> dict[str, float]:
     """Return a dict mapping {span_name: duration_ms} for convenient timing metrics.
 
-    If a span name appears multiple times, the latest duration is used or
-    durations are mapped by span_name.
+    If a span name appears multiple times (e.g. repeated tool calls), durations
+    are accumulated so total tool time is accurately reflected.
     """
     spans = _current_spans.get() or []
     summary: dict[str, float] = {}
     for span in spans:
-        summary[span["name"]] = span.get("duration_ms", 0.0)
+        name = span["name"]
+        dur = span.get("duration_ms", 0.0)
+        summary[name] = round(summary.get(name, 0.0) + dur, 3)
     return summary
+
+
+def format_server_timing(timing_summary: dict[str, float]) -> str:
+    """Format timing summary dict to standard RFC/W3C Server-Timing header value.
+
+    Example output: `llm_round_1;dur=1250.5, mcp_tool_exec:lookup_error_code;dur=320.1, request_total;dur=1570.6`
+    """
+    entries: list[str] = []
+    for metric_name, dur in timing_summary.items():
+        # Replace characters not compliant with token if necessary
+        safe_name = metric_name.replace(" ", "_").replace(";", "_").replace(",", "_")
+        entries.append(f"{safe_name};dur={dur:.1f}")
+    return ", ".join(entries)
 
 
 @asynccontextmanager
