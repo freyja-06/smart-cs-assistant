@@ -351,17 +351,25 @@ POST /api/v1/chat/stream        (SSE)
    - `DELETE /api/v1/products/:id`         (admin only: xóa sản phẩm, trả `403` nếu là `user`)
 
 3. **Documents (Admin)**:
-   - `POST   /api/v1/documents/upload`     (admin, multipart/form-data)
-   - `GET    /api/v1/documents/:id/status` (admin, polling progress)
-   - `GET    /api/v1/documents`            (admin, list + filter theo product)
+   - `POST   /api/v1/documents/upload`             (admin, multipart/form-data: bóc tách chunk-first, lưu DB thô -> 202 Accepted)
+   - `GET    /api/v1/documents/:id/status`         (admin, polling progress)
+   - `GET    /api/v1/documents/:id/progress-stream` (admin, SSE stream tiến độ embedding real-time)
+   - `GET    /api/v1/documents`                    (admin, list + filter theo product/status)
+   - `DELETE /api/v1/documents/:id`                (admin, **MỚI**: cascade xóa sạch `document_chunks` tránh vector mồ côi + `fs.promises.unlink` xóa file an toàn)
+   - `GET    /api/v1/documents/:id/download`       (user/admin, **BACKLOG**: tải/xem PDF gốc theo trang trích dẫn)
 
-4. **Chat & Conversations (User tại `/chat` & Admin tại `/admin/chat`)**:
-   - `POST   /api/v1/chat/stream`               (forward SSE từ AI Service)
-   - `GET    /api/v1/conversations/:id/messages` (lấy lịch sử tin nhắn của phiên chat)
+4. **Conversations & Chat (User tại `/chat` & Admin tại `/admin/chat`)**:
+   - `GET    /api/v1/conversations`                (lấy danh sách phiên hội thoại của user ORDER BY updated_at DESC)
+   - `POST   /api/v1/conversations`                (tạo phiên hội thoại mới)
+   - `GET    /api/v1/conversations/:id/messages`   (lấy lịch sử tin nhắn của phiên chat, kiểm tra sở hữu 403)
+   - `PATCH  /api/v1/conversations/:id`            (đổi tên tiêu đề hội thoại)
+   - `DELETE /api/v1/conversations/:id`            (xóa phiên hội thoại, cascade xóa chat_messages)
+   - `POST   /api/v1/chat/stream`                  (forward SSE từ AI Service: tự tạo conversation_meta, truyền 8-10 msgs history, zero-buffering X-Accel-Buffering: no, 5 event chuẩn: token, citation, safety_warning, suggested_action, done)
 
 5. **Support Tickets**:
-   - `POST   /api/v1/tickets/confirm`      (**user only**: khách xác nhận tạo ticket từ `suggested_action`)
+   - `POST   /api/v1/tickets/confirm`      (**user only**: khách xác nhận tạo ticket từ Card UI dưới tin nhắn AI khi nhận `suggested_action`)
    - `GET    /api/v1/tickets`              (admin: tất cả tickets; user: chỉ tickets của mình)
+   - `GET    /api/v1/tickets/:id`          (chi tiết ticket kèm thread messages)
    - `PATCH  /api/v1/tickets/:id/status`   (admin only: đổi trạng thái `open` | `in_progress` | `closed`)
    - `POST   /api/v1/tickets/:id/messages` (thread reply: cả admin & user chủ sở hữu ticket)
    - `GET    /api/v1/tickets/:id/messages` (polling cho user/admin xem reply mới)

@@ -547,73 +547,95 @@ export interface Product {
 
 ```typescript
 POST /api/v1/documents/upload (Admin only)
+POST /api/v1/documents/upload (Admin only, multipart/form-data)
 Content-Type: multipart/form-data
-Request: {
-  files: File[];
-  productId: string;
-  fileType: 'user_manual' | 'warranty_policy' | 'error_codes';
-}
-Response: {
-  documents: KnowledgeDocument[];
-}
+Request: FormData with 'file' (PDF/DOCX, max 50MB), 'docType', optional 'productId'
+Response: KnowledgeDocument (status: 'pending', progress: 0) - HTTP 202 Accepted
 
 GET /api/v1/documents/:id/status (Admin polling)
 Response: {
   id: string;
-  status: 'pending' | 'processing' | 'indexed' | 'failed';
+  status: 'pending' | 'processing' | 'completed' | 'failed';
   progress: number;
-  indexedChunksCount: number;
+  errorMessage?: string;
 }
 
-GET /api/v1/documents?productId=xxx&status=indexed (Admin only)
+GET /api/v1/documents/:id/progress-stream (Admin only, SSE)
+Response: SSE stream (events: started, progress, completed, error)
+
+GET /api/v1/documents (Admin only)
+Query: ?productId=xxx&docType=manual&status=completed
 Response: {
   data: KnowledgeDocument[];
   total: number;
 }
 
-interface KnowledgeDocument {
-  id: string;
-  productId: string;
-  fileName: string;
-  fileType: string;
-  status: 'pending' | 'processing' | 'indexed' | 'failed';
-  indexedChunksCount: number;
-  createdAt: string;
-}
+DELETE /api/v1/documents/:id (Admin only)
+// Cascades clean removal of all child chunks in document_chunks (prevents orphan vector chunks)
+// and unlinks local file from ./uploads/ via fs.promises.unlink safely in try/catch block.
+Response: HTTP 204 No Content (or 200 OK)
+
+GET /api/v1/documents/:id/download (Backlog)
+// Stream original document binary for embedded viewer and citation jump-to-page
+Response: File stream
+```
+
+#### Conversations (Multi-turn Context Management)
+
+```typescript
+GET /api/v1/conversations
+// List conversations belonging to req.user.id, ORDER BY updated_at DESC
+Response: ChatConversation[]
+
+POST /api/v1/conversations
+Request: { title?: string; productId?: string }
+Response: ChatConversation
+
+GET /api/v1/conversations/:id/messages
+// Returns full message history with citations, safetyWarning, suggestedAction JSONB metadata. Enforces ownership (403/404).
+Response: ChatMessage[]
+
+PATCH /api/v1/conversations/:id
+Request: { title: string }
+Response: ChatConversation
+
+DELETE /api/v1/conversations/:id
+// Deletes conversation and cascades removal of all associated chat_messages
+Response: HTTP 204 No Content
 ```
 
 #### Chat (Phase 3-4 — Accessible by both `user` at `/chat` and `admin` at `/admin/chat`)
 
 ```typescript
 POST /api/v1/chat/stream
-Content-Type: text/event-stream
+// If conversationId is omitted, backend auto-creates a conversation with title from first 50 chars and emits conversation_meta event first.
+// Fetches the 8-10 most recent messages for conversation history sent to ai-service.
+// Zero-buffering proxy with X-Accel-Buffering: no. TTFT target < 2s.
 Request: {
   conversationId?: string;
   message: string;
 }
 Response: SSE stream
+  event: conversation_meta
+  data: {"conversation_id": "xxx", "title": "50 chars..."}
+
   event: token
   data: {"content": "Hello"}
 
   event: citation
-  data: {"fileName": "manual.pdf", "pageNumber": 24, "docType": "user_manual"}
+  data: {"citations": [{"file_name": "manual.pdf", "page_number": 24, "doc_type": "manual", "section_title": "...", "snippet": "..."}]}
+
+  event: safety_warning
+  data: {"safety_warning": "Ngắt nguồn điện trước khi thao tác..."}
 
   event: suggested_action
-  data: {"action": "create_ticket", "payload": {"productModel": "...", "errorCode": "E10", "issueDescription": "...", "stepsAlreadyTried": "..."}}
+  data: {"action": "create_ticket", "payload": {"product_model": "...", "error_code": "E10", "issue_summary": "...", "mcp_tool_logs": [...]}}
 
   event: done
-  data: {"conversationId": "xxx", "messageId": "yyy", "fullResponse": "...", "safetyWarning": "..."}
-  // `safetyWarning` is extracted by the Agent from its own generated response (e.g. the
-  // sentence(s) matching the system-prompt-mandated safety-notice pattern), NOT produced
-  // by a separate guardrail/post-check node.
+  data: {"status": "completed"}
 
   event: error
   data: {"message": "..."}
-
-GET /api/v1/conversations/:id/messages
-Response: {
-  data: ChatMessage[];
-}
 ```
 
 Note: `productId` is no longer passed by the client — the Agent detects the product model via NLU from the message/conversation history.
