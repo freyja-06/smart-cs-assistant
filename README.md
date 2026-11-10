@@ -135,27 +135,38 @@ docker run -d \
 
 ## 📚 API Endpoints chính
 
+Toàn bộ chi tiết hợp đồng API, cấu trúc Request/Response, mã HTTP, validation constraints và 5 khung sự kiện SSE chuẩn xem tại: **[`API_CONTRACT.md`](./API_CONTRACT.md)**.
+
 ### Backend (Port 3000)
 
 | Method | Endpoint | Mô tả |
 |--------|----------|-------------|
-| POST | `/api/v1/auth/login`, `/register` | Đăng nhập/đăng ký (JWT) |
-| GET/POST | `/api/v1/products` | Quản lý Product (model máy) |
-| POST | `/api/v1/documents/upload` | Admin upload Manual/Policy (PDF/DOCX) |
-| GET | `/api/v1/documents/:id/status` | Polling tiến độ xử lý tài liệu |
-| POST | `/api/v1/chat/stream` | Chat với AI (SSE streaming) |
-| GET | `/api/v1/conversations/:id/messages` | Lịch sử hội thoại |
-| POST | `/api/v1/tickets/confirm` | Khách xác nhận tạo Ticket từ gợi ý của AI |
-| GET/PATCH | `/api/v1/tickets` | Quản lý Ticket (Admin xem tất cả, User xem của mình) |
-| POST/GET | `/api/v1/tickets/:id/messages` | Thread phản hồi riêng trên Ticket |
+| POST | `/api/v1/auth/login`, `/register` | Đăng nhập/đăng ký tài khoản (JWT) |
+| GET | `/api/v1/auth/me` | Lấy thông tin user hiện tại từ token |
+| GET/POST/PATCH/DELETE | `/api/v1/products` | CRUD danh mục thiết bị điện máy (Admin thêm/sửa/xóa) |
+| POST | `/api/v1/documents/upload` | Admin upload tài liệu PDF/DOCX (Chunk-first & lưu DB thô) |
+| GET | `/api/v1/documents` | Admin xem danh sách tài liệu tri thức |
+| GET | `/api/v1/documents/:id/status` | Polling tiến độ xử lý tài liệu (0-100%) |
+| GET | `/api/v1/documents/:id/progress-stream` | Luồng SSE theo dõi tiến độ embedding thời gian thực |
+| DELETE | `/api/v1/documents/:id` | **MỚI**: Xóa sạch cascade `document_chunks` và xóa file vật lý an toàn |
+| GET | `/api/v1/conversations` | Danh sách các phiên hội thoại của người dùng |
+| POST | `/api/v1/conversations` | Khởi tạo phiên hội thoại mới |
+| GET | `/api/v1/conversations/:id/messages` | Xem lịch sử tin nhắn của phiên (kèm Citations & Safety Warnings) |
+| PATCH/DELETE | `/api/v1/conversations/:id` | Đổi tên hoặc xóa cuộc trò chuyện |
+| POST | `/api/v1/chat/stream` | Chat đa hội thoại streaming SSE proxy zero-buffering (TTFT < 2s) |
+| POST | `/api/v1/tickets/confirm` | **MỚI**: Khách xác nhận tạo Ticket từ Card UI dưới tin nhắn AI |
+| GET | `/api/v1/tickets` | Quản lý Ticket (Admin xem tất cả, User xem của mình) |
+| GET/PATCH | `/api/v1/tickets/:id` | Xem chi tiết Ticket và Admin cập nhật trạng thái |
+| POST | `/api/v1/tickets/:id/messages` | Thread phản hồi riêng trên Ticket giữa Admin và Khách |
 
 ### AI Service (Port 8000)
 
 | Method | Endpoint | Mô tả |
 |--------|----------|-------------|
-| GET | `/health` | Health check |
-| POST | `/api/v1/ingest` | Nhận chunk + metadata, tạo embedding, lưu `document_chunks` |
-| POST | `/api/v1/chat/stream` | LangGraph Agent trả lời (SSE: `token`, `citation`, `suggested_action`, `done`) |
+| GET | `/health` | Health check & kiểm tra kết nối pgvector |
+| POST | `/api/v1/ingest/trigger` | Kích hoạt batch embedding vector $\mathbb{R}^{768}$ (chống duplicate) |
+| GET | `/api/v1/ingest/stream/{document_id}` | Phát SSE tiến độ batch embedding nội bộ cho Backend |
+| POST | `/api/v1/chat/stream` | LangGraph ReAct Agent kế thừa 8-10 tin nhắn lịch sử và kích hoạt 4 MCP Tools |
 
 ## 🧪 Kiểm tra nhanh sau khi chạy
 
