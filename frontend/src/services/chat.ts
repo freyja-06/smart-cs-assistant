@@ -1,5 +1,5 @@
 import { MOCK_CHAT_ENABLED } from '../lib/chatMode';
-import type { ChatTurn } from '../types/chat';
+import type { ChatTurn, ChatMetadata } from '../types/chat';
 
 function normalize(value: string) {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').toLowerCase();
@@ -8,7 +8,7 @@ export function buildMockReply(history: ChatTurn[]): string {
   const questions = history.filter(turn => turn.role === 'user');
   const question = questions.at(-1)?.content ?? '';
   const text = normalize(question);
-  const model = [...questions].reverse().map(turn => turn.content.match(/\b[A-Z]{2,5}(?:-[A-Z0-9]+)+\b/i)?.[0]).find(Boolean)?.toUpperCase();
+  const model = [...questions].reverse().map(turn => turn.content.match(/\b(?:[A-Z]{2,5}(?:-[A-Z0-9]+)+|[A-Z]{1,5}\d[A-Z0-9-]{3,})\b/i)?.[0]).find(Boolean)?.toUpperCase();
   const context = model ? `Mình đã ghi nhận model ${model} từ cuộc trò chuyện. ` : '';
   if (/^(xin chao|chao|hello|hi)[!.\s]*$/.test(text)) {
     return 'Chào bạn! Mình là Smart CS Assistant. Bạn có thể hỏi về mã lỗi, hướng dẫn sử dụng hoặc chính sách bảo hành.\n\nHãy cho mình biết loại thiết bị, hãng và mã model, rồi mô tả vấn đề đang gặp nhé.\n\nĐây là cuộc trò chuyện demo; mình chưa tra cứu tài liệu kỹ thuật thật.';
@@ -54,4 +54,29 @@ export async function* streamChatReply(history: ChatTurn[], signal: AbortSignal)
     await wait(45, signal);
     yield chunks.slice(index, index + 3).join('');
   }
+}
+
+export function buildMockMetadata(history: ChatTurn[]): ChatMetadata {
+  const questions = history.filter(turn => turn.role === 'user');
+  const question = questions.at(-1)?.content ?? '';
+  const text = normalize(question);
+  if (!/e10|ky thuat vien|ticket|phieu ho tro|van (bi )?loi|khong khac phuc/.test(text)) return {};
+  const model = [...questions].reverse().map(turn => turn.content.match(/\b(?:[A-Z]{1,5}-)?[A-Z]{1,5}\d[A-Z0-9-]{3,}\b/i)?.[0]).find(Boolean);
+  return {
+    citations: [{
+      file_name: 'DEMO_Manual.pdf', page_number: 14, doc_type: 'manual',
+      section_title: 'Minh họa nguồn tham khảo khi thiết bị báo lỗi',
+      snippet: 'DỮ LIỆU MẪU: Ghi lại model, mã lỗi và thời điểm xuất hiện lỗi để cung cấp cho bộ phận hỗ trợ. Đây không phải trích dẫn từ tài liệu nhà sản xuất và không xác nhận nguyên nhân mã lỗi E10.',
+    }],
+    safety_warning: 'Không tự tháo thiết bị hoặc chạm vào bộ phận điện. Nếu có khói, mùi khét hoặc rò điện, ngừng sử dụng và liên hệ đơn vị kỹ thuật; chỉ ngắt nguồn khi có thể thực hiện an toàn.',
+    suggested_action: {
+      action: 'create_ticket',
+      payload: {
+        product_model: model?.toUpperCase() ?? 'Chưa cung cấp model',
+        ...(/e10/.test(text) ? { error_code: 'E10' } : {}),
+        issue_description: question,
+        steps_already_tried: 'Chưa cung cấp — cần xác nhận thêm với khách hàng.',
+      },
+    },
+  };
 }

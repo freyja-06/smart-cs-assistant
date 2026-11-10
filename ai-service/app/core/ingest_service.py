@@ -1,18 +1,90 @@
 # ai-service/app/core/ingest_service.py
+import asyncio
+import json
 import logging
+import math
 import uuid
-from typing import Any
+from typing import Any, AsyncIterator
 
 from app.config import FIXED_EMBEDDING_DIMENSION
+from app.core.database import AsyncSessionLocal
+from app.core.dependencies import get_embedding_service
 from app.core.exceptions import EmbeddingProviderError
 from app.models.document_chunk import DocumentChunk
 from app.services.base import BaseEmbeddingService
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_INGEST_BATCH_SIZE = 32
+
+
+class IngestionProgressBroadcaster:
+    """
+    Quản lý tiến trình Ingestion và phát sự kiện SSE theo từng document_id.
+    Hỗ trợ nhiều subscriber cùng lắng nghe một document_id và phát lại (replay)
+    sự kiện gần nhất cho subscriber kết nối trễ.
+    """
+
+    def __init__(self) -> None:
+        self._subscribers: dict[str, list[asyncio.Queue[dict[str, Any]]]] = {}
+        self._latest_state: dict[str, dict[str, Any]] = {}
+        self._active_tasks: dict[str, asyncio.Task[Any]] = {}
+
+    def publish(self, document_id: str, event_name: str, data: dict[str, Any]) -> None:
+        doc_key = str(document_id)
+        envelope = {"event": event_name, "data": data}
+        if len(self._latest_state) >= 200 and doc_key not in self._latest_state:
+            oldest_key = next(iter(self._latest_state))
+            self._latest_state.pop(oldest_key, None)
+        self._latest_state[doc_key] = envelope
+        for queue in list(self._subscribers.get(doc_key, [])):
+            queue.put_nowait(envelope)
+
+    def get_latest(self, document_id: str) -> dict[str, Any] | None:
+        return self._latest_state.get(str(document_id))
+
+    async def subscribe(self, document_id: str) -> AsyncIterator[dict[str, Any]]:
+        doc_key = str(document_id)
+        queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        self._subscribers.setdefault(doc_key, []).append(queue)
+
+        try:
+            # Nếu đã có trạng thái trước đó (late subscriber), gửi ngay lập tức
+            latest = self._latest_state.get(doc_key)
+            if latest is not None:
+                yield {
+                    "event": latest["event"],
+                    "data": json.dumps(latest["data"], ensure_ascii=False),
+                }
+                if latest["event"] in ("completed", "error"):
+                    return
+
+            while True:
+                envelope = await queue.get()
+                event_name = envelope["event"]
+                payload = envelope["data"]
+                yield {
+                    "event": event_name,
+                    "data": json.dumps(payload, ensure_ascii=False),
+                }
+                if event_name in ("completed", "error"):
+                    break
+        finally:
+            subscribers = self._subscribers.get(doc_key, [])
+            if queue in subscribers:
+                subscribers.remove(queue)
+            if not subscribers:
+                self._subscribers.pop(doc_key, None)
+
+    def register_task(self, document_id: str, task: asyncio.Task[Any]) -> None:
+        doc_key = str(document_id)
+        self._active_tasks[doc_key] = task
+        task.add_done_callback(lambda _: self._active_tasks.pop(doc_key, None))
+
+
+ingestion_broadcaster = IngestionProgressBroadcaster()
 
 
 def _parse_document_id(document_id: str | uuid.UUID | None) -> uuid.UUID | None:
@@ -57,33 +129,167 @@ def _validate_batch_vectors(
     return batch_vectors
 
 
-async def ingest_document_chunks(
+async def _embed_batch(
+    embedding_service: BaseEmbeddingService,
+    batch_texts: list[str],
+    batch_idx: int,
+    total_batches: int,
+    doc_str: str,
+) -> list[list[float]]:
+    try:
+        batch_result = await embedding_service.embed(batch_texts)
+    except EmbeddingProviderError:
+        raise
+    except TimeoutError as exc:
+        raise EmbeddingProviderError(
+            f"Embedding provider timeout on batch {batch_idx + 1}/{total_batches}"
+        ) from exc
+    except Exception as exc:
+        logger.error(
+            "Embedding failed on batch %d/%d for document %s: %s",
+            batch_idx + 1,
+            total_batches,
+            doc_str,
+            exc,
+        )
+        raise EmbeddingProviderError(
+            f"Embedding provider failed on batch {batch_idx + 1}/{total_batches}: {exc}"
+        ) from exc
+
+    raw_vectors = (
+        batch_result.get("embedding") if isinstance(batch_result, dict) else None
+    )
+    return _validate_batch_vectors(
+        batch_vectors=raw_vectors,
+        expected_count=len(batch_texts),
+        batch_index=batch_idx,
+        expected_dim=FIXED_EMBEDDING_DIMENSION,
+    )
+
+
+async def _ingest_pending_chunks(
     db: AsyncSession,
     embedding_service: BaseEmbeddingService,
-    document_id: str | uuid.UUID | None,
-    chunks: list[dict[str, Any]],
-    batch_size: int = DEFAULT_INGEST_BATCH_SIZE,
+    doc_uuid: uuid.UUID,
+    batch_size: int,
+    expected_total_chunks: int | None,
+    broadcaster: IngestionProgressBroadcaster | None,
 ) -> int:
-    """
-    Nhúng vector 768 chiều theo mini-batch (mặc định 32 chunks/batch)
-    và lưu nguyên tử (all-or-nothing) vào bảng document_chunks.
-    """
-    doc_uuid = _parse_document_id(document_id)
+    doc_str = str(doc_uuid)
+    stmt = (
+        select(DocumentChunk)
+        .where(
+            DocumentChunk.document_id == doc_uuid,
+            DocumentChunk.embedding.is_(None),
+        )
+        .order_by(DocumentChunk.chunk_index.asc())
+    )
+    pending_rows = list((await db.execute(stmt)).scalars().all())
+    total_pending = len(pending_rows)
+    total_chunks = expected_total_chunks or total_pending
 
+    if total_pending == 0:
+        if broadcaster:
+            broadcaster.publish(
+                doc_str,
+                "completed",
+                {
+                    "document_id": doc_str,
+                    "total_indexed": total_chunks,
+                    "status": "completed",
+                    "progress": 100,
+                },
+            )
+        return 0
+
+    total_batches = math.ceil(total_pending / batch_size)
+    if broadcaster:
+        broadcaster.publish(
+            doc_str,
+            "started",
+            {
+                "document_id": doc_str,
+                "total_chunks": total_chunks,
+                "status": "processing",
+                "progress": 20,
+            },
+        )
+
+    processed_chunks = 0
+    for batch_idx, start in enumerate(range(0, total_pending, batch_size)):
+        batch_rows = pending_rows[start : start + batch_size]
+        batch_texts = [row.content for row in batch_rows]
+        validated_vectors = await _embed_batch(
+            embedding_service=embedding_service,
+            batch_texts=batch_texts,
+            batch_idx=batch_idx,
+            total_batches=total_batches,
+            doc_str=doc_str,
+        )
+
+        for row_obj, vector in zip(batch_rows, validated_vectors, strict=True):
+            row_obj.embedding = vector
+
+        await db.commit()
+
+        processed_chunks += len(batch_rows)
+        current_batch = batch_idx + 1
+        raw_progress = 20 + int(80 * (processed_chunks / max(total_chunks, 1)))
+        batch_progress = min(99, max(20, raw_progress))
+
+        if broadcaster:
+            broadcaster.publish(
+                doc_str,
+                "progress",
+                {
+                    "document_id": doc_str,
+                    "processed_chunks": processed_chunks,
+                    "total_chunks": total_chunks,
+                    "current_batch": current_batch,
+                    "total_batches": total_batches,
+                    "progress": batch_progress,
+                },
+            )
+
+    if broadcaster:
+        broadcaster.publish(
+            doc_str,
+            "completed",
+            {
+                "document_id": doc_str,
+                "total_indexed": processed_chunks,
+                "status": "completed",
+                "progress": 100,
+            },
+        )
+
+    logger.info(
+        "Updated embeddings for pending document chunks",
+        extra={
+            "document_id": doc_str,
+            "chunks_indexed": processed_chunks,
+            "batches": total_batches,
+        },
+    )
+    return processed_chunks
+
+
+async def _ingest_direct_chunks(
+    db: AsyncSession,
+    embedding_service: BaseEmbeddingService,
+    doc_uuid: uuid.UUID | None,
+    chunks: list[dict[str, Any]],
+    batch_size: int,
+) -> int:
     if not chunks:
         return 0
 
-    if batch_size < 1:
-        raise ValueError("batch_size must be >= 1")
-
     texts = [c["content"] for c in chunks]
     all_embeddings: list[list[float]] = []
-
     total_batches = (len(texts) + batch_size - 1) // batch_size
 
     for batch_idx, start in enumerate(range(0, len(texts), batch_size)):
         batch_texts = texts[start : start + batch_size]
-
         try:
             batch_result = await embedding_service.embed(batch_texts)
         except EmbeddingProviderError:
@@ -91,12 +297,6 @@ async def ingest_document_chunks(
         except TimeoutError:
             raise
         except Exception as exc:
-            logger.error(
-                "Embedding failed on batch %d/%d: %s",
-                batch_idx + 1,
-                total_batches,
-                exc,
-            )
             raise EmbeddingProviderError(
                 f"Embedding provider failed on batch {batch_idx + 1}/{total_batches}: {exc}"
             ) from exc
@@ -111,13 +311,6 @@ async def ingest_document_chunks(
             expected_dim=FIXED_EMBEDDING_DIMENSION,
         )
         all_embeddings.extend(validated_vectors)
-
-    # Chốt chặn cuối cùng trên toàn bộ danh sách trước khi khởi tạo ORM records
-    if len(all_embeddings) != len(chunks):
-        raise EmbeddingProviderError(
-            f"Total embedding count mismatch: expected {len(chunks)} vectors, "
-            f"but accumulated {len(all_embeddings)}."
-        )
 
     records = [
         DocumentChunk(
@@ -134,16 +327,123 @@ async def ingest_document_chunks(
 
     db.add_all(records)
     await db.commit()
-
-    logger.info(
-        "Ingested document chunks successfully",
-        extra={
-            "document_id": str(doc_uuid) if doc_uuid else None,
-            "chunks_indexed": len(records),
-            "batches": total_batches,
-        },
-    )
     return len(records)
+
+
+async def ingest_document_chunks(
+    db: AsyncSession,
+    embedding_service: BaseEmbeddingService,
+    document_id: str | uuid.UUID | None,
+    chunks: list[dict[str, Any]] | None = None,
+    batch_size: int = DEFAULT_INGEST_BATCH_SIZE,
+    expected_total_chunks: int | None = None,
+    broadcaster: IngestionProgressBroadcaster | None = None,
+) -> int:
+    """
+    Hàm xử lý nhúng vector 768 chiều theo mini-batch (mặc định 32 chunks/lô).
+    - Nếu `chunks` là None: kéo pending chunks từ DB và phát SSE.
+    - Nếu `chunks` được truyền vào: tương thích ngược lưu trực tiếp mảng chunks.
+    """
+    doc_uuid = _parse_document_id(document_id)
+    if batch_size < 1:
+        raise ValueError("batch_size must be >= 1")
+
+    if chunks is None:
+        if doc_uuid is None:
+            raise ValueError("document_id is required when pulling pending chunks")
+        return await _ingest_pending_chunks(
+            db=db,
+            embedding_service=embedding_service,
+            doc_uuid=doc_uuid,
+            batch_size=batch_size,
+            expected_total_chunks=expected_total_chunks,
+            broadcaster=broadcaster,
+        )
+
+    return await _ingest_direct_chunks(
+        db=db,
+        embedding_service=embedding_service,
+        doc_uuid=doc_uuid,
+        chunks=chunks,
+        batch_size=batch_size,
+    )
+
+
+async def run_background_ingestion_job(
+    document_id: str,
+    total_chunks: int,
+    batch_size: int = DEFAULT_INGEST_BATCH_SIZE,
+    embedding_service: BaseEmbeddingService | None = None,
+    broadcaster: IngestionProgressBroadcaster = ingestion_broadcaster,
+) -> None:
+    """
+    Background worker chạy bất đồng bộ sau khi POST /api/v1/ingest/trigger trả 202.
+    Tự mở AsyncSession riêng, gọi ingest_document_chunks(chunks=None) và đồng bộ
+    trạng thái cuối cùng vào bảng knowledge_documents nếu bảng tồn tại.
+    """
+    svc = embedding_service or get_embedding_service()
+    doc_uuid = _parse_document_id(document_id)
+    doc_str = str(doc_uuid)
+
+    async with AsyncSessionLocal() as db:
+        try:
+            await ingest_document_chunks(
+                db=db,
+                embedding_service=svc,
+                document_id=doc_uuid,
+                chunks=None,
+                batch_size=batch_size,
+                expected_total_chunks=total_chunks,
+                broadcaster=broadcaster,
+            )
+            # Đồng bộ trạng thái hoàn tất vào bảng knowledge_documents (phòng trường hợp SSE proxy ngắt)
+            try:
+                await db.execute(
+                    text("""
+                        UPDATE knowledge_documents
+                        SET status = 'completed',
+                            progress = 100,
+                            error_message = NULL,
+                            updated_at = NOW()
+                        WHERE id = :doc_id
+                        """),
+                    {"doc_id": doc_str},
+                )
+                await db.commit()
+            except Exception:
+                await db.rollback()
+        except Exception as exc:
+            await db.rollback()
+            err_msg = str(exc)[:500]
+            logger.error(
+                "Background ingestion failed for document %s: %s",
+                doc_str,
+                err_msg,
+            )
+            broadcaster.publish(
+                doc_str,
+                "error",
+                {
+                    "document_id": doc_str,
+                    "status": "failed",
+                    "error": err_msg,
+                    "progress": 0,
+                },
+            )
+            try:
+                await db.execute(
+                    text("""
+                        UPDATE knowledge_documents
+                        SET status = 'failed',
+                            error_message = :err_msg,
+                            updated_at = NOW()
+                        WHERE id = :doc_id
+                        """),
+                    {"doc_id": doc_str, "err_msg": err_msg},
+                )
+                await db.commit()
+            except Exception:
+                await db.rollback()
 
 
 async def search_similar_chunks(

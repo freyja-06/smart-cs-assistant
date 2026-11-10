@@ -22,6 +22,7 @@ class ChatResponse(BaseModel):
     conversation_id: str | None = None
     usage: dict | None = None
     latency_ms: float
+    timing: dict[str, float] | None = None
     timestamp: datetime = Field(default_factory=_utcnow)
 
 
@@ -68,4 +69,13 @@ class IngestResponse(BaseModel):
     status: str = "success"
     document_id: str | None = None
     chunks_indexed: int
+
+
+class IngestTriggerResponse(BaseModel):
+    """Response HTTP 202 Accepted từ POST /api/v1/ingest/trigger."""
+
+    status: str = "accepted"
+    message: str = "Ingestion job started in background"
+    document_id: str
+    stream_url: str
     timestamp: datetime = Field(default_factory=_utcnow)

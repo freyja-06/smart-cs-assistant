@@ -227,6 +227,8 @@ ticket_messages
 ## 4. MCP Tools (Input/Output Schema)
 
 ### 4.1. `search_user_manuals`
+- **Mô tả:** Tìm kiếm ngữ nghĩa trong hướng dẫn sử dụng, quy trình vận hành, cảnh báo an toàn theo model sản phẩm bằng Cosine Distance trên `pgvector(768)`.
+- **Cơ chế truy vấn:** Vector hóa truy vấn $\rightarrow$ Tìm kiếm khoảng cách Cosine (`embedding <=> query_vector`) lọc theo `metadata->>'doc_type' IN ('manual', 'user_manual')` và model sản phẩm (nếu có). Ngưỡng tương đồng tối thiểu $\ge 0.65$.
 ```json
 {
   "name": "search_user_manuals",
@@ -241,7 +243,13 @@ ticket_messages
 }
 ```
 
-### 4.2. `lookup_error_code` (Hybrid Search)
+### 4.2. `lookup_error_code` (Hybrid Search: tsvector + Vector RRF)
+- **Mô tả:** Tra cứu nguyên nhân và các bước tự xử lý tại nhà cho một mã lỗi cụ thể bằng thuật toán Hybrid Search kết hợp Full-Text Search (trên cột `fts`) và Vector Cosine Distance.
+- **Cơ chế truy vấn & Hợp nhất:**
+  - Nhánh 1 (Full-Text Search): Khớp chuỗi chính xác mã lỗi trên cột `document_chunks.fts` (PostgreSQL `tsvector` + GIN Index) và ưu tiên tiêu đề chứa "mã lỗi" / "troubleshooting" $\rightarrow$ Top 10.
+  - Nhánh 2 (Vector Search): Embed chuỗi `error_code + symptom_description` tìm kiếm ngữ nghĩa $\rightarrow$ Top 10.
+  - Reciprocal Rank Fusion (RRF): Hợp nhất theo công thức $RRF\_Score(d) = \frac{1.5}{60 + Rank_{fts}(d)} + \frac{1.0}{60 + Rank_{vec}(d)}$.
+  - Bóc tách cấu trúc chẩn đoán (`cause`, `steps`, `safety_notes`, `source`) từ chunk có điểm cao nhất.
 ```json
 {
   "name": "lookup_error_code",
@@ -256,6 +264,8 @@ ticket_messages
 ```
 
 ### 4.3. `check_warranty_policy`
+- **Mô tả:** Tra cứu chính sách đổi trả, điều kiện và thời hạn bảo hành qua vector search trên các tài liệu `warranty_policy`.
+- **Cơ chế truy vấn:** Vector hóa truy vấn, hỗ trợ chính sách bảo hành phân cấp (áp dụng chung toàn hãng hoặc theo model): `(metadata->>'product_model' = :product_model OR metadata->>'product_model' IS NULL)` và `metadata->>'doc_type' IN ('warranty_policy', 'policy')`.
 ```json
 {
   "name": "check_warranty_policy",
@@ -299,12 +309,19 @@ ticket_messages
 
 ## 6. API Contracts giữa các Service (Đã chuẩn hóa tiền tố `/api/v1`)
 
-### 6.1. Backend ↔ AI Service (Internal REST)
+### 6.1. Backend ↔ AI Service (Internal REST & SSE)
 
 ```
-POST /api/v1/ingest
-  body: { document_id, chunks: [{ content, metadata }] }
-  response: { status: "success", chunks_indexed: number }
+POST /api/v1/ingest/trigger
+  body: { document_id, total_chunks, metadata: { product_model, category, doc_type, file_name } }
+  response: HTTP 202 Accepted { status: "accepted", message: "Ingestion job started in background", document_id, stream_url }
+
+GET /api/v1/ingest/stream/:document_id        (SSE Stream từ AI Service)
+  response (SSE events):
+    event: started            data: { document_id, total_chunks, status: "processing", progress: 20 }
+    event: progress           data: { document_id, processed_chunks, total_chunks, current_batch, total_batches, progress }
+    event: completed          data: { document_id, total_indexed, status: "completed", progress: 100 }
+    event: error              data: { document_id, status: "failed", error: string, progress: 0 }
 
 POST /api/v1/chat/stream        (SSE)
   body: { conversation_id, message, history: [...] }

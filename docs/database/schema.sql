@@ -182,7 +182,8 @@ CREATE TABLE public.document_chunks (
     id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
     document_id uuid NOT NULL,
     content text NOT NULL,
-    embedding public.vector(768) NOT NULL,
+    embedding public.vector(768),
+    fts tsvector,
     metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
     created_at timestamp without time zone DEFAULT now() NOT NULL
 );
@@ -391,6 +392,12 @@ CREATE INDEX "IDX_7f9e5689ad3d7f45172fc156fb" ON public.chat_conversations USING
 
 CREATE INDEX "IDX_b371ff8bc1e4f65fc3d01420be" ON public.document_chunks USING btree (document_id);
 
+CREATE INDEX idx_document_chunks_fts ON public.document_chunks USING gin (fts);
+
+CREATE INDEX idx_document_chunks_embedding_hnsw ON public.document_chunks USING hnsw (embedding public.vector_cosine_ops) WITH (m = 16, ef_construction = 64);
+
+CREATE INDEX idx_document_chunks_pending_embed ON public.document_chunks USING btree (document_id) WHERE (embedding IS NULL);
+
 
 --
 -- Name: support_tickets FK_0002d3b065543ceb603d8aa983f; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -470,6 +477,22 @@ ALTER TABLE ONLY public.support_tickets
 
 ALTER TABLE ONLY public.document_chunks
     ADD CONSTRAINT "FK_b371ff8bc1e4f65fc3d01420be5" FOREIGN KEY (document_id) REFERENCES public.knowledge_documents(id) ON DELETE CASCADE;
+
+
+CREATE OR REPLACE FUNCTION public.document_chunks_fts_sync()
+RETURNS trigger AS $$
+BEGIN
+    NEW.fts := to_tsvector('simple', coalesce(NEW.content, ''));
+    RETURN NEW;
+END
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_document_chunks_fts ON public.document_chunks;
+CREATE TRIGGER trg_document_chunks_fts
+BEFORE INSERT OR UPDATE OF content
+ON public.document_chunks
+FOR EACH ROW
+EXECUTE FUNCTION public.document_chunks_fts_sync();
 
 
 --

@@ -1,13 +1,13 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import type { ChatMessage, ChatMessageStatus } from '../types/chat';
+import type { ChatMessage, ChatMessageStatus, ChatMetadata } from '../types/chat';
 
 const MAX_MESSAGES = 100;
 interface ChatState {
   threads: Record<string, ChatMessage[]>;
   startTurn: (owner: string, question: string) => string;
   appendToken: (owner: string, id: string, content: string) => void;
-  finish: (owner: string, id: string, status: ChatMessageStatus) => void;
+  finish: (owner: string, id: string, status: ChatMessageStatus, metadata?: ChatMetadata) => void;
   clear: (owner: string) => void;
 }
 const isMessage = (value: unknown): value is ChatMessage => {
@@ -36,9 +36,9 @@ export const useChatStore = create<ChatState>()(persist((set) => ({
       message.id === id && message.status === 'streaming'
         ? { ...message, content: message.content + content } : message) },
   })),
-  finish: (owner, id, status) => set(state => ({
+  finish: (owner, id, status, metadata = {}) => set(state => ({
     threads: { ...state.threads, [owner]: (state.threads[owner] ?? []).map(message =>
-      message.id === id && message.status === 'streaming' ? { ...message, status } : message) },
+      message.id === id && message.status === 'streaming' ? { ...message, ...metadata, status } : message) },
   })),
   clear: owner => set(state => ({ threads: { ...state.threads, [owner]: [] } })),
 }), {

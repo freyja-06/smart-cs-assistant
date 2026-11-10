@@ -92,7 +92,7 @@ class HAgentService(AgentService):
         process_state = {
             "message": state["message"],
             "processed_message": "",
-            "metadata": {},
+            "metadata": dict(state.get("metadata") or {}),
         }
 
         result = await self.process_graph.ainvoke(process_state)
@@ -148,7 +148,7 @@ class HAgentService(AgentService):
                 "processed_message": "",
                 "response": "",
                 "model": "",
-                "metadata": {},
+                "metadata": dict(kwargs or {}),
             }
 
             result = await self.graph.ainvoke(initial_state)

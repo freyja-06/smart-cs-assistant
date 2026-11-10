@@ -1,9 +1,10 @@
+import ChatExtras from '../components/ChatExtras';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import { ArrowDown, ArrowUp, BookOpen, MessageSquareText, Plus, ShieldCheck, Square, Wrench, X } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import { useChatStore } from '../store/chatStore';
-import { streamChatReply } from '../services/chat';
+import { streamChatReply, buildMockMetadata } from '../services/chat';
 import { MOCK_CHAT_ENABLED } from '../lib/chatMode';
 import type { ChatMessage } from '../types/chat';
 import './Chat.css';
@@ -83,7 +84,7 @@ function ChatWorkspace({ owner, name }: { owner: string; name: string }) {
         if (controller.signal.aborted || !mounted.current) break;
         updateStore(() => useChatStore.getState().appendToken(owner, id, token));
       }
-      if (!controller.signal.aborted) updateStore(() => useChatStore.getState().finish(owner, id, 'complete'));
+      if (!controller.signal.aborted) updateStore(() => useChatStore.getState().finish(owner, id, 'complete', buildMockMetadata(history)));
     } catch (cause) {
       if (!controller.signal.aborted && mounted.current) {
         updateStore(() => useChatStore.getState().finish(owner, id, 'error'));
@@ -145,6 +146,7 @@ function ChatWorkspace({ owner, name }: { owner: string; name: string }) {
           <div className="message-body">
             <div className="message-author"><strong>{message.role === 'assistant' ? 'Smart CS Assistant' : 'Bạn'}</strong>{message.role === 'assistant' && <span className="subtle-badge">DEMO</span>}<time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</time></div>
             <div className="message-bubble">{message.content || (message.status === 'streaming' ? <span className="typing-indicator"><i /><i /><i /><span>Đang soạn câu trả lời</span></span> : message.status === 'error' ? 'Không thể tạo câu trả lời. Hãy thử gửi lại câu hỏi.' : 'Câu trả lời đã được dừng.')} {message.status === 'streaming' && message.content && <span className="stream-cursor" aria-hidden="true" />}</div>
+            <ChatExtras message={message} demo={MOCK_CHAT_ENABLED} />
             {message.status === 'stopped' && <span className="message-note">Đã dừng trả lời</span>}
             {message.status === 'error' && <span className="message-note">Gửi lại câu hỏi để thử lại.</span>}
           </div>

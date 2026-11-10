@@ -22,6 +22,14 @@ class ChatRequest(BaseModel):
         default=None,
         description="Optional conversation ID for multi-turn chat",
     )
+    session_id: str | None = Field(
+        default=None,
+        description="Optional session ID for chat session tracking",
+    )
+    product_model: str | None = Field(
+        default=None,
+        description="Optional product model code (e.g. WM-DEMO, T2310VBTN)",
+    )
     model: str | None = Field(
         default=None,
         description="Override the default LLM model",
@@ -80,6 +88,39 @@ class IngestRequest(BaseModel):
     def validate_document_uuid(cls, value: str | None) -> str | None:
         if value is None:
             return None
+        try:
+            return str(uuid.UUID(str(value)))
+        except ValueError as exc:
+            raise ValueError(f"document_id '{value}' is not a valid UUID") from exc
+
+
+class IngestTriggerMetadata(BaseModel):
+    product_model: str | None = Field(default=None)
+    category: str | None = Field(default=None)
+    doc_type: str = Field(default="manual")
+    file_name: str = Field(default="")
+
+
+class IngestTriggerRequest(BaseModel):
+    """Request body cho POST /api/v1/ingest/trigger."""
+
+    document_id: str = Field(
+        ...,
+        description="UUID của tài liệu đã được Backend lưu các chunks thô vào document_chunks",
+    )
+    total_chunks: int = Field(
+        ...,
+        ge=1,
+        description="Tổng số chunks cần nhúng vector của tài liệu",
+    )
+    metadata: IngestTriggerMetadata = Field(
+        default_factory=IngestTriggerMetadata,
+        description="Metadata cơ bản của tài liệu",
+    )
+
+    @field_validator("document_id")
+    @classmethod
+    def validate_trigger_doc_uuid(cls, value: str) -> str:
         try:
             return str(uuid.UUID(str(value)))
         except ValueError as exc:

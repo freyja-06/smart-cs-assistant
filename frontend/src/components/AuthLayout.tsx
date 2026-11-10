@@ -15,17 +15,14 @@ export default function AuthLayout({ kicker, title, description, children }: Pro
   const hasValidUser = isUser(user);
 
   useEffect(() => {
-      if (hasValidToken !== hasValidUser || (token !== null && !hasValidToken) || (user !== null && !hasValidUser)) {
-        logout();
-      }
-    }, [hasValidToken, hasValidUser, token, user, logout]);
-
-    if (hasValidToken && hasValidUser) {
-      return <Navigate to={postLoginDestination(user.role, location.state?.from)} replace />;
+    if (Boolean(token) !== isUser(user) || (token !== null && !hasValidToken) || (user !== null && !hasValidUser)) {
+      logout();
     }
+  }, [token, user, hasValidToken, hasValidUser, logout]);
 
-
-  if (token && isUser(user)) return <Navigate to={postLoginDestination(user.role, location.state?.from)} replace />;
+  if (hasValidToken && hasValidUser) {
+    return <Navigate to={postLoginDestination(user.role, location.state?.from)} replace />;
+  }
   return <main className="grid min-h-svh bg-[#f7f5f2] p-3 text-[#243245] min-[900px]:grid-cols-2 max-sm:p-0">
     <section className="flex flex-col overflow-hidden rounded-2xl bg-[#314053] p-8 text-[#f7f5f2] xl:p-12 max-sm:rounded-none max-sm:p-6" aria-label="Giới thiệu Smart CS">
       <div className="flex items-center gap-3"><span className="grid size-11 place-items-center rounded-xl border border-[#cfb69d]/40 text-[#cfb69d]"><MessageSquareText size={24} /></span><div><strong className="text-3xl tracking-tight">smart<span className="text-[#cfb69d]">cs.</span></strong><small className="mt-1 block text-[10px] tracking-[.15em] text-[#c7cbd1]">CUSTOMER SUPPORT WORKSPACE</small></div></div>

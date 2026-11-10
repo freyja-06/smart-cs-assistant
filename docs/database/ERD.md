@@ -50,7 +50,8 @@ erDiagram
         uuid id PK
         uuid document_id FK
         text content
-        vector embedding "vector(768) NOT NULL"
+        vector embedding "vector(768) nullable"
+        tsvector fts "Full-text search vector"
         jsonb metadata "default '{}'"
         timestamp created_at
     }
@@ -149,7 +150,9 @@ Referential integrity rules verified from `information_schema.referential_constr
 ## 4. Implementation Notes for TV1 & TV4
 
 - **Primary Keys**: All 8 tables use UUID primary keys (`id uuid DEFAULT uuid_generate_v4()`).
-- **Vector Embeddings**: `document_chunks.embedding` is `vector(768) NOT NULL` (pgvector).
+- **Vector Embeddings & Full-Text Search**:
+  - `document_chunks.embedding` is `vector(768) NULL` (pgvector). Khi Backend nạp chunks thô ban đầu, `embedding` là `NULL` cho tới khi AI Service hoàn tất nhúng vector.
+  - `document_chunks.fts` là `tsvector` kèm chỉ mục GIN, tự động sinh từ `content` để phục vụ tìm kiếm từ khóa và Hybrid Search RRF.
 - **JSONB Defaults**:
   - `document_chunks.metadata` defaults to `'{}'::jsonb`.
   - `chat_messages.citations` defaults to `'[]'::jsonb`.

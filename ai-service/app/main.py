@@ -8,12 +8,14 @@ Swagger UI:
     http://localhost:8000/docs
 """
 
+import logging
 from asyncio import TimeoutError as AsyncTimeoutError
 from contextlib import asynccontextmanager
 
 from app.api.router import api_router
 from app.config import get_settings
 from app.core.database import init_pgvector_and_tables
+from app.core.dependencies import get_embedding_service
 from app.core.exceptions import (
     EmbeddingProviderError,
     embedding_provider_error_handler,
@@ -21,9 +23,12 @@ from app.core.exceptions import (
     timeout_handler,
 )
 from app.core.middleware import RequestLoggingMiddleware
+from app.services.agents.llm_factory import warmup_llm
 from app.utils.logger import setup_logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
+logger = logging.getLogger(__name__)
 
 # ── Lifespan (startup / shutdown) ────────────────────────────────────────
 
@@ -35,8 +40,30 @@ async def lifespan(app: FastAPI):
     setup_logging(settings.log_level)
     app.state.debug = settings.debug
     await init_pgvector_and_tables()
+
+    # Pre-warming LLM and Embedding service
+    warmup_llm(settings)
+    embedding_svc = None
+    try:
+        embedding_svc = get_embedding_service()
+        if hasattr(embedding_svc, "get_client"):
+            embedding_svc.get_client()
+    except Exception as exc:
+        logger.warning(
+            "Failed to pre-warm embedding service", extra={"error": str(exc)}
+        )
+
     yield
-    # Cleanup resources here if needed
+
+    # Cleanup resources on shutdown
+    if embedding_svc is not None and hasattr(embedding_svc, "close"):
+        try:
+            await embedding_svc.close()
+        except Exception as exc:
+            logger.warning(
+                "Error closing embedding service client",
+                extra={"error": str(exc)},
+            )
 
 
 # ── App ──────────────────────────────────────────────────────────────────

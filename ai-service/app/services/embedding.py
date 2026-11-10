@@ -82,22 +82,35 @@ class ShopaikeyEmbeddingService(BaseEmbeddingService):
         self.api_key = settings.other_api_key
         self.base_url = settings.other_base_url.rstrip("/")
         self.model_name = settings.shopaikey_embedding_model
+        self._client: httpx.AsyncClient | None = None
+
+    def get_client(self) -> httpx.AsyncClient:
+        """Trả về persistent httpx.AsyncClient tái sử dụng connection pool."""
+        if self._client is None or self._client.is_closed:
+            self._client = httpx.AsyncClient(timeout=30.0)
+        return self._client
+
+    async def close(self) -> None:
+        """Đóng client connection pool khi shutdown."""
+        if self._client is not None and not self._client.is_closed:
+            await self._client.aclose()
+            self._client = None
 
     async def embed(self, text: str | list[str], **kwargs: Any) -> dict:
         input_texts = text if isinstance(text, list) else [text]
         start = time.perf_counter()
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            payload: dict = {"input": input_texts, "model": self.model_name}
-            if "text-embedding-3" in self.model_name:
-                payload["dimensions"] = EMBEDDING_DIMENSION
-            resp = await client.post(
-                f"{self.base_url}/embeddings",
-                headers={"Authorization": f"Bearer {self.api_key}"},
-                json=payload,
-            )
-            resp.raise_for_status()
-            data = resp.json()["data"]
-            vectors = [item["embedding"][:EMBEDDING_DIMENSION] for item in data]
+        client = self.get_client()
+        payload: dict = {"input": input_texts, "model": self.model_name}
+        if "text-embedding-3" in self.model_name:
+            payload["dimensions"] = EMBEDDING_DIMENSION
+        resp = await client.post(
+            f"{self.base_url}/embeddings",
+            headers={"Authorization": f"Bearer {self.api_key}"},
+            json=payload,
+        )
+        resp.raise_for_status()
+        data = resp.json()["data"]
+        vectors = [item["embedding"][:EMBEDDING_DIMENSION] for item in data]
         _validate_dimensions(vectors)
         latency_ms = (time.perf_counter() - start) * 1000
         return {

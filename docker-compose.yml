@@ -29,10 +29,6 @@ services:
     container_name: smart-cs-ai-service
     environment:
       - DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/smart_cs_db
-      - LLM_PROVIDER=${LLM_PROVIDER:-other}
-      - OTHER_API_KEY=${OTHER_API_KEY}
-      - OTHER_BASE_URL=${OTHER_BASE_URL:-https://api.shopaikey.com/v1}
-      - OTHER_MODEL=${OTHER_MODEL:-gpt-5.4-mini-2026-03-17}
     ports:
       - "8000:8000"
     volumes:
@@ -63,6 +59,7 @@ services:
       - DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/smart_cs_db
       - AI_SERVICE_URL=http://ai-service:8000
       - JWT_SECRET=${JWT_SECRET:-change-me-in-production}
+      - CORS_ORIGINS=${CORS_ORIGINS:-}
       - PORT=3000
     ports:
       - "3000:3000"
