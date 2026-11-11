@@ -42,6 +42,9 @@ export class ChatMessage {
   @Column({ name: 'safety_warning', type: 'text', nullable: true })
   safetyWarning: string | null;
 
+  @Column({ name: 'suggested_action', type: 'jsonb', nullable: true })
+  suggestedAction: Record<string, unknown> | null;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 }

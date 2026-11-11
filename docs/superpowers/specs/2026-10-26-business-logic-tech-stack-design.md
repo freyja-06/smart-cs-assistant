@@ -165,6 +165,7 @@ document_chunks
 chat_conversations
 ├── id (PK, uuid)
 ├── user_id (FK -> users)  -- Hỗ trợ cả role 'user' (/chat) và 'admin' (/admin/chat)
+├── title varchar(255) default 'Cuộc trò chuyện mới'
 ├── product_id (FK -> products, nullable — AI tự nhận diện trong lúc chat)
 ├── status            ENUM('active', 'closed')
 ├── created_at, updated_at
@@ -176,6 +177,7 @@ chat_messages
 ├── content           text
 ├── citations         jsonb  [{ file_name, page_number, doc_type, snippet }]
 ├── safety_warning    text (nullable)
+├── suggested_action jsonb (nullable) { action, payload }
 ├── created_at
 
 support_tickets
