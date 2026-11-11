@@ -41,6 +41,7 @@ describe('DocumentsService', () => {
     create: ReturnType<typeof vi.fn>;
     save: ReturnType<typeof vi.fn>;
     delete: ReturnType<typeof vi.fn>;
+    count: ReturnType<typeof vi.fn>;
     createQueryBuilder: ReturnType<typeof vi.fn>;
   };
   let mockQueryBuilder: {
@@ -120,6 +121,7 @@ describe('DocumentsService', () => {
       })),
       save: vi.fn((entities) => Promise.resolve(entities)),
       delete: vi.fn().mockResolvedValue({ affected: 0 }),
+      count: vi.fn().mockResolvedValue(0),
       createQueryBuilder: vi.fn().mockReturnValue(mockQueryBuilder),
     };
 
@@ -783,6 +785,197 @@ describe('DocumentsService', () => {
       ).resolves.toBeUndefined();
 
       expect(mockDocumentParserService.parse).not.toHaveBeenCalled();
+    });
+
+    it('stream fetch rejects and chunks still have NULL embeddings -> FAILED, errorMessage starts with Lost connection to ai-service progress stream, chunks deleted', async () => {
+      const mockFetch = vi
+        .fn()
+        // 1. POST /api/v1/ingest/trigger
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ status: 'accepted' }), {
+            status: 202,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        )
+        // 2. GET /api/v1/ingest/stream/:id rejects
+        .mockRejectedValueOnce(new Error('connection timeout'));
+      vi.stubGlobal('fetch', mockFetch);
+
+      mockDocumentChunkRepository.count.mockImplementation(
+        async (options?: { where?: { embedding?: unknown } }) => {
+          if (options?.where && 'embedding' in options.where) {
+            return 1; // 1 chunk still missing embedding
+          }
+          return 1; // total chunks = 1
+        },
+      );
+
+      await service.processDocumentAsync('doc-uuid-5678');
+
+      expect(mockDocumentRepository.save).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          status: DocumentStatus.FAILED,
+          errorMessage: expect.stringMatching(
+            /^Lost connection to ai-service progress stream: connection timeout/,
+          ),
+        }),
+      );
+      expect(mockDocumentChunkRepository.delete).toHaveBeenCalledWith({
+        documentId: 'doc-uuid-5678',
+      });
+    });
+
+    it('stream returns 500 -> FAILED with ai-service progress stream unavailable (500)', async () => {
+      const mockFetch = vi
+        .fn()
+        // 1. POST /api/v1/ingest/trigger
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ status: 'accepted' }), {
+            status: 202,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        )
+        // 2. GET /api/v1/ingest/stream/:id returns 500
+        .mockResolvedValueOnce(
+          new Response('Internal Server Error', {
+            status: 500,
+            statusText: 'Internal Server Error',
+          }),
+        );
+      vi.stubGlobal('fetch', mockFetch);
+
+      mockDocumentChunkRepository.count.mockImplementation(
+        async (options?: { where?: { embedding?: unknown } }) => {
+          if (options?.where && 'embedding' in options.where) {
+            return 1;
+          }
+          return 1;
+        },
+      );
+
+      await service.processDocumentAsync('doc-uuid-5678');
+
+      expect(mockDocumentRepository.save).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          status: DocumentStatus.FAILED,
+          errorMessage: 'ai-service progress stream unavailable (500)',
+        }),
+      );
+      expect(mockDocumentChunkRepository.delete).toHaveBeenCalledWith({
+        documentId: 'doc-uuid-5678',
+      });
+    });
+
+    it('stream ends with only progress events, chunks not all embedded -> FAILED with ai-service progress stream ended before ingestion completed', async () => {
+      const ssePayload =
+        'event: progress\ndata: {"document_id":"doc-uuid-5678","processed_chunks":1,"total_chunks":2,"progress":50}\n\n';
+
+      const mockFetch = vi
+        .fn()
+        // 1. POST /api/v1/ingest/trigger
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ status: 'accepted' }), {
+            status: 202,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        )
+        // 2. GET /api/v1/ingest/stream/:id returns progress only (no completed event)
+        .mockResolvedValueOnce(
+          new Response(ssePayload, {
+            status: 200,
+            headers: { 'Content-Type': 'text/event-stream' },
+          }),
+        );
+      vi.stubGlobal('fetch', mockFetch);
+
+      mockDocumentChunkRepository.count.mockImplementation(
+        async (options?: { where?: { embedding?: unknown } }) => {
+          if (options?.where && 'embedding' in options.where) {
+            return 1; // still missing 1 embedding
+          }
+          return 2; // total 2 chunks
+        },
+      );
+
+      await service.processDocumentAsync('doc-uuid-5678');
+
+      expect(mockDocumentRepository.save).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          status: DocumentStatus.FAILED,
+          errorMessage:
+            'ai-service progress stream ended before ingestion completed',
+        }),
+      );
+      expect(mockDocumentChunkRepository.delete).toHaveBeenCalledWith({
+        documentId: 'doc-uuid-5678',
+      });
+    });
+
+    it('stream breaks but every chunk already has an embedding -> COMPLETED, progress 100, chunks NOT deleted', async () => {
+      const mockFetch = vi
+        .fn()
+        // 1. POST /api/v1/ingest/trigger
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ status: 'accepted' }), {
+            status: 202,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        )
+        // 2. GET /api/v1/ingest/stream/:id breaks (fetch rejects)
+        .mockRejectedValueOnce(new Error('ECONNRESET'));
+      vi.stubGlobal('fetch', mockFetch);
+
+      mockDocumentChunkRepository.count.mockImplementation(
+        async (options?: { where?: { embedding?: unknown } }) => {
+          if (options?.where && 'embedding' in options.where) {
+            return 0; // missing == 0
+          }
+          return 2; // total > 0
+        },
+      );
+
+      await service.processDocumentAsync('doc-uuid-5678');
+
+      expect(mockDocumentRepository.save).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          status: DocumentStatus.COMPLETED,
+          progress: 100,
+          errorMessage: null,
+        }),
+      );
+      expect(mockDocumentChunkRepository.delete).not.toHaveBeenCalled();
+    });
+
+    it('completed event -> COMPLETED (happy path still works)', async () => {
+      const ssePayload =
+        'event: completed\ndata: {"document_id":"doc-uuid-5678","total_indexed":1,"status":"completed","progress":100}\n\n';
+
+      const mockFetch = vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ status: 'accepted' }), {
+            status: 202,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        )
+        .mockResolvedValueOnce(
+          new Response(ssePayload, {
+            status: 200,
+            headers: { 'Content-Type': 'text/event-stream' },
+          }),
+        );
+      vi.stubGlobal('fetch', mockFetch);
+
+      await service.processDocumentAsync('doc-uuid-5678');
+
+      expect(mockDocumentRepository.save).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          status: DocumentStatus.COMPLETED,
+          progress: 100,
+          errorMessage: null,
+        }),
+      );
+      expect(mockDocumentChunkRepository.delete).not.toHaveBeenCalled();
     });
   });
 

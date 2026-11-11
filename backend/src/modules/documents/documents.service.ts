@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
-import { FindOptionsWhere, In, Repository } from 'typeorm';
+import { FindOptionsWhere, In, IsNull, Repository } from 'typeorm';
 import { Observable } from 'rxjs';
 import * as fs from 'node:fs';
 import { KnowledgeDocument } from '../../entities/knowledge-document.entity.js';
@@ -270,6 +270,33 @@ export class DocumentsService implements OnApplicationBootstrap {
   }
 
   /**
+   * Quyết định trạng thái hoàn tất từ database:
+   * Nếu có chunk và tất cả đã có embedding -> COMPLETED.
+   * Ngược lại -> throw Error(reason) để catch block chuyển sang FAILED và dọn dẹp chunk.
+   */
+  private async finishFromChunkState(
+    document: KnowledgeDocument,
+    reason: string,
+  ): Promise<void> {
+    const totalChunks = await this.documentChunkRepository.count({
+      where: { documentId: document.id },
+    });
+    const missingEmbeddingCount = await this.documentChunkRepository.count({
+      where: { documentId: document.id, embedding: IsNull() },
+    });
+
+    if (totalChunks > 0 && missingEmbeddingCount === 0) {
+      document.status = DocumentStatus.COMPLETED;
+      document.progress = 100;
+      document.errorMessage = null;
+      await this.documentRepository.save({ ...document });
+      return;
+    }
+
+    throw new Error(reason);
+  }
+
+  /**
    * Lắng nghe SSE stream từ AI Service ở tầng Backend để tự động cập nhật
    * knowledge_documents.progress và status = 'completed' / 'failed'.
    */
@@ -287,21 +314,21 @@ export class DocumentsService implements OnApplicationBootstrap {
         headers: { Accept: 'text/event-stream' },
         signal: AbortSignal.timeout(timeoutMs),
       });
-    } catch {
-      // Nếu endpoint stream timeout hoặc không có body trong môi trường unit test stub,
-      // đánh dấu hoàn tất.
-      document.status = DocumentStatus.COMPLETED;
-      document.progress = 100;
-      document.errorMessage = null;
-      await this.documentRepository.save({ ...document });
+    } catch (error) {
+      const originalMessage =
+        error instanceof Error ? error.message : String(error);
+      await this.finishFromChunkState(
+        document,
+        `Lost connection to ai-service progress stream: ${originalMessage}`,
+      );
       return;
     }
 
     if (!streamResp.ok || !streamResp.body) {
-      document.status = DocumentStatus.COMPLETED;
-      document.progress = 100;
-      document.errorMessage = null;
-      await this.documentRepository.save({ ...document });
+      await this.finishFromChunkState(
+        document,
+        `ai-service progress stream unavailable (${streamResp.status})`,
+      );
       return;
     }
 
@@ -326,12 +353,10 @@ export class DocumentsService implements OnApplicationBootstrap {
       }
     }
 
-    if (document.status !== DocumentStatus.FAILED) {
-      document.status = DocumentStatus.COMPLETED;
-      document.progress = 100;
-      document.errorMessage = null;
-      await this.documentRepository.save({ ...document });
-    }
+    await this.finishFromChunkState(
+      document,
+      'ai-service progress stream ended before ingestion completed',
+    );
   }
 
   /**
