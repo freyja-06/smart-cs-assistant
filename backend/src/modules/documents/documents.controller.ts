@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Post,
+  Delete,
   Body,
   Param,
   Query,
@@ -159,5 +160,24 @@ export class DocumentsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Observable<MessageEvent> {
     return this.documentsService.streamDocumentProgress(id);
+  }
+
+  // TODO(backlog): GET /documents/:id/download — view/download the original file (needed for page citations).
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Delete a knowledge document (admin only)' })
+  @ApiResponse({
+    status: 204,
+    description: 'Document deleted successfully',
+  })
+  @ApiResponse({ status: 400, description: 'Invalid UUID format' })
+  @ApiResponse({ status: 404, description: 'Document not found' })
+  @ApiResponse({
+    status: 409,
+    description: 'Document is still being processed',
+  })
+  remove(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    return this.documentsService.remove(id);
   }
 }

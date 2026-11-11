@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { In } from 'typeorm';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'node:fs';
 import {
@@ -30,6 +30,9 @@ describe('DocumentsService', () => {
     findOne: ReturnType<typeof vi.fn>;
     findAndCount: ReturnType<typeof vi.fn>;
     update: ReturnType<typeof vi.fn>;
+    manager: {
+      transaction: ReturnType<typeof vi.fn>;
+    };
   };
   let mockProductRepository: {
     findOne: ReturnType<typeof vi.fn>;
@@ -37,6 +40,13 @@ describe('DocumentsService', () => {
   let mockDocumentChunkRepository: {
     create: ReturnType<typeof vi.fn>;
     save: ReturnType<typeof vi.fn>;
+    delete: ReturnType<typeof vi.fn>;
+    createQueryBuilder: ReturnType<typeof vi.fn>;
+  };
+  let mockQueryBuilder: {
+    delete: ReturnType<typeof vi.fn>;
+    where: ReturnType<typeof vi.fn>;
+    execute: ReturnType<typeof vi.fn>;
   };
   let mockDocumentParserService: {
     parse: ReturnType<typeof vi.fn>;
@@ -82,10 +92,24 @@ describe('DocumentsService', () => {
       findOne: vi.fn(),
       findAndCount: vi.fn(),
       update: vi.fn(),
+      manager: {
+        transaction: vi.fn(async (cb) => {
+          const mockTransactionalManager = {
+            delete: vi.fn().mockResolvedValue({ affected: 1 }),
+          };
+          return cb(mockTransactionalManager);
+        }),
+      },
     };
 
     mockProductRepository = {
       findOne: vi.fn(),
+    };
+
+    mockQueryBuilder = {
+      delete: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      execute: vi.fn().mockResolvedValue({ affected: 0 }),
     };
 
     mockDocumentChunkRepository = {
@@ -95,6 +119,8 @@ describe('DocumentsService', () => {
         ...entity,
       })),
       save: vi.fn((entities) => Promise.resolve(entities)),
+      delete: vi.fn().mockResolvedValue({ affected: 0 }),
+      createQueryBuilder: vi.fn().mockReturnValue(mockQueryBuilder),
     };
 
     mockDocumentParserService = {
@@ -318,6 +344,17 @@ describe('DocumentsService', () => {
       });
       expect(result).toEqual({ data: [], total: 0 });
     });
+
+    it('passes the status filter through to repository', async () => {
+      mockDocumentRepository.findAndCount.mockResolvedValue([[], 0]);
+
+      await service.findAll({ status: DocumentStatus.COMPLETED });
+
+      expect(mockDocumentRepository.findAndCount).toHaveBeenCalledWith({
+        where: { status: DocumentStatus.COMPLETED },
+        order: { createdAt: 'DESC' },
+      });
+    });
   });
 
   describe('getStatus', () => {
@@ -355,6 +392,157 @@ describe('DocumentsService', () => {
       expect((status as Record<string, unknown>).fileName).toBeUndefined();
       expect((status as Record<string, unknown>).filePath).toBeUndefined();
       expect((status as Record<string, unknown>).docType).toBeUndefined();
+    });
+  });
+
+  describe('remove', () => {
+    it('throws NotFoundException (404) when document id does not exist', async () => {
+      mockDocumentRepository.findOne.mockResolvedValue(null);
+      const unlinkSpy = vi.spyOn(fs.promises, 'unlink');
+
+      await expect(service.remove('unknown-id')).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(mockDocumentRepository.manager.transaction).not.toHaveBeenCalled();
+      expect(unlinkSpy).not.toHaveBeenCalled();
+    });
+
+    it('throws ConflictException (409) when document is PENDING, nothing deleted, file not unlinked', async () => {
+      mockDocumentRepository.findOne.mockResolvedValue({
+        id: 'doc-pending',
+        status: DocumentStatus.PENDING,
+        filePath: 'uploads/pending.pdf',
+      });
+      const unlinkSpy = vi.spyOn(fs.promises, 'unlink');
+
+      await expect(service.remove('doc-pending')).rejects.toThrow(
+        ConflictException,
+      );
+      expect(mockDocumentRepository.manager.transaction).not.toHaveBeenCalled();
+      expect(unlinkSpy).not.toHaveBeenCalled();
+    });
+
+    it('throws ConflictException (409) when document is PROCESSING, nothing deleted, file not unlinked', async () => {
+      mockDocumentRepository.findOne.mockResolvedValue({
+        id: 'doc-processing',
+        status: DocumentStatus.PROCESSING,
+        filePath: 'uploads/processing.pdf',
+      });
+      const unlinkSpy = vi.spyOn(fs.promises, 'unlink');
+
+      await expect(service.remove('doc-processing')).rejects.toThrow(
+        ConflictException,
+      );
+      expect(mockDocumentRepository.manager.transaction).not.toHaveBeenCalled();
+      expect(unlinkSpy).not.toHaveBeenCalled();
+    });
+
+    it('deletes chunks and document in a transaction, and unlinks file for COMPLETED document', async () => {
+      const doc = {
+        id: 'doc-completed',
+        status: DocumentStatus.COMPLETED,
+        filePath: 'uploads/completed.pdf',
+      };
+      mockDocumentRepository.findOne.mockResolvedValue(doc);
+
+      const mockTransactionalManager = {
+        delete: vi.fn().mockResolvedValue({ affected: 1 }),
+      };
+      mockDocumentRepository.manager.transaction.mockImplementation(
+        async (cb: (manager: any) => Promise<any>) =>
+          cb(mockTransactionalManager),
+      );
+
+      const unlinkSpy = vi
+        .spyOn(fs.promises, 'unlink')
+        .mockResolvedValue(undefined);
+
+      await service.remove('doc-completed');
+
+      expect(mockDocumentRepository.manager.transaction).toHaveBeenCalledTimes(
+        1,
+      );
+      expect(mockTransactionalManager.delete).toHaveBeenCalledWith(
+        DocumentChunk,
+        { documentId: 'doc-completed' },
+      );
+      expect(mockTransactionalManager.delete).toHaveBeenCalledWith(
+        KnowledgeDocument,
+        { id: 'doc-completed' },
+      );
+      expect(unlinkSpy).toHaveBeenCalledWith('uploads/completed.pdf');
+    });
+
+    it('deletes chunks and document in a transaction, and unlinks file for FAILED document', async () => {
+      const doc = {
+        id: 'doc-failed',
+        status: DocumentStatus.FAILED,
+        filePath: 'uploads/failed.pdf',
+      };
+      mockDocumentRepository.findOne.mockResolvedValue(doc);
+
+      const mockTransactionalManager = {
+        delete: vi.fn().mockResolvedValue({ affected: 1 }),
+      };
+      mockDocumentRepository.manager.transaction.mockImplementation(
+        async (cb: (manager: any) => Promise<any>) =>
+          cb(mockTransactionalManager),
+      );
+
+      const unlinkSpy = vi
+        .spyOn(fs.promises, 'unlink')
+        .mockResolvedValue(undefined);
+
+      await service.remove('doc-failed');
+
+      expect(mockDocumentRepository.manager.transaction).toHaveBeenCalledTimes(
+        1,
+      );
+      expect(mockTransactionalManager.delete).toHaveBeenCalledWith(
+        DocumentChunk,
+        { documentId: 'doc-failed' },
+      );
+      expect(mockTransactionalManager.delete).toHaveBeenCalledWith(
+        KnowledgeDocument,
+        { id: 'doc-failed' },
+      );
+      expect(unlinkSpy).toHaveBeenCalledWith('uploads/failed.pdf');
+    });
+
+    it('resolves without throwing when file unlink rejects (e.g. ENOENT / file already gone)', async () => {
+      const doc = {
+        id: 'doc-completed',
+        status: DocumentStatus.COMPLETED,
+        filePath: 'uploads/already-gone.pdf',
+      };
+      mockDocumentRepository.findOne.mockResolvedValue(doc);
+
+      const enoentError = Object.assign(
+        new Error('ENOENT: no such file or directory'),
+        { code: 'ENOENT' },
+      );
+      vi.spyOn(fs.promises, 'unlink').mockRejectedValue(enoentError);
+
+      await expect(service.remove('doc-completed')).resolves.toBeUndefined();
+    });
+
+    it('propagates error and does NOT unlink file when DB transaction rejects', async () => {
+      const doc = {
+        id: 'doc-completed',
+        status: DocumentStatus.COMPLETED,
+        filePath: 'uploads/completed.pdf',
+      };
+      mockDocumentRepository.findOne.mockResolvedValue(doc);
+
+      mockDocumentRepository.manager.transaction.mockRejectedValue(
+        new Error('DB transaction rollback'),
+      );
+      const unlinkSpy = vi.spyOn(fs.promises, 'unlink');
+
+      await expect(service.remove('doc-completed')).rejects.toThrow(
+        'DB transaction rollback',
+      );
+      expect(unlinkSpy).not.toHaveBeenCalled();
     });
   });
 
@@ -503,7 +691,7 @@ describe('DocumentsService', () => {
       );
     });
 
-    it('ai-service returns 500 on trigger -> FAILED with an errorMessage containing the status', async () => {
+    it('ai-service returns 500 on trigger -> FAILED with an errorMessage containing the status, and deletes raw chunks', async () => {
       const mockFetch = vi.fn().mockResolvedValue(
         new Response('Internal Trigger Failure', {
           status: 500,
@@ -521,6 +709,37 @@ describe('DocumentsService', () => {
           errorMessage: expect.stringMatching(/500.*Internal Trigger Failure/),
         }),
       );
+      expect(mockDocumentChunkRepository.delete).toHaveBeenCalledWith({
+        documentId: 'doc-uuid-5678',
+      });
+    });
+
+    it('when chunk deletion rejects during failure handling, document is still FAILED and processDocumentAsync resolves', async () => {
+      const mockFetch = vi.fn().mockResolvedValue(
+        new Response('Internal Trigger Failure', {
+          status: 500,
+          statusText: 'Internal Server Error',
+        }),
+      );
+      vi.stubGlobal('fetch', mockFetch);
+      mockDocumentChunkRepository.delete.mockRejectedValue(
+        new Error('Chunk deletion error'),
+      );
+
+      await expect(
+        service.processDocumentAsync('doc-uuid-5678'),
+      ).resolves.toBeUndefined();
+
+      expect(mockDocumentRepository.save).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          status: DocumentStatus.FAILED,
+          progress: 20,
+          errorMessage: expect.stringMatching(/500.*Internal Trigger Failure/),
+        }),
+      );
+      expect(mockDocumentChunkRepository.delete).toHaveBeenCalledWith({
+        documentId: 'doc-uuid-5678',
+      });
     });
 
     it('network error / timeout (fetch rejects) -> FAILED, and processDocumentAsync resolves (does not throw)', async () => {
@@ -568,7 +787,7 @@ describe('DocumentsService', () => {
   });
 
   describe('onApplicationBootstrap', () => {
-    it('updates PENDING and PROCESSING documents to FAILED with restart message and leaves COMPLETED / FAILED untouched', async () => {
+    it('updates PENDING and PROCESSING documents to FAILED with restart message and deletes chunks of FAILED documents', async () => {
       mockDocumentRepository.update.mockResolvedValue({ affected: 2 });
 
       await service.onApplicationBootstrap();
@@ -582,11 +801,27 @@ describe('DocumentsService', () => {
           errorMessage: INTERRUPTED_BY_RESTART_MESSAGE,
         },
       );
+      expect(mockDocumentChunkRepository.createQueryBuilder).toHaveBeenCalled();
+      expect(mockQueryBuilder.delete).toHaveBeenCalled();
+      expect(mockQueryBuilder.where).toHaveBeenCalledWith(
+        'document_id IN (SELECT id FROM knowledge_documents WHERE status = :status)',
+        { status: DocumentStatus.FAILED },
+      );
+      expect(mockQueryBuilder.execute).toHaveBeenCalled();
     });
 
     it('resolves without throwing if repository update rejects', async () => {
       mockDocumentRepository.update.mockRejectedValue(
         new Error('Database connection failed'),
+      );
+
+      await expect(service.onApplicationBootstrap()).resolves.toBeUndefined();
+    });
+
+    it('resolves without throwing if chunk deletion query rejects', async () => {
+      mockDocumentRepository.update.mockResolvedValue({ affected: 0 });
+      mockQueryBuilder.execute.mockRejectedValue(
+        new Error('Failed to execute query'),
       );
 
       await expect(service.onApplicationBootstrap()).resolves.toBeUndefined();
