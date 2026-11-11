@@ -29,7 +29,10 @@ export default function ChatExtras({ message, demo = false }: { message: ChatMes
     {message.safety_warning && <aside className="chat-safety" role="note" aria-label="Cảnh báo an toàn"><AlertTriangle size={23} aria-hidden="true" /><div><strong>Cảnh báo an toàn</strong><p>{message.safety_warning}</p></div></aside>}
     {!!message.citations?.length && <section className="chat-citations" aria-label="Nguồn tham khảo">
       <p>{demo ? 'Nguồn mẫu để thử giao diện · Chưa được đối chiếu tài liệu thật' : 'Nguồn tham khảo'}</p>
-      <div>{message.citations.map((citation, index) => <button type="button" className="chat-citation-pill" key={index} onClick={() => setSource(citation)}><FileText size={16} aria-hidden="true" /><span>{citation.file_name} · Trang {citation.page_number}</span></button>)}</div>
+      <div>{message.citations.map((citation, index) => <button type="button" className="chat-citation-pill" key={index} onClick={() => {
+        // TODO: Mở modal xem trước PDF tại trang trích dẫn khi có API cung cấp file.
+        setSource(citation);
+      }}><FileText size={16} aria-hidden="true" /><span>{citation.file_name} · Trang {citation.page_number}</span></button>)}</div>
     </section>}
     {suggestion?.action === 'create_ticket' && <section className="chat-ticket-card" aria-label="Đề xuất tạo phiếu hỗ trợ">
       <header><Ticket size={22} aria-hidden="true" /><h3>Đề xuất hỗ trợ kỹ thuật</h3></header>
