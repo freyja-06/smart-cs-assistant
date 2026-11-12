@@ -5,6 +5,9 @@ import type { ChatMessage, ChatMessageStatus, ChatMetadata } from '../types/chat
 const MAX_MESSAGES = 100;
 interface ChatState {
   threads: Record<string, ChatMessage[]>;
+  activeConversations: Record<string, string | null>;
+  selectConversation: (owner: string, id: string | null, messages?: ChatMessage[]) => void;
+  setConversationId: (owner: string, id: string) => void;
   startTurn: (owner: string, question: string) => string;
   appendToken: (owner: string, id: string, content: string) => void;
   finish: (owner: string, id: string, status: ChatMessageStatus, metadata?: ChatMetadata) => void;
@@ -19,6 +22,9 @@ const isMessage = (value: unknown): value is ChatMessage => {
 };
 export const useChatStore = create<ChatState>()(persist((set) => ({
   threads: {},
+  activeConversations: {},
+  selectConversation: (owner, id, messages = []) => set(state => ({ activeConversations: { ...state.activeConversations, [owner]: id }, threads: { ...state.threads, [owner]: messages } })),
+  setConversationId: (owner, id) => set(state => ({ activeConversations: { ...state.activeConversations, [owner]: id } })),
   startTurn: (owner, question) => {
     const id = crypto.randomUUID();
     const createdAt = new Date().toISOString();
