@@ -187,7 +187,7 @@ chat_messages
 ├── content           text
 ├── citations         jsonb  [{ file_name, page_number, doc_type, snippet }]
 ├── safety_warning    text (nullable)
-├── suggested_action  jsonb (nullable) { action, payload }
+├── suggested_action jsonb (nullable) { action, payload }
 ├── created_at
 
 support_tickets

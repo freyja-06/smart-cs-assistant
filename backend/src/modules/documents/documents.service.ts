@@ -2,13 +2,14 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ConflictException,
   Logger,
   OnApplicationBootstrap,
   MessageEvent,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
-import { FindOptionsWhere, In, Repository } from 'typeorm';
+import { FindOptionsWhere, In, IsNull, Repository } from 'typeorm';
 import { Observable } from 'rxjs';
 import * as fs from 'node:fs';
 import { KnowledgeDocument } from '../../entities/knowledge-document.entity.js';
@@ -65,6 +66,21 @@ export class DocumentsService implements OnApplicationBootstrap {
     } catch (error) {
       this.logger.error(
         `Failed to mark interrupted documents as FAILED on startup: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+
+    try {
+      await this.documentChunkRepository
+        .createQueryBuilder()
+        .delete()
+        .where(
+          'document_id IN (SELECT id FROM knowledge_documents WHERE status = :status)',
+          { status: DocumentStatus.FAILED },
+        )
+        .execute();
+    } catch (error) {
+      this.logger.error(
+        `Failed to clean up chunks of FAILED documents on startup: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
   }
@@ -239,10 +255,45 @@ export class DocumentsService implements OnApplicationBootstrap {
             `Failed to save document error state for ${id}: ${saveError instanceof Error ? saveError.message : String(saveError)}`,
           );
         }
+
+        try {
+          await this.documentChunkRepository.delete({ documentId: document.id });
+        } catch (chunkError) {
+          this.logger.error(
+            `Failed to clean up chunks for failed document ${document.id}: ${chunkError instanceof Error ? chunkError.message : String(chunkError)}`,
+          );
+        }
       } else {
         this.logger.error(`Error processing document ${id}: ${errorMessage}`);
       }
     }
+  }
+
+  /**
+   * Quyết định trạng thái hoàn tất từ database:
+   * Nếu có chunk và tất cả đã có embedding -> COMPLETED.
+   * Ngược lại -> throw Error(reason) để catch block chuyển sang FAILED và dọn dẹp chunk.
+   */
+  private async finishFromChunkState(
+    document: KnowledgeDocument,
+    reason: string,
+  ): Promise<void> {
+    const totalChunks = await this.documentChunkRepository.count({
+      where: { documentId: document.id },
+    });
+    const missingEmbeddingCount = await this.documentChunkRepository.count({
+      where: { documentId: document.id, embedding: IsNull() },
+    });
+
+    if (totalChunks > 0 && missingEmbeddingCount === 0) {
+      document.status = DocumentStatus.COMPLETED;
+      document.progress = 100;
+      document.errorMessage = null;
+      await this.documentRepository.save({ ...document });
+      return;
+    }
+
+    throw new Error(reason);
   }
 
   /**
@@ -263,21 +314,21 @@ export class DocumentsService implements OnApplicationBootstrap {
         headers: { Accept: 'text/event-stream' },
         signal: AbortSignal.timeout(timeoutMs),
       });
-    } catch {
-      // Nếu endpoint stream timeout hoặc không có body trong môi trường unit test stub,
-      // đánh dấu hoàn tất.
-      document.status = DocumentStatus.COMPLETED;
-      document.progress = 100;
-      document.errorMessage = null;
-      await this.documentRepository.save({ ...document });
+    } catch (error) {
+      const originalMessage =
+        error instanceof Error ? error.message : String(error);
+      await this.finishFromChunkState(
+        document,
+        `Lost connection to ai-service progress stream: ${originalMessage}`,
+      );
       return;
     }
 
     if (!streamResp.ok || !streamResp.body) {
-      document.status = DocumentStatus.COMPLETED;
-      document.progress = 100;
-      document.errorMessage = null;
-      await this.documentRepository.save({ ...document });
+      await this.finishFromChunkState(
+        document,
+        `ai-service progress stream unavailable (${streamResp.status})`,
+      );
       return;
     }
 
@@ -302,12 +353,10 @@ export class DocumentsService implements OnApplicationBootstrap {
       }
     }
 
-    if (document.status !== DocumentStatus.FAILED) {
-      document.status = DocumentStatus.COMPLETED;
-      document.progress = 100;
-      document.errorMessage = null;
-      await this.documentRepository.save({ ...document });
-    }
+    await this.finishFromChunkState(
+      document,
+      'ai-service progress stream ended before ingestion completed',
+    );
   }
 
   /**
@@ -564,6 +613,9 @@ export class DocumentsService implements OnApplicationBootstrap {
     if (query?.docType) {
       where.docType = query.docType;
     }
+    if (query?.status) {
+      where.status = query.status;
+    }
 
     const [data, total] = await this.documentRepository.findAndCount({
       where,
@@ -574,6 +626,43 @@ export class DocumentsService implements OnApplicationBootstrap {
       data: data.map((doc) => this.toResponseDto(doc)),
       total,
     };
+  }
+
+  async remove(id: string): Promise<void> {
+    const document = await this.documentRepository.findOne({
+      where: { id },
+    });
+    if (!document) {
+      throw new NotFoundException(`Document with ID ${id} not found`);
+    }
+
+    if (
+      document.status === DocumentStatus.PENDING ||
+      document.status === DocumentStatus.PROCESSING
+    ) {
+      throw new ConflictException(
+        'Document is still being processed. Try again when it has completed or failed.',
+      );
+    }
+
+    await this.documentRepository.manager.transaction(
+      async (transactionalEntityManager) => {
+        await transactionalEntityManager.delete(DocumentChunk, {
+          documentId: id,
+        });
+        await transactionalEntityManager.delete(KnowledgeDocument, { id });
+      },
+    );
+
+    if (document.filePath) {
+      try {
+        await fs.promises.unlink(document.filePath);
+      } catch (error) {
+        this.logger.warn(
+          `Failed to delete file ${document.filePath} for document ${id}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
   }
 
   async getStatus(id: string): Promise<DocumentStatusDto> {

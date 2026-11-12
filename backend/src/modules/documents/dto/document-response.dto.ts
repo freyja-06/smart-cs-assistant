@@ -26,6 +26,20 @@ export class QueryDocumentDto {
   @IsOptional()
   @IsEnum(DocType, { message: 'docType must be a valid DocType enum value' })
   docType?: DocType;
+
+  @ApiPropertyOptional({
+    enum: DocumentStatus,
+    example: DocumentStatus.COMPLETED,
+    description: 'Filter by document processing status',
+  })
+  @Transform(({ value }) =>
+    typeof value === 'string' && value.trim() === '' ? undefined : value,
+  )
+  @IsOptional()
+  @IsEnum(DocumentStatus, {
+    message: 'status must be a valid DocumentStatus enum value',
+  })
+  status?: DocumentStatus;
 }
 
 export class DocumentResponseDto {
