@@ -28,6 +28,9 @@ export class ChatConversation {
   @JoinColumn({ name: 'user_id' })
   user: Relation<User>;
 
+  @Column({ type: 'varchar', length: 255, default: 'Cuộc trò chuyện mới' })
+  title: string;
+
   @Column({ name: 'product_id', type: 'uuid', nullable: true })
   productId: string | null;
 

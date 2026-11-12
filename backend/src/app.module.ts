@@ -7,6 +7,7 @@ import { AppService } from './app.service.js';
 import { ProductsModule } from './modules/products/products.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { DocumentsModule } from './modules/documents/documents.module.js';
+import { ConversationsModule } from './modules/conversations/conversations.module.js';
 import { ENTITIES } from './entities/index.js';
 
 @Module({
@@ -30,6 +31,7 @@ import { ENTITIES } from './entities/index.js';
     AuthModule,
     ProductsModule,
     DocumentsModule,
+    ConversationsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
