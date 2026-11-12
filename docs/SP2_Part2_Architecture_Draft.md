@@ -190,14 +190,17 @@ sequenceDiagram
         Nest-->>User: SSE event: conversation_meta { conversation_id, title }
     end
 
-    Nest->>DB: Lấy 8-10 tin nhắn gần nhất của conversation_id
-    DB-->>Nest: history: list[ChatHistoryMessage]
+    Nest->>DB: INSERT INTO chat_messages (sender: 'user', content: message)
+    DB-->>Nest: Lưu thành công (current_user_message_id)
 
-    Nest->>AI: POST /api/v1/chat/stream { query, history, product_model }
+    Nest->>DB: Lấy tối đa 9 tin nhắn gần nhất (loại trừ current_user_message_id)
+    DB-->>Nest: history: list[ChatHistoryMessage] (tối đa 9 msgs, cũ -> mới)
+
+    Nest->>AI: POST /api/v1/chat/stream { conversation_id, history, query: message }
     activate AI
     
-    AI->>AI: LangGraph nạp history vào [HumanMessage, AIMessage, ...]
-    AI->>AI: Nhận diện mã lỗi (ví dụ: 'OE') và model thiết bị
+    AI->>AI: LangGraph nạp history (<=9) + query (thứ 10) vào [HumanMessage, AIMessage, ...] (max 10)
+    AI->>AI: Nhận diện mã lỗi (ví dụ: 'OE') và model thiết bị qua NLU / Query Rewriting
 
     AI->>MCP: Kích hoạt tool lookup_error_code(error_code='OE', model='...')
     activate MCP
@@ -226,10 +229,12 @@ sequenceDiagram
 
     AI-)Nest: SSE event: done { status: "completed" }
     deactivate AI
-    Nest-)User: SSE event: done { status: "completed" }
 
-    Nest->>DB: Lưu tin nhắn assistant vào chat_messages (citations, safety, suggested_action)
-    Nest->>DB: UPDATE chat_conversations SET updated_at = NOW()
+    critical Bất đồng bộ lưu Assistant Message & phát done
+        Nest->>DB: Lưu tin nhắn assistant vào chat_messages (citations, safety, suggested_action)
+        Nest->>DB: UPDATE chat_conversations SET updated_at = NOW()
+        Nest-)User: SSE event: done { status: "completed" }
+    end
 ```
 
 ---

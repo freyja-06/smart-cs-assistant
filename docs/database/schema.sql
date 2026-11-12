@@ -153,6 +153,7 @@ CREATE TABLE public.chat_conversations (
     id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
     user_id uuid NOT NULL,
     product_id uuid,
+    title character varying(255) DEFAULT 'Cuộc trò chuyện mới'::character varying NOT NULL,
     status public.chat_conversations_status_enum DEFAULT 'active'::public.chat_conversations_status_enum NOT NULL,
     created_at timestamp without time zone DEFAULT now() NOT NULL,
     updated_at timestamp without time zone DEFAULT now() NOT NULL
@@ -170,6 +171,7 @@ CREATE TABLE public.chat_messages (
     content text NOT NULL,
     citations jsonb DEFAULT '[]'::jsonb NOT NULL,
     safety_warning text,
+    suggested_action jsonb,
     created_at timestamp without time zone DEFAULT now() NOT NULL
 );
 

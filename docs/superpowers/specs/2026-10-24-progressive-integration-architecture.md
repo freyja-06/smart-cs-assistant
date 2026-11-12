@@ -341,9 +341,11 @@ CREATE TABLE chat_conversations (
 CREATE TABLE chat_messages (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     conversation_id UUID REFERENCES chat_conversations(id) ON DELETE CASCADE,
-    role VARCHAR(50) NOT NULL, -- 'user', 'assistant', 'system'
+    sender VARCHAR(50) NOT NULL, -- 'user', 'assistant' (chat_messages_sender_enum)
     content TEXT NOT NULL,
-    sources JSONB, -- Array of citation sources
+    citations JSONB DEFAULT '[]'::jsonb NOT NULL, -- Array of citation sources
+    safety_warning TEXT, -- Safety warning message if dangerous actions detected
+    suggested_action JSONB, -- Action suggestion: { action: "create_ticket", payload: {...} }
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 

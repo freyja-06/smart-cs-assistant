@@ -102,16 +102,26 @@ flowchart TD
 1. Người dùng đăng nhập (JWT):
    - **Customer (`user`)** vào `/chat` (hoặc xem thiết bị tại `/products`).
    - **Admin (`admin`)** vào `/admin/chat` để kiểm thử chất lượng RAG ngay trên giao diện quản trị.
-2. Khi gửi câu hỏi (ví dụ: *"Máy giặt Inverter của tôi báo lỗi E10 và không xả nước"*), NestJS tạo/tiếp tục `chat_conversations` (gắn với `user_id` của người đang đăng nhập), gọi `ai-service` `POST /api/v1/chat/stream` (SSE), forward token-by-token về Frontend.
-3. AI Service (LangGraph Agent — 1 node ReAct/Tool-calling):
-   - Tự nhận diện `product_model` qua NLU trong câu hỏi hoặc lịch sử hội thoại.
+2. Khi gửi câu hỏi (ví dụ: *"Máy giặt Inverter của tôi báo lỗi E10 và không xả nước"*), NestJS quản lý phiên hội thoại `chat_conversations`:
+   - Nếu chưa có `conversation_id`: Tự tạo bản ghi mới với tiêu đề lấy từ 50 ký tự đầu (`title = message.slice(0, 50)`), gắn với `user_id = req.user.id`, và phát ngay sự kiện mở đầu `event: conversation_meta` xuống client.
+   - Nếu có `conversation_id`: Kiểm tra sự tồn tại (404) và quyền sở hữu (403 nếu không thuộc về `req.user.id`).
+3. **Lưu tin nhắn người dùng (User Message Persistence):**
+   - NestJS lưu tin nhắn của khách hàng (`sender = 'user'`, `content = message`) vào bảng `chat_messages` **trước khi gọi AI Service**.
+4. **Truy vấn lịch sử hội thoại (History Retrieval - Tối đa 9 tin nhắn):**
+   - NestJS truy vấn tối đa **9 tin nhắn gần nhất** trước đó từ `chat_messages` (loại trừ tin nhắn hiện tại vừa lưu): `ORDER BY created_at DESC LIMIT 9`, đảo ngược thành thứ tự cũ $\rightarrow$ mới.
+   - NestJS gọi sang AI Service `POST /api/v1/chat/stream` với payload `{ conversation_id, history: [<=9 messages], query: message }`. Câu hỏi hiện tại (`query`) là message thứ 10; tổng context trong LangGraph Agent $\le 10$ messages.
+5. AI Service (LangGraph Agent — 1 node ReAct/Tool-calling, hoàn toàn Stateless):
+   - Tự nhận diện `product_model` và mã lỗi qua NLU từ câu hỏi hoặc kế thừa từ các lượt trước trong `history` (Query Rewriting).
    - Gọi các MCP tools phù hợp: `search_user_manuals`, `lookup_error_code` (hybrid search), `check_warranty_policy`.
-   - Tổng hợp context, sinh câu trả lời kèm Citation (file + số trang) và Safety Warning (qua system prompt).
-4. Nếu không tìm thấy thông tin liên quan (similarity thấp dưới ngưỡng) → AI từ chối trả lời rõ ràng ("Thông tin này không có trong tài liệu kỹ thuật hiện có") + gợi ý tạo phiếu hỗ trợ.
-5. **Xác nhận tạo phiếu hỗ trợ (Chỉ áp dụng cho Customer `user`)**:
-   - Nếu khách xác nhận đã thử các bước mà vẫn lỗi → Agent trả về `suggested_action: "create_ticket"` kèm payload đã chuẩn bị (không tự gọi `create_support_ticket` ngay).
-   - Frontend hiển thị nút xác nhận cho Customer → khi khách bấm, Frontend gọi `POST /api/v1/tickets/confirm` ở Backend → Backend tạo `support_tickets` (gọi MCP tool `create_support_ticket` hoặc service nội bộ).
-6. Khi SSE stream kết thúc (`event: done`), NestJS lưu `chat_messages` (nội dung, citations, safety_warning, sender) vào DB.
+   - Tổng hợp context, stream 5 sự kiện SSE nghiệp vụ: `token` (từng token, TTFT < 2s), `citation` (file + số trang), `safety_warning` (qua system prompt), `suggested_action` (nếu vượt khả năng tự sửa), `done` (`status: "completed"`).
+6. **Proxy SSE & Asynchronous Persistence tại NestJS:**
+   - NestJS buffer và parse các frame SSE theo delimiter `\n\n` (xử lý việc frame bị phân mảnh qua nhiều network chunks), chuyển tiếp ngay xuống Frontend với header `X-Accel-Buffering: no`.
+   - Đồng thời tích lũy nội dung và thu thập metadata (`citations`, `safety_warning`, `suggested_action`).
+   - Sau khi AI Service báo hoàn tất (`event: done`), NestJS thực hiện ghi DB bất đồng bộ: lưu 1 bản ghi `chat_messages` (`sender = 'assistant'`), cập nhật `chat_conversations.updated_at = NOW()`.
+   - Chờ lưu DB thành công mới phát sự kiện `event: done` xuống Frontend. Tuyệt đối không giữ mở transaction DB trong thời gian LLM stream.
+7. **Xác nhận tạo phiếu hỗ trợ (Chỉ áp dụng cho Customer `user`)**:
+   - Nếu khách xác nhận đã thử các bước mà vẫn lỗi → Agent trả về `suggested_action: "create_ticket"` kèm payload đã chuẩn bị (Agent **không tự gọi** tool tạo ticket).
+   - Frontend hiển thị nút xác nhận cho Customer → khi khách bấm, Frontend gọi `POST /api/v1/tickets/confirm` ở Backend → Backend tạo `support_tickets` với `status = 'open'`.
 
 ### Flow C — Admin xử lý Support Ticket
 
@@ -165,17 +175,19 @@ document_chunks
 chat_conversations
 ├── id (PK, uuid)
 ├── user_id (FK -> users)  -- Hỗ trợ cả role 'user' (/chat) và 'admin' (/admin/chat)
+├── title varchar(255) default 'Cuộc trò chuyện mới'
 ├── product_id (FK -> products, nullable — AI tự nhận diện trong lúc chat)
 ├── status            ENUM('active', 'closed')
 ├── created_at, updated_at
 
 chat_messages
 ├── id (PK, uuid)
-├── conversation_id (FK -> chat_conversations)
+├── conversation_id (FK -> chat_conversations, ON DELETE CASCADE)
 ├── sender            ENUM('user', 'assistant')
 ├── content           text
 ├── citations         jsonb  [{ file_name, page_number, doc_type, snippet }]
 ├── safety_warning    text (nullable)
+├── suggested_action  jsonb (nullable) { action, payload }
 ├── created_at
 
 support_tickets
@@ -299,14 +311,15 @@ GET /api/v1/ingest/stream/:document_id        (SSE Stream từ AI Service)
     event: completed          data: { document_id, total_indexed, status: "completed", progress: 100 }
     event: error              data: { document_id, status: "failed", error: string, progress: 0 }
 
-POST /api/v1/chat/stream        (SSE)
-  body: { conversation_id, message, history: [...] }
+POST /api/v1/chat/stream        (SSE từ AI Service)
+  body: { conversation_id, history: [<=9 messages {role, content}], query }
   response (SSE events):
     event: token              data: { content: string }
-    event: citation           data: { file_name, page_number, doc_type }
+    event: citation           data: { citations: [{ file_name, page_number, doc_type, section_title, snippet }] }
+    event: safety_warning     data: { safety_warning: string }
     event: suggested_action   data: { action: "create_ticket", payload: {...} }
-    event: done               data: { full_response, safety_warning }
-    event: error              data: { message }
+    event: done               data: { status: "completed" }
+    event: error              data: { message: string }
 ```
 
 ### 6.2. Frontend ↔ Backend (`http://localhost:3000/api/v1`)
@@ -336,11 +349,11 @@ POST /api/v1/chat/stream        (SSE)
 
 4. **Conversations & Chat (User tại `/chat` & Admin tại `/admin/chat`)**:
    - `GET    /api/v1/conversations`                (lấy danh sách phiên hội thoại của user ORDER BY updated_at DESC)
-   - `POST   /api/v1/conversations`                (tạo phiên hội thoại mới)
-   - `GET    /api/v1/conversations/:id/messages`   (lấy lịch sử tin nhắn của phiên chat, kiểm tra sở hữu 403)
-   - `PATCH  /api/v1/conversations/:id`            (đổi tên tiêu đề hội thoại)
+   - `POST   /api/v1/conversations`                (tạo phiên hội thoại mới: `{ title?: string, product_id?: string }`)
+   - `GET    /api/v1/conversations/:id/messages`   (lấy lịch sử tin nhắn của phiên chat ORDER BY created_at ASC, kiểm tra sở hữu 403, trả về citations, safety_warning, suggested_action)
+   - `PATCH  /api/v1/conversations/:id`            (đổi tên tiêu đề hội thoại: `{ title: string }`)
    - `DELETE /api/v1/conversations/:id`            (xóa phiên hội thoại, cascade xóa chat_messages)
-   - `POST   /api/v1/chat/stream`                  (forward SSE từ AI Service: tự tạo conversation_meta, truyền 8-10 msgs history, zero-buffering X-Accel-Buffering: no, 5 event chuẩn: token, citation, safety_warning, suggested_action, done)
+   - `POST   /api/v1/chat/stream`                  (Stream chat SSE: nhận `{ conversation_id?: string | null, message: string }`; tự tạo conversation_meta nếu thiếu; lưu user message trước; query tối đa 9 history msgs; gọi FastAPI; proxy 5 event chuẩn: token, citation, safety_warning, suggested_action; async persist assistant message sau khi nhận done từ AI; phát done thành công xuống Frontend)
 
 5. **Support Tickets**:
    - `POST   /api/v1/tickets/confirm`      (**user only**: khách xác nhận tạo ticket từ Card UI dưới tin nhắn AI khi nhận `suggested_action`)
