@@ -80,17 +80,21 @@ export class ChatService {
     conversationId: string,
     message: string,
   ): Promise<ChatMessage> {
-    const userMessage = this.messageRepository.create({
-      conversationId,
-      sender: ChatSender.USER,
-      content: message,
-      citations: [],
-    });
-    const saved = await this.messageRepository.save(userMessage);
-    await this.conversationRepository.update(conversationId, {
-      updatedAt: new Date(),
-    });
-    return saved;
+    return this.conversationRepository.manager.transaction(
+      async (manager) => {
+        const userMessage = manager.create(ChatMessage, {
+          conversationId,
+          sender: ChatSender.USER,
+          content: message,
+          citations: [],
+        });
+        const saved = await manager.save(ChatMessage, userMessage);
+        await manager.update(ChatConversation, conversationId, {
+          updatedAt: new Date(),
+        });
+        return saved;
+      },
+    );
   }
 
   async getHistory(
