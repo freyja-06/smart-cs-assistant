@@ -3,7 +3,6 @@ import { beforeEach, afterEach, it, expect, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-vi.mock('./lib/chatMode', () => ({ MOCK_CHAT_ENABLED: false }));
 import ChatSidebar from './components/chat/ChatSidebar';
 import * as service from './services/conversations';
 import { api } from './lib/api';
