@@ -33,6 +33,7 @@ async function bootstrap() {
     .addTag('auth')
     .addTag('products')
     .addTag('conversations')
+    .addTag('chat')
     .addTag('health')
     .addBearerAuth()
     .build();
