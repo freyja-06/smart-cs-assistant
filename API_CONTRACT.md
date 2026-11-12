@@ -398,12 +398,19 @@ Tất cả lỗi từ Backend hoặc AI Service tuân thủ cấu trúc envelope
 
 ## NHÓM 4: QUẢN LÝ PHIÊN ĐA HỘI THOẠI (`ConversationsModule`)
 
-Mỗi cuộc trò chuyện gắn liền với một phiên `conversations` thuộc sở hữu của `req.user.id`. Khách hàng có thể chuyển đổi giữa các phiên hội thoại cũ hoặc mở phiên mới bất kỳ lúc nào.
+Mỗi cuộc trò chuyện gắn liền với một phiên trong bảng `chat_conversations` thuộc sở hữu của `req.user.id`. Khách hàng (`role: 'user'`) hoặc Quản trị viên (`role: 'admin'`) có thể quản lý, chuyển đổi giữa các phiên hội thoại cũ hoặc mở phiên mới bất kỳ lúc nào.
 
 ### 4.1. Lấy danh sách phiên hội thoại của tôi
 - **Method & Path:** `GET /api/v1/conversations`
-- **Mô tả:** Lấy danh sách các cuộc hội thoại của người dùng hiện tại, sắp xếp theo thời gian mới nhất (`updated_at DESC`).
-- **Phân quyền:** `@UseGuards(JwtAuthGuard)` (`user`, `admin`).
+- **Mô tả:** Lấy danh sách các cuộc hội thoại của người dùng đang đăng nhập (`req.user.id`), sắp xếp theo thời gian cập nhật mới nhất (`ORDER BY updated_at DESC`).
+- **Phân quyền & Xác thực:** Bắt buộc JWT Token qua `@UseGuards(JwtAuthGuard)` (áp dụng cho cả `user` và `admin`).
+- **Path Parameters:** Không có.
+- **Query Parameters:** Không có.
+- **Request Headers:**
+  ```http
+  Authorization: Bearer <JWT_ACCESS_TOKEN>
+  ```
+- **Request Body:** Không có.
 - **Response Success (`200 OK`):**
   ```json
   [
@@ -418,41 +425,61 @@ Mỗi cuộc trò chuyện gắn liền với một phiên `conversations` thu�
     }
   ]
   ```
+- **Validation & Authorization Rules:**
+  - Chỉ lọc các bản ghi có `user_id = req.user.id`. Tuyệt đối không để lộ hội thoại của người dùng khác.
+- **Response Errors:**
+  - `401 Unauthorized`: Token bị thiếu, sai định dạng hoặc đã hết hạn.
 
 ---
 
 ### 4.2. Tạo mới một phiên hội thoại
 - **Method & Path:** `POST /api/v1/conversations`
-- **Mô tả:** Khởi tạo phiên hội thoại trống mới.
-- **Phân quyền:** `@UseGuards(JwtAuthGuard)`.
-- **Request Body Schema:**
+- **Mô tả:** Khởi tạo một phiên hội thoại trống mới cho người dùng hiện tại.
+- **Phân quyền & Xác thực:** `@UseGuards(JwtAuthGuard)`.
+- **Request Headers:**
+  ```http
+  Authorization: Bearer <JWT_ACCESS_TOKEN>
+  Content-Type: application/json
+  ```
+- **Request Body Schema (`CreateConversationDto`):**
   ```json
   {
     "title": "Tư vấn vệ sinh điều hòa Inverter",
     "productId": "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"
   }
   ```
-  *(Các trường đều là tùy chọn; nếu `title` để trống, hệ thống sẽ tự sinh khi có câu hỏi đầu tiên).*
+  *Validation Constraints:*
+  - `title`: `string`, tùy chọn. Nếu không truyền, mặc định hệ thống gán `"Cuộc trò chuyện mới"`. Tối đa 255 ký tự.
+  - `productId`: `string (uuid)`, tùy chọn. Phải là UUID hợp lệ nếu được cung cấp.
 - **Response Success (`201 Created`):**
   ```json
   {
     "id": "f5d9472e-0a56-4b92-8051-54e7d97bfa92",
     "userId": "c1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c",
-    "title": "Cuộc trò chuyện mới",
+    "title": "Tư vấn vệ sinh điều hòa Inverter",
     "status": "active",
-    "productId": null,
+    "productId": "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11",
     "createdAt": "2026-11-11T08:00:00.000Z",
     "updatedAt": "2026-11-11T08:00:00.000Z"
   }
   ```
+- **Response Errors:**
+  - `400 Bad Request`: `productId` không phải UUID hoặc `title` vượt quá 255 ký tự.
+  - `401 Unauthorized`: Chưa đăng nhập.
 
 ---
 
 ### 4.3. Lấy lịch sử tin nhắn của một phiên hội thoại
 - **Method & Path:** `GET /api/v1/conversations/:id/messages`
-- **Mô tả:** Lấy toàn bộ các tin nhắn trong phiên, kèm đầy đủ trích dẫn (`citations`), cảnh báo an toàn (`safety_warning`) và gợi ý hành động (`suggested_action`). Chặn truy cập trái phép nếu hội thoại không thuộc `req.user.id` (`403 Forbidden`).
-- **Phân quyền:** `@UseGuards(JwtAuthGuard)`.
-- **Path Params:** `id`: UUID của hội thoại.
+- **Mô tả:** Lấy toàn bộ danh sách tin nhắn theo thứ tự thời gian (`ORDER BY created_at ASC`) của một phiên hội thoại, phục vụ render lại giao diện khung chat khi khách hàng mở lại phiên cũ.
+- **Phân quyền & Xác thực:** `@UseGuards(JwtAuthGuard)`.
+- **Path Parameters:**
+  - `id`: `string (uuid)` — UUID của phiên hội thoại cần truy vấn.
+- **Query Parameters:** Không có.
+- **Request Headers:**
+  ```http
+  Authorization: Bearer <JWT_ACCESS_TOKEN>
+  ```
 - **Response Success (`200 OK`):**
   ```json
   [
@@ -481,12 +508,25 @@ Mỗi cuộc trò chuyện gắn liền với một phiên `conversations` thu�
         }
       ],
       "safetyWarning": "Vui lòng ngắt nguồn điện và khóa van cấp nước trước khi tháo lưới lọc cặn của máy giặt.",
-      "suggestedAction": null,
+      "suggestedAction": {
+        "action": "create_ticket",
+        "payload": {
+          "product_model": "T2310VBTN",
+          "error_code": "OE",
+          "issue_summary": "Máy giặt LG T2310VBTN lỗi OE không thoát nước"
+        }
+      },
       "createdAt": "2026-11-11T08:00:15.000Z"
     }
   ]
   ```
+- **Validation & Authorization Rules:**
+  - Kiểm tra tồn tại: Nếu `id` không có trong `chat_conversations` $\rightarrow$ Trả `404 Not Found`.
+  - Kiểm tra quyền sở hữu (Ownership check): Nếu `conversation.userId !== req.user.id` $\rightarrow$ Trả `403 Forbidden` (`"You do not have access to this conversation"`).
+  - Tin nhắn trả về kèm đầy đủ metadata JSONB: `citations` (mảng trích dẫn), `safetyWarning` (cảnh báo hoặc null), `suggestedAction` (hành động gợi ý hoặc null).
 - **Response Errors:**
+  - `400 Bad Request`: `:id` không phải UUID hợp lệ.
+  - `401 Unauthorized`: Chưa đăng nhập.
   - `403 Forbidden`: Người dùng không sở hữu cuộc trò chuyện này.
   - `404 Not Found`: Cuộc trò chuyện không tồn tại.
 
@@ -494,48 +534,121 @@ Mỗi cuộc trò chuyện gắn liền với một phiên `conversations` thu�
 
 ### 4.4. Đổi tên tiêu đề cuộc hội thoại
 - **Method & Path:** `PATCH /api/v1/conversations/:id`
-- **Mô tả:** Khách hàng đổi tên tiêu đề cuộc trò chuyện cho dễ nhớ.
-- **Phân quyền:** `@UseGuards(JwtAuthGuard)`.
-- **Request Body Schema:**
+- **Mô tả:** Khách hàng hoặc quản trị viên đổi tên tiêu đề cuộc trò chuyện cho trực quan và dễ nhớ.
+- **Phân quyền & Xác thực:** `@UseGuards(JwtAuthGuard)`.
+- **Path Parameters:**
+  - `id`: `string (uuid)` — UUID của cuộc hội thoại.
+- **Request Body Schema (`UpdateConversationDto`):**
   ```json
   {
     "title": "Lỗi xả nước máy giặt LG phòng tắm"
   }
   ```
-- **Response Success (`200 OK`):** Đối tượng `ChatConversation` sau khi đổi tiêu đề.
+  *Validation Constraints:*
+  - `title`: `string`, bắt buộc, không được để trống, độ dài từ 1 đến 255 ký tự.
+- **Response Success (`200 OK`):**
+  ```json
+  {
+    "id": "f5d9472e-0a56-4b92-8051-54e7d97bfa92",
+    "userId": "c1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c",
+    "title": "Lỗi xả nước máy giặt LG phòng tắm",
+    "status": "active",
+    "productId": "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11",
+    "createdAt": "2026-11-11T08:00:00.000Z",
+    "updatedAt": "2026-11-11T08:30:00.000Z"
+  }
+  ```
+- **Validation & Authorization Rules:**
+  - Phải kiểm tra quyền sở hữu: Người dùng chỉ được sửa hội thoại của chính mình.
+- **Response Errors:**
+  - `400 Bad Request`: `title` rỗng hoặc vượt quá 255 ký tự.
+  - `401 Unauthorized`: Chưa đăng nhập.
+  - `403 Forbidden`: Không sở hữu hội thoại.
+  - `404 Not Found`: Hội thoại không tồn tại.
 
 ---
 
 ### 4.5. Xóa cuộc hội thoại
 - **Method & Path:** `DELETE /api/v1/conversations/:id`
-- **Mô tả:** Xóa vĩnh viễn cuộc hội thoại và tự động cascade xóa toàn bộ các tin nhắn (`chat_messages`) con.
-- **Phân quyền:** `@UseGuards(JwtAuthGuard)`.
-- **Response Success (`204 No Content`):** Rỗng.
+- **Mô tả:** Xóa vĩnh viễn cuộc hội thoại và tự động cascade xóa toàn bộ các tin nhắn (`chat_messages`) con nhờ ràng buộc khóa ngoại `ON DELETE CASCADE`.
+- **Phân quyền & Xác thực:** `@UseGuards(JwtAuthGuard)`.
+- **Path Parameters:**
+  - `id`: `string (uuid)` — UUID của cuộc hội thoại cần xóa.
+- **Request Body:** Không có.
+- **Response Success (`204 No Content`):** Body rỗng.
+- **Validation & Authorization Rules:**
+  - Chỉ chủ sở hữu (`conversation.userId === req.user.id`) mới có quyền xóa.
+- **Response Errors:**
+  - `401 Unauthorized`: Chưa đăng nhập.
+  - `403 Forbidden`: Cố tình xóa hội thoại của người khác.
+  - `404 Not Found`: Hội thoại không tồn tại.
 
 ---
 
 ## NHÓM 5: CHAT ĐA HỘI THOẠI STREAMING SSE (`ChatModule`)
 
-### 5.1. Luồng SSE Chat Đa Lượt & Proxy Zero-Buffering
-- **Method & Path:** `POST /api/v1/chat/stream`
-- **Mô tả:**
-  1. Frontend gửi tin nhắn mới kèm `conversation_id` (nếu có).
-  2. Nếu `conversation_id` rỗng hoặc không truyền, Backend tự tạo bản ghi `chat_conversations` mới với `title` lấy từ 50 ký tự đầu của `message`. Đồng thời Backend phát ngay sự kiện mở đầu:
-     `event: conversation_meta`
-     `data: {"conversation_id": "...", "title": "..."}`
-  3. Backend truy vấn **8-10 tin nhắn gần nhất** của `conversation_id` đó để đưa vào mảng `history`, sau đó gọi sang AI Service `POST /api/v1/chat/stream`.
-  4. LangGraph Agent kế thừa ngữ cảnh (model máy, mã lỗi từ các lượt trước) và kích hoạt MCP tools.
-  5. Backend pipe toàn bộ 5 khung sự kiện SSE chuẩn về Frontend không qua buffering (`X-Accel-Buffering: no`).
-  6. Khi sự kiện `event: done` xuất hiện, Backend lưu tin nhắn `assistant` kèm đầy đủ `citations`, `safety_warning`, `suggested_action` vào DB và cập nhật `conversations.updated_at = NOW()`.
+### 5.1. Luồng SSE Chat Đa Lượt & Proxy Zero-Buffering (`POST /api/v1/chat/stream`)
 
-- **Phân quyền:** `@UseGuards(JwtAuthGuard)` (`user`, `admin`).
+Endpoint phục vụ trải nghiệm chat thời gian thực với AI Agent qua giao thức Server-Sent Events (SSE). Đảm bảo tính nhất quán dữ liệu, chống tràn bộ nhớ và bảo toàn ngữ cảnh qua quy trình End-to-End:
+
+#### A. Trình tự Xử lý Chi tiết (Execution Sequence):
+1. **Xác thực User:** NestJS kiểm tra JWT Token qua `@UseGuards(JwtAuthGuard)`.
+2. **Quản lý Conversation:**
+   - Nếu `conversation_id` rỗng hoặc `null`: NestJS tự động tạo bản ghi `chat_conversations` mới với `title = message.slice(0, 50)`, gắn với `user_id = req.user.id`. Đồng thời thiết lập SSE headers và phát ngay sự kiện mở đầu xuống Frontend:
+     ```sse
+     event: conversation_meta
+     data: {"conversation_id": "<uuid>", "title": "<50 ký tự đầu>"}
+
+     ```
+   - Nếu `conversation_id` được truyền: Kiểm tra bản ghi tồn tại (`404 Not Found` nếu không có) và quyền sở hữu (`403 Forbidden` nếu `conversation.user_id !== req.user.id`).
+3. **Lưu Tin nhắn Người dùng (User Persistence):**
+   - NestJS lưu bản ghi `chat_messages` của người dùng (`sender = 'user'`, `content = message`, `citations = []`) vào PostgreSQL **trước khi gọi AI Service**. Thu được `current_user_message_id`.
+4. **Truy vấn Lịch sử Hội thoại (History Retrieval - Tối đa 9 Tin nhắn):**
+   - Truy vấn tối đa **9 tin nhắn gần nhất** trước đó của cuộc hội thoại, loại trừ tin nhắn hiện tại vừa lưu:
+     ```sql
+     SELECT id, sender, content, created_at
+     FROM chat_messages
+     WHERE conversation_id = :conversation_id
+       AND id != :current_user_message_id
+     ORDER BY created_at DESC, id DESC
+     LIMIT 9;
+     ```
+   - Đảo ngược danh sách kết quả về thứ tự thời gian cũ $\rightarrow$ mới.
+   - Chuyển đổi định dạng thành mảng `history: [{ role: "user" | "assistant", content: "..." }]`.
+5. **Gọi Sang AI Service (Upstream Request):**
+   - Gọi `POST http://ai-service:8000/api/v1/chat/stream` với payload:
+     ```json
+     {
+       "conversation_id": "<uuid>",
+       "history": [ ...tối đa 9 messages... ],
+       "query": "Câu hỏi hiện tại"
+     }
+     ```
+   - Câu hỏi hiện tại (`query`) được tính là tin nhắn thứ 10. Tổng số messages nạp vào LangGraph Agent State luôn $\le 10$.
+6. **Proxy SSE & Parse Ranh giới Frame:**
+   - **Quy tắc bắt buộc:** Một network chunk không nhất thiết tương ứng một SSE event hoàn chỉnh. NestJS duy trì buffer và parse các sự kiện theo ranh giới `\n\n`.
+   - Ngay khi nhận được từng frame hợp lệ, NestJS chuyển tiếp ngay xuống Frontend với header `X-Accel-Buffering: no` (Zero-buffering, TTFT < 2s).
+   - Trong quá trình stream, NestJS tích lũy `token` thành chuỗi câu trả lời hoàn chỉnh `accumulatedContent`, đồng thời thu thập các mảng metadata `citations`, `safety_warning`, `suggested_action`.
+7. **Lưu Trữ Bất Đồng Bộ Tin Nhắn Assistant & Phát `done`:**
+   - Khi nhận `event: done` từ AI Service:
+     - NestJS **tạm dừng, chưa gửi `done` xuống Frontend**.
+     - Thực hiện ghi DB bất đồng bộ: Tạo 1 bản ghi `chat_messages` (`sender = 'assistant'`, `content = accumulatedContent`, `citations`, `safety_warning`, `suggested_action`).
+     - Cập nhật `chat_conversations.updated_at = NOW()`.
+     - Chờ thao tác persistence thành công $\rightarrow$ Phát sự kiện `event: done` xuống Frontend và đóng luồng `res.end()`.
+     - *Nếu lưu DB thất bại:* Ghi log lỗi và phát `event: error\ndata: {"message": "Lưu tin nhắn thất bại"}\n\n`, **tuyệt đối không phát `done` thành công**.
+8. **Kiểm soát Giao dịch & Concurrency:**
+   - Tuyệt đối không giữ mở database transaction trong toàn bộ thời gian chờ LLM stream.
+   - Frontend khóa ô nhập tin nhắn trong khi đang nhận stream (chỉ cho phép 1 turn tích cực tại một thời điểm trên một conversation).
+   - Nếu client ngắt kết nối (`req.on('close')`), NestJS kích hoạt `AbortController` hủy upstream request sang AI Service.
+
+- **Phân quyền & Xác thực:** `@UseGuards(JwtAuthGuard)` (`user`, `admin`).
 - **Request Headers:**
   ```http
   Authorization: Bearer <JWT_TOKEN>
   Content-Type: application/json
   Accept: text/event-stream
   ```
-- **Request Body Schema:**
+- **Request Body Schema (`ChatStreamDto`):**
   ```json
   {
     "conversation_id": "f5d9472e-0a56-4b92-8051-54e7d97bfa92",
@@ -543,7 +656,7 @@ Mỗi cuộc trò chuyện gắn liền với một phiên `conversations` thu�
   }
   ```
   *Validation Constraints:*
-  - `conversation_id`: `string (uuid)`, tùy chọn.
+  - `conversation_id`: `string (uuid)`, tùy chọn (nếu null/rỗng $\rightarrow$ tự tạo mới).
   - `message`: `string`, bắt buộc, độ dài từ 1 đến 4,000 ký tự.
 
 - **Response Headers:**
@@ -554,7 +667,7 @@ Mỗi cuộc trò chuyện gắn liền với một phiên `conversations` thu�
   X-Accel-Buffering: no
   ```
 
-- **Quy cách 5 khung sự kiện SSE chuẩn (Wire Format):**
+- **Quy cách Chuỗi Sự Kiện SSE Chuẩn (Wire Format):**
 
 ```sse
 event: conversation_meta
@@ -776,14 +889,18 @@ data: {"message": "Dịch vụ AI đang quá tải, vui lòng thử lại sau gi
 ---
 
 ### 7.4. Internal AI Chat Stream (LangGraph ReAct Node)
-- **Method & Path:** `POST /api/v1/chat/stream`
-- **Mô tả:** Nhận câu hỏi mới nhất kèm **8-10 tin nhắn gần nhất** trong `history`, nạp vào LangGraph Workflow. Agent ReAct kích hoạt 4 MCP Tools, thực hiện Hybrid Search RRF và phát SSE trực tiếp.
+- **Method & Path:** `POST /api/v1/chat/stream` (hoặc `POST /chat/stream` nội bộ container `ai-service:8000`)
+- **Mô tả:** Endpoint xử lý hội thoại thông minh nội bộ giữa NestJS Backend và FastAPI AI Service. Nhận câu hỏi mới nhất (`query`) kèm tối đa 9 tin nhắn trước đó (`history`). LangGraph Agent nạp vào `GraphState` (tổng số messages $\le 10$), thực hiện NLU/Query Rewriting, kích hoạt 4 MCP Tools, thực hiện Hybrid Search RRF và stream trực tiếp 5 sự kiện SSE nghiệp vụ.
+- **Nguyên tắc cốt lõi:**
+  - AI Service **hoàn toàn Stateless** đối với phiên hội thoại: AI Service không tự ý truy cập database của NestJS để lấy lịch sử chat.
+  - NestJS chịu trách nhiệm duy nhất (Single Source of Truth) trong việc truy vấn và cung cấp danh sách `history`.
+  - Giới hạn Context: `history` tối đa **9 phần tử** + `query` là phần tử **thứ 10** = Context tối đa 10 messages trong LangChain State.
+  - AI Service chỉ phát 5 sự kiện nghiệp vụ (`token`, `citation`, `safety_warning`, `suggested_action`, `done`) và sự kiện `error`. Tuyệt đối không phát `conversation_meta` (sự kiện này do NestJS quản lý).
+
 - **Request Body Schema (`ChatStreamRequest`):**
   ```json
   {
     "conversation_id": "f5d9472e-0a56-4b92-8051-54e7d97bfa92",
-    "message": "Máy vẫn báo lỗi OE sau khi đã tháo vệ sinh lưới lọc",
-    "product_model": "T2310VBTN",
     "history": [
       {
         "role": "user",
@@ -793,10 +910,44 @@ data: {"message": "Dịch vụ AI đang quá tải, vui lòng thử lại sau gi
         "role": "assistant",
         "content": "Lỗi OE là lỗi xả nước. Bạn hãy kiểm tra lưới lọc cặn ở góc dưới bên phải máy."
       }
-    ]
+    ],
+    "query": "Tôi đã vệ sinh lưới lọc cặn rồi nhưng máy vẫn tiếp tục kêu tít tít và báo lỗi OE"
   }
   ```
-- **SSE Streams:** Phát các event chuẩn `token`, `citation`, `safety_warning`, `suggested_action`, `done`.
+
+- **Mô tả chi tiết các trường dữ liệu (Field Definitions):**
+  - `conversation_id`: `string (uuid) | null` — UUID của phiên hội thoại phục vụ telemetry/tracing logs (không dùng để query DB).
+  - `history`: `list[ChatHistoryMessage]` — Danh sách tối đa **9 tin nhắn** gần nhất trước đó của cuộc hội thoại, sắp xếp theo thứ tự thời gian cũ $\rightarrow$ mới. Không bao gồm câu hỏi hiện tại. Mỗi item chỉ gồm `role` (`"user"` hoặc `"assistant"`) và `content` (`string`).
+  - `query`: `string` — Câu hỏi hiện tại của người dùng (tính là message thứ 10), độ dài từ 1 đến 4,000 ký tự.
+
+- **Pydantic Schema Chuẩn:**
+  ```python
+  class ChatHistoryMessage(BaseModel):
+      role: Literal["user", "assistant"]
+      content: str = Field(..., min_length=1, description="Nội dung tin nhắn")
+
+  class ChatStreamRequest(BaseModel):
+      conversation_id: str | None = Field(default=None, description="UUID phiên hội thoại để trace log")
+      history: list[ChatHistoryMessage] = Field(
+          default_factory=list,
+          max_length=9,
+          description="Tối đa 9 messages lịch sử theo thứ tự cũ -> mới (loại trừ query hiện tại)",
+      )
+      query: str = Field(
+          ...,
+          min_length=1,
+          max_length=4000,
+          description="Câu hỏi hiện tại của người dùng (tính là message thứ 10)",
+      )
+  ```
+
+- **5 Khung Sự kiện SSE Nghiệp Vụ Phát ra từ AI Service:**
+  1. `event: token` $\rightarrow$ `data: {"content": "<từng token từ LLM>"}`
+  2. `event: citation` $\rightarrow$ `data: {"citations": [{"file_name": "...", "page_number": 18, "doc_type": "manual", "section_title": "...", "snippet": "..."}]}`
+  3. `event: safety_warning` $\rightarrow$ `data: {"safety_warning": "<cảnh báo an toàn ngắt điện / khóa van>"}`
+  4. `event: suggested_action` $\rightarrow$ `data: {"action": "create_ticket", "payload": {"product_model": "...", "error_code": "...", "issue_summary": "...", "mcp_tool_logs": [...]}}`
+  5. `event: done` $\rightarrow$ `data: {"status": "completed"}`
+  6. *(Khi có lỗi)* `event: error` $\rightarrow$ `data: {"message": "<chi tiết lỗi>"}`
 
 ---
 

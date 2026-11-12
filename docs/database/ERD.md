@@ -60,6 +60,7 @@ erDiagram
         uuid id PK
         uuid user_id FK
         uuid product_id FK "nullable"
+        varchar title "default 'Cuộc trò chuyện mới'"
         chat_conversations_status_enum status
         timestamp created_at
         timestamp updated_at
@@ -71,7 +72,8 @@ erDiagram
         chat_messages_sender_enum sender
         text content
         jsonb citations "default '[]'"
-        text safety_warning
+        text safety_warning "nullable"
+        jsonb suggested_action "nullable: { action, payload }"
         timestamp created_at
     }
 
