@@ -131,6 +131,10 @@ export class ChatController {
       }
 
       if (!aiResponse.body) {
+        this.logger.error('AI service returned 200 without a response body');
+        res.write(
+          'event: error\ndata: {"message":"Dịch vụ AI đang quá tải, vui lòng thử lại sau giây lát."}\n\n',
+        );
         res.end();
         return;
       }

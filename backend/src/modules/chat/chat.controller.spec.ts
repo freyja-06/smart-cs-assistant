@@ -287,6 +287,25 @@ describe('ChatController', () => {
       expect(res.end).toHaveBeenCalled();
     });
 
+    it('AI service 200 without a body -> an error event then stream ends', async () => {
+      const res = createMockResponse();
+
+      mockService.getOrCreateConversation.mockResolvedValue({
+        conversation: { id: 'conv-1', title: 'T' },
+        isNew: false,
+      });
+      mockService.saveUserMessageAndGetHistory.mockResolvedValue([]);
+      mockService.callAiStream.mockResolvedValue({ ok: true, status: 200, body: null });
+
+      await controller.stream(mockUser, { message: 'Hello' }, res as any);
+
+      expect(res.writes).toContain(
+        'event: error\ndata: {"message":"Dịch vụ AI đang quá tải, vui lòng thử lại sau giây lát."}\n\n',
+      );
+      expect(res.end).toHaveBeenCalled();
+      expect(mockService.relayAiStream).not.toHaveBeenCalled();
+    });
+
     it('client close on pending response (res.writableFinished=false) aborts the AI request', async () => {
       const res = createMockResponse();
 
