@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { FindOptionsWhere, Not, Repository } from 'typeorm';
@@ -11,14 +11,33 @@ import {
 import type { JwtUser } from '../auth/auth.types.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { ChatStreamDto } from './dto/index.js';
+import { parseSseStream, SseStreamInput } from '../../common/sse.js';
 
 export interface ChatHistoryItem {
   role: 'user' | 'assistant';
   content: string;
 }
 
+export interface SaveAssistantMessageParams {
+  conversationId: string;
+  content: string;
+  citations?: Record<string, unknown>[];
+  safetyWarning?: string | null;
+  suggestedAction?: Record<string, unknown> | null;
+}
+
+export interface RelayAiStreamOptions {
+  conversationId: string;
+  body: SseStreamInput;
+  write: (frame: string) => void;
+  end?: () => void;
+  signal?: AbortSignal;
+}
+
 @Injectable()
 export class ChatService {
+  private readonly logger = new Logger(ChatService.name);
+
   constructor(
     @InjectRepository(ChatConversation)
     private readonly conversationRepository: Repository<ChatConversation>,
@@ -128,5 +147,106 @@ export class ChatService {
       }),
       signal,
     });
+  }
+
+  async saveAssistantMessage(
+    params: SaveAssistantMessageParams,
+  ): Promise<ChatMessage> {
+    return this.conversationRepository.manager.transaction(
+      async (manager) => {
+        const assistantMessage = manager.create(ChatMessage, {
+          conversationId: params.conversationId,
+          sender: ChatSender.ASSISTANT,
+          content: params.content,
+          citations: params.citations ?? [],
+          safetyWarning: params.safetyWarning ?? null,
+          suggestedAction: params.suggestedAction ?? null,
+        });
+        const saved = await manager.save(ChatMessage, assistantMessage);
+        await manager.update(ChatConversation, params.conversationId, {
+          updatedAt: new Date(),
+        });
+        return saved;
+      },
+    );
+  }
+
+  async relayAiStream(options: RelayAiStreamOptions): Promise<void> {
+    const { conversationId, body, write, end, signal } = options;
+
+    if (signal?.aborted) {
+      return;
+    }
+
+    let accumulatedContent = '';
+    let citations: Record<string, unknown>[] = [];
+    let safetyWarning: string | null = null;
+    let suggestedAction: Record<string, unknown> | null = null;
+    let completed = false;
+    let hasError = false;
+
+    for await (const frame of parseSseStream(body)) {
+      if (signal?.aborted) {
+        return;
+      }
+
+      const { event, data } = frame;
+
+      if (event === 'token') {
+        accumulatedContent += data?.content ?? '';
+        write(`event: token\ndata: ${JSON.stringify(data)}\n\n`);
+      } else if (event === 'citation') {
+        if (Array.isArray(data?.citations)) {
+          citations = data.citations;
+        }
+        write(`event: citation\ndata: ${JSON.stringify(data)}\n\n`);
+      } else if (event === 'safety_warning') {
+        safetyWarning = data?.safety_warning ?? null;
+        write(`event: safety_warning\ndata: ${JSON.stringify(data)}\n\n`);
+      } else if (event === 'suggested_action') {
+        suggestedAction = data;
+        write(`event: suggested_action\ndata: ${JSON.stringify(data)}\n\n`);
+      } else if (event === 'error') {
+        hasError = true;
+        write(`event: error\ndata: ${JSON.stringify(data)}\n\n`);
+        end?.();
+        return;
+      } else if (event === 'done') {
+        completed = true;
+        try {
+          await this.saveAssistantMessage({
+            conversationId,
+            content: accumulatedContent,
+            citations,
+            safetyWarning,
+            suggestedAction,
+          });
+          if (signal?.aborted) {
+            return;
+          }
+          write('event: done\ndata: {"status":"completed"}\n\n');
+          end?.();
+        } catch (saveErr) {
+          this.logger.error(`Failed to save assistant message: ${saveErr}`);
+          if (signal?.aborted) {
+            return;
+          }
+          write('event: error\ndata: {"message":"Lưu tin nhắn thất bại"}\n\n');
+          end?.();
+        }
+        return;
+      }
+    }
+
+    if (signal?.aborted) {
+      return;
+    }
+
+    if (!completed && !hasError) {
+      write(
+        'event: error\ndata: {"message":"Dịch vụ AI đang quá tải, vui lòng thử lại sau giây lát."}\n\n',
+      );
+      end?.();
+    }
   }
 }

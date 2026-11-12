@@ -34,6 +34,15 @@ describe('ChatService', () => {
     create: ReturnType<typeof vi.fn>;
     save: ReturnType<typeof vi.fn>;
     update: ReturnType<typeof vi.fn>;
+    manager: {
+      transaction: ReturnType<typeof vi.fn>;
+    };
+  };
+
+  let mockTransactionalManager: {
+    create: ReturnType<typeof vi.fn>;
+    save: ReturnType<typeof vi.fn>;
+    update: ReturnType<typeof vi.fn>;
   };
 
   let mockMessageRepo: {
@@ -58,6 +67,15 @@ describe('ChatService', () => {
     mockFetch = vi.fn();
     globalThis.fetch = mockFetch;
 
+    mockTransactionalManager = {
+      create: vi.fn((_entity, data) => ({
+        id: 'msg-assistant-uuid',
+        ...data,
+      })),
+      save: vi.fn((_entity, data) => Promise.resolve(data)),
+      update: vi.fn().mockResolvedValue({ affected: 1 }),
+    };
+
     mockConversationRepo = {
       create: vi.fn((data) => ({
         id: 'conv-new-uuid',
@@ -65,6 +83,9 @@ describe('ChatService', () => {
       })),
       save: vi.fn((conv) => Promise.resolve({ id: 'conv-new-uuid', ...conv })),
       update: vi.fn().mockResolvedValue({ affected: 1 }),
+      manager: {
+        transaction: vi.fn(async (cb) => cb(mockTransactionalManager)),
+      },
     };
 
     mockMessageRepo = {
@@ -323,6 +344,251 @@ describe('ChatService', () => {
         history: [{ role: 'user', content: 'Trước đó' }],
         query: queryMessage,
       });
+    });
+  });
+
+  describe('relayAiStream', () => {
+    async function* makeStream(frames: string[]) {
+      for (const frame of frames) {
+        yield frame;
+      }
+    }
+
+    it('relays tokens + citation + safety_warning + suggested_action + done; persists assistant message before done', async () => {
+      const writes: string[] = [];
+      const endFn = vi.fn();
+
+      const frames = [
+        'event: token\ndata: {"content":"Chào"}\n\n',
+        'event: token\ndata: {"content":" bạn!"}\n\n',
+        'event: citation\ndata: {"citations":[{"file_name":"HDSD.pdf","page_number":5}]}\n\n',
+        'event: safety_warning\ndata: {"safety_warning":"Rút phích cắm trước khi sửa"}\n\n',
+        'event: suggested_action\ndata: {"action":"create_ticket","payload":{"model":"WM1"}}\n\n',
+        'event: done\ndata: {"status":"completed"}\n\n',
+      ];
+
+      await service.relayAiStream({
+        conversationId: 'conv-test-123',
+        body: makeStream(frames),
+        write: (f) => writes.push(f),
+        end: endFn,
+      });
+
+      // 4 kinds of frames forwarded in order, then done LAST
+      expect(writes).toEqual([
+        'event: token\ndata: {"content":"Chào"}\n\n',
+        'event: token\ndata: {"content":" bạn!"}\n\n',
+        'event: citation\ndata: {"citations":[{"file_name":"HDSD.pdf","page_number":5}]}\n\n',
+        'event: safety_warning\ndata: {"safety_warning":"Rút phích cắm trước khi sửa"}\n\n',
+        'event: suggested_action\ndata: {"action":"create_ticket","payload":{"model":"WM1"}}\n\n',
+        'event: done\ndata: {"status":"completed"}\n\n',
+      ]);
+      expect(endFn).toHaveBeenCalledTimes(1);
+
+      // Verify transaction save
+      expect(mockConversationRepo.manager.transaction).toHaveBeenCalledTimes(1);
+      expect(mockTransactionalManager.create).toHaveBeenCalledWith(
+        ChatMessage,
+        {
+          conversationId: 'conv-test-123',
+          sender: ChatSender.ASSISTANT,
+          content: 'Chào bạn!',
+          citations: [{ file_name: 'HDSD.pdf', page_number: 5 }],
+          safetyWarning: 'Rút phích cắm trước khi sửa',
+          suggestedAction: {
+            action: 'create_ticket',
+            payload: { model: 'WM1' },
+          },
+        },
+      );
+      expect(mockTransactionalManager.save).toHaveBeenCalled();
+      expect(mockTransactionalManager.update).toHaveBeenCalledWith(
+        ChatConversation,
+        'conv-test-123',
+        {
+          updatedAt: expect.any(Date),
+        },
+      );
+    });
+
+    it('done is written only after the save resolved', async () => {
+      const writes: string[] = [];
+      let resolveSave!: () => void;
+      const savePromise = new Promise<any>((resolve) => {
+        resolveSave = resolve;
+      });
+
+      mockTransactionalManager.save.mockImplementation(() => savePromise);
+
+      const frames = [
+        'event: token\ndata: {"content":"Data"}\n\n',
+        'event: done\ndata: {"status":"completed"}\n\n',
+      ];
+
+      const relayPromise = service.relayAiStream({
+        conversationId: 'conv-delayed',
+        body: makeStream(frames),
+        write: (f) => writes.push(f),
+      });
+
+      // Allow microtasks to execute up to the save point
+      await new Promise((r) => setTimeout(r, 10));
+
+      // Before save resolved, done MUST NOT be in writes
+      expect(writes).toEqual(['event: token\ndata: {"content":"Data"}\n\n']);
+
+      // Resolve the save
+      resolveSave();
+      await relayPromise;
+
+      // After save resolved, done frame is written
+      expect(writes).toContain('event: done\ndata: {"status":"completed"}\n\n');
+    });
+
+    it('save rejects -> client gets error "Lưu tin nhắn thất bại", no done', async () => {
+      const writes: string[] = [];
+      const endFn = vi.fn();
+      mockConversationRepo.manager.transaction.mockRejectedValue(
+        new Error('Database connection lost'),
+      );
+
+      const frames = [
+        'event: token\ndata: {"content":"Hi"}\n\n',
+        'event: done\ndata: {"status":"completed"}\n\n',
+      ];
+
+      await service.relayAiStream({
+        conversationId: 'conv-fail',
+        body: makeStream(frames),
+        write: (f) => writes.push(f),
+        end: endFn,
+      });
+
+      expect(writes).toContain(
+        'event: error\ndata: {"message":"Lưu tin nhắn thất bại"}\n\n',
+      );
+      expect(writes).not.toContain('event: done\ndata: {"status":"completed"}\n\n');
+      expect(endFn).toHaveBeenCalled();
+    });
+
+    it('AI error frame -> forwarded, nothing saved, no done', async () => {
+      const writes: string[] = [];
+      const endFn = vi.fn();
+
+      const frames = [
+        'event: token\ndata: {"content":"Starting"}\n\n',
+        'event: error\ndata: {"message":"AI internal failure"}\n\n',
+      ];
+
+      await service.relayAiStream({
+        conversationId: 'conv-err',
+        body: makeStream(frames),
+        write: (f) => writes.push(f),
+        end: endFn,
+      });
+
+      expect(writes).toEqual([
+        'event: token\ndata: {"content":"Starting"}\n\n',
+        'event: error\ndata: {"message":"AI internal failure"}\n\n',
+      ]);
+      expect(mockConversationRepo.manager.transaction).not.toHaveBeenCalled();
+      expect(writes).not.toContain('event: done\ndata: {"status":"completed"}\n\n');
+      expect(endFn).toHaveBeenCalled();
+    });
+
+    it('stream ends without done -> error, nothing saved', async () => {
+      const writes: string[] = [];
+      const endFn = vi.fn();
+
+      const frames = [
+        'event: token\ndata: {"content":"Incomplete answer..."}\n\n',
+      ];
+
+      await service.relayAiStream({
+        conversationId: 'conv-incomplete',
+        body: makeStream(frames),
+        write: (f) => writes.push(f),
+        end: endFn,
+      });
+
+      expect(writes).toEqual([
+        'event: token\ndata: {"content":"Incomplete answer..."}\n\n',
+        'event: error\ndata: {"message":"Dịch vụ AI đang quá tải, vui lòng thử lại sau giây lát."}\n\n',
+      ]);
+      expect(mockConversationRepo.manager.transaction).not.toHaveBeenCalled();
+      expect(endFn).toHaveBeenCalled();
+    });
+
+    it('unknown event (timing) not forwarded', async () => {
+      const writes: string[] = [];
+
+      const frames = [
+        'event: timing\ndata: {"duration_ms":340}\n\n',
+        'event: token\ndata: {"content":"OK"}\n\n',
+        'event: done\ndata: {"status":"completed"}\n\n',
+      ];
+
+      await service.relayAiStream({
+        conversationId: 'conv-timing',
+        body: makeStream(frames),
+        write: (f) => writes.push(f),
+      });
+
+      expect(writes).toEqual([
+        'event: token\ndata: {"content":"OK"}\n\n',
+        'event: done\ndata: {"status":"completed"}\n\n',
+      ]);
+      expect(writes.some((w) => w.includes('timing'))).toBe(false);
+    });
+
+    it('aborted mid-stream -> nothing saved, stops writing', async () => {
+      const writes: string[] = [];
+      const abortController = new AbortController();
+
+      async function* streamWithAbort() {
+        yield 'event: token\ndata: {"content":"First"}\n\n';
+        abortController.abort();
+        yield 'event: token\ndata: {"content":"Second"}\n\n';
+        yield 'event: done\ndata: {"status":"completed"}\n\n';
+      }
+
+      await service.relayAiStream({
+        conversationId: 'conv-aborted',
+        body: streamWithAbort(),
+        write: (f) => writes.push(f),
+        signal: abortController.signal,
+      });
+
+      expect(writes).toEqual(['event: token\ndata: {"content":"First"}\n\n']);
+      expect(mockConversationRepo.manager.transaction).not.toHaveBeenCalled();
+    });
+
+    it('metadata missing -> saved with citations: [], safetyWarning: null, suggestedAction: null', async () => {
+      const writes: string[] = [];
+
+      const frames = [
+        'event: token\ndata: {"content":"No metadata"}\n\n',
+        'event: done\ndata: {"status":"completed"}\n\n',
+      ];
+
+      await service.relayAiStream({
+        conversationId: 'conv-no-meta',
+        body: makeStream(frames),
+        write: (f) => writes.push(f),
+      });
+
+      expect(mockTransactionalManager.create).toHaveBeenCalledWith(
+        ChatMessage,
+        {
+          conversationId: 'conv-no-meta',
+          sender: ChatSender.ASSISTANT,
+          content: 'No metadata',
+          citations: [],
+          safetyWarning: null,
+          suggestedAction: null,
+        },
+      );
+      expect(writes).toContain('event: done\ndata: {"status":"completed"}\n\n');
     });
   });
 });

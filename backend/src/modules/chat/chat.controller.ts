@@ -14,9 +14,6 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import type { Response } from 'express';
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
-import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import type { JwtUser } from '../auth/auth.types.js';
@@ -138,21 +135,21 @@ export class ChatController {
         return;
       }
 
-      // TODO(T3.4): Temporary passthrough until SSE frame parser and persistence are added in T3.4
-      try {
-        const nodeStream = Readable.fromWeb(
-          aiResponse.body as WebReadableStream,
-        );
-        await pipeline(nodeStream, res, { end: false });
-      } catch (pipeErr) {
-        if (!abortController.signal.aborted) {
-          this.logger.error(`Pipeline stream error: ${pipeErr}`);
-        }
-      } finally {
-        if (!res.writableEnded) {
-          res.end();
-        }
-      }
+      await this.chatService.relayAiStream({
+        conversationId: conversation.id,
+        body: aiResponse.body,
+        write: (frame) => {
+          if (!res.writableEnded && !abortController.signal.aborted) {
+            res.write(frame);
+          }
+        },
+        end: () => {
+          if (!res.writableEnded) {
+            res.end();
+          }
+        },
+        signal: abortController.signal,
+      });
     } catch (err) {
       if (abortController.signal.aborted) {
         return;

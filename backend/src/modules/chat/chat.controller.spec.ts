@@ -73,6 +73,8 @@ describe('ChatController', () => {
     getOrCreateConversation: vi.fn(),
     saveUserMessageAndGetHistory: vi.fn(),
     callAiStream: vi.fn(),
+    saveAssistantMessage: vi.fn(),
+    relayAiStream: vi.fn(),
   };
 
   function createMockResponse(): MockResponse {
@@ -86,6 +88,10 @@ describe('ChatController', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockService.saveAssistantMessage.mockResolvedValue({} as any);
+    mockService.relayAiStream.mockImplementation(async (opts) => {
+      await ChatService.prototype.relayAiStream.call(mockService, opts);
+    });
     service = mockService as unknown as ChatService;
     controller = new ChatController(service);
   });
