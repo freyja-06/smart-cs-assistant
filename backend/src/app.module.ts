@@ -9,6 +9,7 @@ import { AuthModule } from './modules/auth/auth.module.js';
 import { DocumentsModule } from './modules/documents/documents.module.js';
 import { ConversationsModule } from './modules/conversations/conversations.module.js';
 import { ChatModule } from './modules/chat/chat.module.js';
+import { TicketsModule } from './modules/tickets/tickets.module.js';
 import { ENTITIES } from './entities/index.js';
 
 @Module({
@@ -34,6 +35,7 @@ import { ENTITIES } from './entities/index.js';
     DocumentsModule,
     ConversationsModule,
     ChatModule,
+    TicketsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
