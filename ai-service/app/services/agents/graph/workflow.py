@@ -112,12 +112,13 @@ async def _prepare_context_node(state: ProcessState) -> dict:
 
 
 def _create_agent_call_node(settings: Settings):
-    """Factory tạo node agent_call với bind tools."""
-    llm = _create_llm(settings)
-    tools = _build_llm_tools()
-    llm_with_tools = llm.bind_tools(tools) if tools else llm
+    """Factory tạo node agent_call với bind tools (lazy loading LLM lúc invoke)."""
 
     async def _agent_call_node(state: ProcessState) -> dict:
+        llm = _create_llm(settings)
+        tools = _build_llm_tools()
+        llm_with_tools = llm.bind_tools(tools) if tools else llm
+
         metadata = dict(state.get("metadata") or {})
         round_count = metadata.get("tool_round_count", 0) + 1
         metadata["tool_round_count"] = round_count
