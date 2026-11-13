@@ -160,3 +160,31 @@ it('reports reader failure and releases the stream lock', async () => {
   expect(onError).toHaveBeenCalledTimes(1);
   expect(stream.locked).toBe(false);
 });
+
+it.each([null, undefined, {}, 'invalid'])('safely renders history when citations is %s', async citations => {
+  const { toChatViewMessage } = await import('./services/chat');
+  const message = { id: 'm', conversationId: 'c', sender: 'user', content: 'Hello', createdAt: '', citations, safetyWarning: null, suggestedAction: null };
+  // Deliberately exercise malformed runtime input despite the declared REST DTO.
+  const view = toChatViewMessage(message as unknown as import('./types/chat').ChatMessage);
+  expect(view.citations).toEqual([]);
+  expect(view.content).toBe('Hello');
+});
+it('accepts nullable optional metadata in SSE and history without losing valid citations', async () => {
+  const { toChatViewMessage } = await import('./services/chat');
+  const citation = { file_name: 'manual.pdf', page_number: 1, doc_type: 'manual', section_title: null, snippet: null };
+  const action = { action: 'create_ticket', payload: { product_model: 'LG', issue_description: 'Error', error_code: null, steps_already_tried: null } };
+  response('event: citation\ndata: ' + JSON.stringify({ citations: [citation] }) + '\n\nevent: suggested_action\ndata: ' + JSON.stringify(action) + '\n\n' + done);
+  const onCitation = vi.fn(); const onSuggestedAction = vi.fn(); const onError = vi.fn();
+  expect(await streamChatMessage(input, { onCitation, onSuggestedAction, onError })).toBe('completed');
+  expect(onError).not.toHaveBeenCalled();
+  expect(onCitation).toHaveBeenCalledWith({ citations: [citation] });
+  expect(onSuggestedAction).toHaveBeenCalledWith(action);
+  const view = toChatViewMessage({ id: 'm', conversationId: 'c', sender: 'assistant', content: '', createdAt: '', citations: [citation, {}], safetyWarning: null, suggestedAction: action });
+  expect(view.citations).toEqual([citation]);
+  expect(view.suggested_action).toEqual(action);
+});
+it('still rejects wrong optional field types instead of accepting malformed metadata', async () => {
+  const { isCitation, isSuggestedAction } = await import('./services/chat');
+  expect(isCitation({ file_name: 'a.pdf', page_number: 1, doc_type: 'manual', snippet: 42 })).toBe(false);
+  expect(isSuggestedAction({ action: 'create_ticket', payload: { product_model: 'LG', issue_description: 'Error', error_code: {} } })).toBe(false);
+});

@@ -1,3 +1,10 @@
+import { api } from '../lib/api';
+import { useAuthStore } from '../store/authStore';
+import { readEvents } from './chatSse';
+import type {
+  Conversation, ChatMessage, ChatViewMessage, Citation, SuggestedAction,
+  ChatStreamEvent, ChatStreamRequest, StreamChatOptions,
+} from '../types/chat';
 import { MOCK_CHAT_ENABLED } from '../lib/chatMode';
 import type { ChatTurn, ChatMetadata } from '../types/chat';
 
@@ -81,13 +88,6 @@ export function buildMockMetadata(history: ChatTurn[]): ChatMetadata {
   };
 }
 // Real REST and SSE transport. Ownership always comes from the existing JWT.
-import { api } from '../lib/api';
-import { useAuthStore } from '../store/authStore';
-import { readEvents } from './chatSse';
-import type {
-  Conversation, ChatMessage, ChatViewMessage, Citation, SuggestedAction,
-  ChatStreamEvent, ChatStreamRequest, StreamChatOptions,
-} from '../types/chat';
 export { readEvents } from './chatSse';
 
 export async function getConversations(signal?: AbortSignal): Promise<Conversation[]> {
@@ -110,21 +110,21 @@ const object = (value: unknown): value is Record<string, unknown> => !!value && 
 export function isCitation(value: unknown): value is Citation {
   return object(value) && typeof value.file_name === 'string' && Number.isInteger(value.page_number) &&
     Number(value.page_number) > 0 && typeof value.doc_type === 'string' &&
-    (value.section_title === undefined || typeof value.section_title === 'string') &&
-    (value.snippet === undefined || typeof value.snippet === 'string');
+    (value.section_title == null || typeof value.section_title === 'string') &&
+    (value.snippet == null || typeof value.snippet === 'string');
 }
 export function isSuggestedAction(value: unknown): value is SuggestedAction {
   if (!object(value) || value.action !== 'create_ticket' || !object(value.payload)) return false;
   const payload = value.payload;
   return typeof payload.product_model === 'string' && typeof payload.issue_description === 'string' &&
-    (payload.error_code === undefined || typeof payload.error_code === 'string') &&
-    (payload.steps_already_tried === undefined || typeof payload.steps_already_tried === 'string');
+    (payload.error_code == null || typeof payload.error_code === 'string') &&
+    (payload.steps_already_tried == null || typeof payload.steps_already_tried === 'string');
 }
 export function toChatViewMessage(message: ChatMessage): ChatViewMessage {
   return {
     id: message.id, conversationId: message.conversationId, role: message.sender, content: message.content,
     createdAt: message.createdAt, status: 'complete',
-    citations: message.citations.flatMap(value => isCitation(value) ? [value] : []),
+    citations: Array.isArray(message.citations) ? message.citations.flatMap(value => isCitation(value) ? [value] : []) : [],
     safety_warning: message.safetyWarning,
     suggested_action: isSuggestedAction(message.suggestedAction) ? message.suggestedAction : null,
   };

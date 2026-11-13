@@ -12,16 +12,16 @@ export interface Citation {
   file_name: string;
   page_number: number;
   doc_type: string;
-  section_title?: string;
-  snippet?: string;
+  section_title?: string | null;
+  snippet?: string | null;
 }
 export interface SuggestedAction {
   action: 'create_ticket';
   payload: {
     product_model: string;
-    error_code?: string;
+    error_code?: string | null;
     issue_description: string;
-    steps_already_tried?: string;
+    steps_already_tried?: string | null;
   };
 }
 /** SSE/UI metadata; REST exposes these as individual camelCase fields. */
