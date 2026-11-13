@@ -175,8 +175,8 @@ describe('ChatService', () => {
         'conv-user-1',
         otherUser.id,
       );
-      expect(mockMessageRepo.create).not.toHaveBeenCalled();
-      expect(mockMessageRepo.save).not.toHaveBeenCalled();
+      expect(mockConversationRepo.manager.transaction).not.toHaveBeenCalled();
+      expect(mockTransactionalManager.save).not.toHaveBeenCalled();
       expect(mockFetch).not.toHaveBeenCalled();
     });
 
@@ -198,8 +198,8 @@ describe('ChatService', () => {
         'non-existent-id',
         mockUser.id,
       );
-      expect(mockMessageRepo.create).not.toHaveBeenCalled();
-      expect(mockMessageRepo.save).not.toHaveBeenCalled();
+      expect(mockConversationRepo.manager.transaction).not.toHaveBeenCalled();
+      expect(mockTransactionalManager.save).not.toHaveBeenCalled();
       expect(mockFetch).not.toHaveBeenCalled();
     });
   });
@@ -214,16 +214,20 @@ describe('ChatService', () => {
         messageContent,
       );
 
-      expect(mockMessageRepo.create).toHaveBeenCalledWith({
+      // message insert and updatedAt bump happen in the same transaction
+      expect(mockConversationRepo.manager.transaction).toHaveBeenCalledTimes(1);
+      expect(mockTransactionalManager.create).toHaveBeenCalledWith(ChatMessage, {
         conversationId: convId,
         sender: ChatSender.USER,
         content: messageContent,
         citations: [],
       });
-      expect(mockMessageRepo.save).toHaveBeenCalled();
-      expect(mockConversationRepo.update).toHaveBeenCalledWith(convId, {
-        updatedAt: expect.any(Date),
-      });
+      expect(mockTransactionalManager.save).toHaveBeenCalled();
+      expect(mockTransactionalManager.update).toHaveBeenCalledWith(
+        ChatConversation,
+        convId,
+        { updatedAt: expect.any(Date) },
+      );
       expect(savedMessage.sender).toBe(ChatSender.USER);
       expect(savedMessage.citations).toEqual([]);
     });
@@ -232,7 +236,7 @@ describe('ChatService', () => {
       const convId = 'conv-history-test';
       const messageContent = 'Câu hỏi mới nhất';
 
-      mockMessageRepo.save.mockResolvedValue({
+      mockTransactionalManager.save.mockResolvedValue({
         id: 'msg-just-saved',
         conversationId: convId,
         sender: ChatSender.USER,
@@ -248,7 +252,7 @@ describe('ChatService', () => {
         messageContent,
       );
 
-      expect(mockMessageRepo.save).toHaveBeenCalled();
+      expect(mockTransactionalManager.save).toHaveBeenCalled();
       expect(mockMessageRepo.find).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {

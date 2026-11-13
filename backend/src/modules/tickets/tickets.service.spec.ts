@@ -31,10 +31,13 @@ describe('TicketsService', () => {
   let mockTicketRepo: {
     create: ReturnType<typeof vi.fn>;
     save: ReturnType<typeof vi.fn>;
-    count: ReturnType<typeof vi.fn>;
+    createQueryBuilder: ReturnType<typeof vi.fn>;
     findAndCount: ReturnType<typeof vi.fn>;
     metadata: any;
   };
+
+  // last ticket code of the day as returned by the max-sequence query (undefined = none yet)
+  let lastCodeQuery: { getRawOne: ReturnType<typeof vi.fn> };
 
   let mockProductRepo: {
     findOne: ReturnType<typeof vi.fn>;
@@ -45,6 +48,15 @@ describe('TicketsService', () => {
   };
 
   beforeEach(async () => {
+    lastCodeQuery = { getRawOne: vi.fn().mockResolvedValue(undefined) };
+    const queryBuilder = {
+      select: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      orderBy: vi.fn().mockReturnThis(),
+      addOrderBy: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      getRawOne: lastCodeQuery.getRawOne,
+    };
     mockTicketRepo = {
       create: vi.fn((data) => ({
         id: 'ticket-uuid-1234',
@@ -60,7 +72,7 @@ describe('TicketsService', () => {
           ...ticket,
         }),
       ),
-      count: vi.fn().mockResolvedValue(0),
+      createQueryBuilder: vi.fn(() => queryBuilder),
       findAndCount: vi.fn().mockResolvedValue([[], 0]),
       metadata: {
         uniques: [{ name: 'UQ_support_tickets_ticket_code', columns: [{ propertyName: 'ticketCode' }] }],
@@ -229,7 +241,7 @@ describe('TicketsService', () => {
     });
 
     it('ticketCode format TK-YYYYMMDD-001, second ticket same day -> -002', async () => {
-      mockTicketRepo.count.mockResolvedValueOnce(0);
+      lastCodeQuery.getRawOne.mockResolvedValueOnce(undefined);
 
       const first = await service.confirm(mockUser, {
         conversation_id: 'conv-uuid-1111',
@@ -239,7 +251,9 @@ describe('TicketsService', () => {
 
       expect(first.ticketCode).toMatch(/^TK-\d{8}-001$/);
 
-      mockTicketRepo.count.mockResolvedValueOnce(1);
+      lastCodeQuery.getRawOne.mockResolvedValueOnce({
+        ticketCode: first.ticketCode,
+      });
 
       const second = await service.confirm(mockUser, {
         conversation_id: 'conv-uuid-1111',
@@ -250,8 +264,28 @@ describe('TicketsService', () => {
       expect(second.ticketCode).toMatch(/^TK-\d{8}-002$/);
     });
 
-    it('retries up to 3 times on unique violation', async () => {
-      mockTicketRepo.count.mockResolvedValue(0);
+    it('next code follows the highest existing number, even with gaps', async () => {
+      lastCodeQuery.getRawOne.mockResolvedValueOnce({
+        ticketCode: 'TK-20261112-005',
+      });
+
+      const res = await service.confirm(mockUser, {
+        conversation_id: 'conv-uuid-1111',
+        subject: 'After a gap',
+        description: 'Desc',
+      });
+
+      expect(res.ticketCode).toMatch(/^TK-\d{8}-006$/);
+    });
+
+    it('retries on unique violation with the next free number, without skipping one', async () => {
+      // attempt 0: nothing today yet -> tries 001, but another request just took 001
+      // attempt 1: re-reads the max (001) -> 002, not 003
+      lastCodeQuery.getRawOne
+        .mockResolvedValueOnce(undefined)
+        .mockImplementationOnce(async () => ({
+          ticketCode: mockTicketRepo.save.mock.calls[0][0].ticketCode,
+        }));
 
       const queryError = new QueryFailedError('query', [], new Error('duplicate key'));
       (queryError as any).driverError = {
@@ -260,15 +294,7 @@ describe('TicketsService', () => {
       };
 
       // Fails on attempt 0, succeeds on attempt 1
-      mockTicketRepo.save
-        .mockRejectedValueOnce(queryError)
-        .mockResolvedValueOnce({
-          id: 'ticket-retry-success',
-          ticketCode: 'TK-20261112-002',
-          status: TicketStatus.OPEN,
-          subject: 'Retry ticket',
-          createdAt: new Date(),
-        });
+      mockTicketRepo.save.mockRejectedValueOnce(queryError);
 
       const res = await service.confirm(mockUser, {
         conversation_id: 'conv-uuid-1111',
@@ -276,8 +302,9 @@ describe('TicketsService', () => {
         description: 'Desc',
       });
 
-      expect(res.id).toBe('ticket-retry-success');
       expect(mockTicketRepo.save).toHaveBeenCalledTimes(2);
+      expect(mockTicketRepo.save.mock.calls[0][0].ticketCode).toMatch(/-001$/);
+      expect(res.ticketCode).toMatch(/^TK-\d{8}-002$/);
     });
   });
 
@@ -285,6 +312,7 @@ describe('TicketsService', () => {
     const sampleTickets = [
       {
         id: 't-1',
+        ticketCode: 'TK-20261112-001',
         conversationId: 'c-1',
         userId: mockUser.id,
         productModel: 'WM-1',
@@ -296,6 +324,7 @@ describe('TicketsService', () => {
       },
       {
         id: 't-2',
+        ticketCode: 'TK-20261112-002',
         conversationId: 'c-2',
         userId: 'other-user-uuid',
         productModel: 'AC-1',
@@ -321,6 +350,7 @@ describe('TicketsService', () => {
       expect(result.total).toBe(1);
       expect(result.data).toHaveLength(1);
       expect(result.data[0].userId).toBe(mockUser.id);
+      expect(result.data[0].ticketCode).toBe('TK-20261112-001');
     });
 
     it('admin sees all tickets across users', async () => {

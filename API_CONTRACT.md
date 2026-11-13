@@ -752,6 +752,7 @@ data: {"message": "Dịch vụ AI đang quá tải, vui lòng thử lại sau gi
     "data": [
       {
         "id": "e4a7c291-7d12-4c3e-9081-34b5f8910a34",
+        "ticketCode": "TK-20261111-001",
         "conversationId": "f5d9472e-0a56-4b92-8051-54e7d97bfa92",
         "userId": "c1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c",
         "productModel": "T2310VBTN",

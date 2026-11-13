@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { FindOptionsWhere, Like, Repository } from 'typeorm';
+import { FindOptionsWhere, Repository } from 'typeorm';
 import { Product, SupportTicket, TicketStatus, UserRole } from '../../entities/index.js';
 import type { JwtUser } from '../auth/auth.types.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
@@ -17,6 +17,7 @@ export interface ConfirmTicketResponse {
 
 export interface TicketListItem {
   id: string;
+  ticketCode: string;
   conversationId: string | null;
   userId: string;
   productModel: string | null;
@@ -87,12 +88,10 @@ export class TicketsService {
 
     for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
       try {
-        const count = await this.ticketRepository.count({
-          where: {
-            ticketCode: Like(`${prefix}%`),
-          },
-        });
-        const seq = String(count + 1 + attempt).padStart(3, '0');
+        const seq = String((await this.getLastSequence(prefix)) + 1).padStart(
+          3,
+          '0',
+        );
         const ticketCode = `${prefix}${seq}`;
 
         const ticket = this.ticketRepository.create({
@@ -138,6 +137,25 @@ export class TicketsService {
     throw lastError;
   }
 
+  /**
+   * Highest NNN already used for `TK-<date>-NNN` (0 if none). Based on the max,
+   * not a count, so gaps never make the next code collide with an existing one.
+   * Ordered by length first so 1000 sorts after 999.
+   */
+  private async getLastSequence(prefix: string): Promise<number> {
+    const last = await this.ticketRepository
+      .createQueryBuilder('t')
+      .select('t.ticketCode', 'ticketCode')
+      .where('t.ticketCode LIKE :pattern', { pattern: `${prefix}%` })
+      .orderBy('LENGTH(t.ticketCode)', 'DESC')
+      .addOrderBy('t.ticketCode', 'DESC')
+      .limit(1)
+      .getRawOne<{ ticketCode: string }>();
+    if (!last) return 0;
+    const seq = Number.parseInt(last.ticketCode.slice(prefix.length), 10);
+    return Number.isNaN(seq) ? 0 : seq;
+  }
+
   async list(
     user: JwtUser,
     query: ListTicketsDto,
@@ -163,6 +181,7 @@ export class TicketsService {
     return {
       data: tickets.map((t) => ({
         id: t.id,
+        ticketCode: t.ticketCode,
         conversationId: t.conversationId,
         userId: t.userId,
         productModel: t.productModel,
