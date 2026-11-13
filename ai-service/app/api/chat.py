@@ -139,7 +139,8 @@ async def chat_stream(
                 "data": json.dumps(timing_data),
             }
 
-            yield {"event": "done", "data": json.dumps({"status": "complete"})}
+            # Emit final done event to signal completion to backend and client
+            yield {"event": "done", "data": json.dumps({"status": "completed"})}
 
         except Exception as exc:
             yield {"event": "error", "data": json.dumps({"error": str(exc)})}
