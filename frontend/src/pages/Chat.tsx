@@ -8,10 +8,10 @@ import { getMessages, streamConversation, metadataFromEvent, type Conversation }
 import { useQueryClient } from '@tanstack/react-query';
 import ChatSidebar from '../components/chat/ChatSidebar';
 import { MOCK_CHAT_ENABLED } from '../lib/chatMode';
-import type { ChatMessage, ChatMetadata } from '../types/chat';
+import type { ChatViewMessage, ChatMetadata } from '../types/chat';
 import './Chat.css';
 
-const EMPTY_MESSAGES: ChatMessage[] = [];
+const EMPTY_MESSAGES: ChatViewMessage[] = [];
 const MAX_LENGTH = 2000;
 const prompts = [
   { icon: Wrench, title: 'Thiết bị đang báo lỗi', text: 'Máy giặt của tôi đang báo lỗi E10, cần cung cấp thông tin gì?' },

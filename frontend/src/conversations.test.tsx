@@ -11,10 +11,9 @@ beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 it('uses REST history only and restores metadata oldest first', async () => {
   const spy = vi.spyOn(api, 'get').mockResolvedValue({ data: [
-    { id: '2', role: 'assistant', content: 'Answer', created_at: '2026-11-12T10:01:00Z', citations: [{ file_name: 'manual.pdf', page_number: 2 }], safetyWarning: 'Warning', suggestedAction: { action: 'create_ticket' } },
-    { id: '1', role: 'user', content: 'Question', created_at: '2026-11-12T10:00:00Z' },
-  ] });
-  const messages = await service.getMessages('abc');
+    { id: '1', conversationId: 'abc', sender: 'user', content: 'Question', createdAt: '2026-11-12T10:00:00Z', citations: [], safetyWarning: null, suggestedAction: null },
+    { id: '2', conversationId: 'abc', sender: 'assistant', content: 'Answer', createdAt: '2026-11-12T10:01:00Z', citations: [{ file_name: 'manual.pdf', page_number: 2, doc_type: 'manual' }], safetyWarning: 'Warning', suggestedAction: { action: 'create_ticket', payload: { product_model: 'LG', issue_description: 'Error' } } },
+  ] });  const messages = await service.getMessages('abc');
   expect(spy).toHaveBeenCalledWith('/conversations/abc/messages', { signal: undefined });
   expect(messages.map(row => row.id)).toEqual(['1', '2']);
   expect(messages[1].safety_warning).toBe('Warning');
@@ -38,7 +37,7 @@ it('parses fragmented SSE without losing meta, unicode tokens or completion', as
   expect(events[1].data.content).toBe('Xin chào');
 });
 it('sends only the new message and nullable conversation ID to backend', async () => {
-  const fetcher = vi.fn().mockResolvedValue({ ok: true, status: 200, body: new ReadableStream({ start(controller) { controller.close(); } }) });
+  const fetcher = vi.fn().mockResolvedValue({ ok: true, status: 200, body: new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode('event: done\ndata: {"status":"completed"}\n\n')); controller.close(); } }) });
   vi.stubGlobal('fetch', fetcher);
   for await (const event of service.streamConversation('Hello', null, new AbortController().signal)) void event;
   const request = fetcher.mock.calls[0][1];

@@ -80,3 +80,149 @@ export function buildMockMetadata(history: ChatTurn[]): ChatMetadata {
     },
   };
 }
+// Real REST and SSE transport. Ownership always comes from the existing JWT.
+import { api } from '../lib/api';
+import { useAuthStore } from '../store/authStore';
+import { readEvents } from './chatSse';
+import type {
+  Conversation, ChatMessage, ChatViewMessage, Citation, SuggestedAction,
+  ChatStreamEvent, ChatStreamRequest, StreamChatOptions,
+} from '../types/chat';
+export { readEvents } from './chatSse';
+
+export async function getConversations(signal?: AbortSignal): Promise<Conversation[]> {
+  return (await api.get<Conversation[]>('/conversations', { signal })).data;
+}
+export async function createConversation(title?: string): Promise<Conversation> {
+  return (await api.post<Conversation>('/conversations', title === undefined ? {} : { title })).data;
+}
+export async function getMessages(conversationId: string, signal?: AbortSignal): Promise<ChatMessage[]> {
+  // Backend owns history querying and chronological ordering.
+  return (await api.get<ChatMessage[]>('/conversations/' + encodeURIComponent(conversationId) + '/messages', { signal })).data;
+}
+export async function renameConversation(conversationId: string, title: string): Promise<Conversation> {
+  return (await api.patch<Conversation>('/conversations/' + encodeURIComponent(conversationId), { title })).data;
+}
+export async function deleteConversation(conversationId: string): Promise<void> {
+  await api.delete('/conversations/' + encodeURIComponent(conversationId));
+}
+const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
+export function isCitation(value: unknown): value is Citation {
+  return object(value) && typeof value.file_name === 'string' && Number.isInteger(value.page_number) &&
+    Number(value.page_number) > 0 && typeof value.doc_type === 'string' &&
+    (value.section_title === undefined || typeof value.section_title === 'string') &&
+    (value.snippet === undefined || typeof value.snippet === 'string');
+}
+export function isSuggestedAction(value: unknown): value is SuggestedAction {
+  if (!object(value) || value.action !== 'create_ticket' || !object(value.payload)) return false;
+  const payload = value.payload;
+  return typeof payload.product_model === 'string' && typeof payload.issue_description === 'string' &&
+    (payload.error_code === undefined || typeof payload.error_code === 'string') &&
+    (payload.steps_already_tried === undefined || typeof payload.steps_already_tried === 'string');
+}
+export function toChatViewMessage(message: ChatMessage): ChatViewMessage {
+  return {
+    id: message.id, conversationId: message.conversationId, role: message.sender, content: message.content,
+    createdAt: message.createdAt, status: 'complete',
+    citations: message.citations.flatMap(value => isCitation(value) ? [value] : []),
+    safety_warning: message.safetyWarning,
+    suggested_action: isSuggestedAction(message.suggestedAction) ? message.suggestedAction : null,
+  };
+}
+export class ChatStreamError extends Error {
+  readonly code: 'http' | 'protocol' | 'server' | 'network';
+  readonly status?: number;
+  constructor(message: string, code: ChatStreamError['code'], status?: number) {
+    super(message); this.name = 'ChatStreamError'; this.code = code; this.status = status;
+  }
+}
+function parseEvent(event: string, data: Record<string, unknown>): ChatStreamEvent | null {
+  switch (event) {
+    case 'conversation_meta':
+      if (typeof data.conversation_id === 'string' && data.conversation_id && typeof data.title === 'string')
+        return { event, data: { conversation_id: data.conversation_id, title: data.title } };
+      break;
+    case 'token':
+      if (typeof data.content === 'string') return { event, data: { content: data.content } };
+      break;
+    case 'citation':
+      if (Array.isArray(data.citations) && data.citations.every(isCitation)) return { event, data: { citations: data.citations } };
+      break;
+    case 'safety_warning':
+      if (typeof data.safety_warning === 'string' || data.safety_warning === null) return { event, data: { safety_warning: data.safety_warning } };
+      break;
+    case 'suggested_action':
+      if (isSuggestedAction(data)) return { event, data };
+      break;
+    case 'done':
+      if (data.status === 'completed') return { event, data: { status: 'completed' } };
+      break;
+    case 'error':
+      return { event, data: { message: typeof data.message === 'string' ? data.message : 'Máy chủ không thể hoàn tất lượt chat.' } };
+    default:
+      return null; // Ignore extension events; they must never imply successful persistence.
+  }
+  throw new ChatStreamError('Payload không hợp lệ cho SSE event: ' + event, 'protocol');
+}
+/** Shared transport for callback clients and the existing generator-based Chat UI. */
+export async function* streamConversation(message: string, conversationId: string | null, signal: AbortSignal): AsyncGenerator<ChatStreamEvent> {
+  if (signal.aborted) return;
+  const token = useAuthStore.getState().token;
+  const response = await fetch((api.defaults.baseURL ?? '').replace(/\/$/, '') + '/chat/stream', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    body: JSON.stringify({ conversation_id: conversationId, message }),
+    signal,
+  });
+  if (signal.aborted) { await response.body?.cancel().catch(() => {}); return; }
+  if (!response.ok) {
+    if (response.status === 401 && token && useAuthStore.getState().token === token) useAuthStore.getState().logout();
+    await response.body?.cancel().catch(() => {});
+    throw new ChatStreamError('Không thể kết nối chat (HTTP ' + response.status + '). Vui lòng thử lại.', 'http', response.status);
+  }
+  if (!response.body) throw new ChatStreamError('Máy chủ không trả về nội dung stream.', 'protocol');
+  let completed = false;
+  for await (const frame of readEvents(response.body, signal)) {
+    if (signal.aborted) return;
+    const event = parseEvent(frame.event, frame.data);
+    if (!event) continue;
+    if (event.event === 'error') throw new ChatStreamError(event.data.message, 'server');
+    if (event.event === 'done') completed = true;
+    yield event;
+    if (completed) return; // done means NestJS has persisted the assistant reply.
+  }
+  if (!signal.aborted && !completed) throw new ChatStreamError('Kết nối kết thúc trước khi backend xác nhận lưu câu trả lời.', 'protocol');
+}
+/**
+ * Abort resolves as "aborted" without onError. Errors call onError once, or reject
+ * when no onError callback is supplied. onDone fires only for status=completed.
+ */
+export async function streamChatMessage(
+  request: ChatStreamRequest,
+  options: StreamChatOptions = {},
+): Promise<'completed' | 'aborted' | 'error'> {
+  const signals = [options.signal, options.abortController?.signal].filter((signal): signal is AbortSignal => !!signal);
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signals.forEach(signal => { signal.addEventListener('abort', abort, { once: true }); if (signal.aborted) abort(); });
+  try {
+    for await (const event of streamConversation(request.message, request.conversation_id, controller.signal)) {
+      if (controller.signal.aborted) return 'aborted';
+      switch (event.event) {
+        case 'conversation_meta': await options.onConversationMeta?.(event.data); break;
+        case 'token': await options.onToken?.(event.data); break;
+        case 'citation': await options.onCitation?.(event.data); break;
+        case 'safety_warning': await options.onSafetyWarning?.(event.data); break;
+        case 'suggested_action': await options.onSuggestedAction?.(event.data); break;
+        case 'done': await options.onDone?.(event.data); return 'completed';
+      }
+    }
+    return 'aborted';
+  } catch (cause) {
+    if (controller.signal.aborted) return 'aborted';
+    const error = cause instanceof Error ? cause : new ChatStreamError('Không thể đọc stream.', 'network');
+    if (!options.onError) throw error;
+    await options.onError(error);
+    return 'error';
+  } finally { signals.forEach(signal => signal.removeEventListener('abort', abort)); }
+}

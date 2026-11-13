@@ -5,11 +5,11 @@ import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import ChatExtras from './components/ChatExtras';
 import { buildMockMetadata } from './services/chat';
 import { useChatStore } from './store/chatStore';
-import type { ChatMessage } from './types/chat';
+import type { ChatViewMessage } from './types/chat';
 let root: Root;
 let container: HTMLDivElement;
 const metadata = buildMockMetadata([{ role: 'user', content: 'LG T2310VBTN báo E10' }]);
-const message: ChatMessage = { id: 'm', role: 'assistant', content: 'Test', status: 'complete', createdAt: '', ...metadata };
+const message: ChatViewMessage = { id: 'm', role: 'assistant', content: 'Test', status: 'complete', createdAt: '', ...metadata };
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value: function(this: HTMLDialogElement) { this.setAttribute('open', ''); } });

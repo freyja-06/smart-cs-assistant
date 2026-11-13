@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, useId } from 'react';
 import { AlertTriangle, FileText, Ticket, X } from 'lucide-react';
-import type { ChatMessage } from '../types/chat';
+import type { ChatViewMessage } from '../types/chat';
 
-type Citation = NonNullable<ChatMessage['citations']>[number];
+type Citation = NonNullable<ChatViewMessage['citations']>[number];
 function SourceDialog({ citation, onClose }: { citation: Citation; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
@@ -20,7 +20,7 @@ function SourceDialog({ citation, onClose }: { citation: Citation; onClose: () =
     <button className="secondary-button" type="button" onClick={onClose}>Đóng</button>
   </dialog>;
 }
-export default function ChatExtras({ message, demo = false }: { message: ChatMessage; demo?: boolean }) {
+export default function ChatExtras({ message, demo = false }: { message: ChatViewMessage; demo?: boolean }) {
   const [source, setSource] = useState<Citation | null>(null);
   const [decision, setDecision] = useState<'idle' | 'confirmed' | 'dismissed'>('idle');
   const suggestion = message.suggested_action;
