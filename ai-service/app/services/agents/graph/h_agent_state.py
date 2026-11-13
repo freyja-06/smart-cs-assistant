@@ -5,7 +5,7 @@ State schemas for LangGraph Agent.
 - ProcessState: Inner Workflow Subgraph State with add_messages reducer
 """
 
-from typing import Annotated, Any, Sequence, TypedDict
+from typing import Annotated, Any, TypedDict
 
 from langchain_core.messages import AnyMessage
 from langgraph.graph.message import add_messages

@@ -130,7 +130,9 @@ def _create_agent_call_node(settings: Settings):
         if hasattr(response, "usage_metadata") and response.usage_metadata:
             usage = dict(response.usage_metadata)
 
-        model_name = getattr(llm, "model_name", None) or getattr(llm, "model", "unknown")
+        model_name = getattr(llm, "model_name", None) or getattr(
+            llm, "model", "unknown"
+        )
         metadata["usage"] = usage
         metadata["model"] = model_name
         metadata["response_content"] = response.content
