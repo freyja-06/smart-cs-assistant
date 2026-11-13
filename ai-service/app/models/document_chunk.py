@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from app.config import FIXED_EMBEDDING_DIMENSION
 from app.core.database import Base
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import Column, DateTime, Integer, Text, func, text
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, Text, func, text
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR, UUID
 
 EMBEDDING_DIM = FIXED_EMBEDDING_DIMENSION
@@ -19,7 +19,12 @@ class DocumentChunk(Base):
     __tablename__ = "document_chunks"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    document_id = Column(UUID(as_uuid=True), nullable=True, index=True)
+    document_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("knowledge_documents.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
     chunk_index = Column(Integer, nullable=False, default=0, server_default=text("0"))
     content = Column(Text, nullable=False)
     # Cho phép NULL khi Backend vừa tách chunk thô nhưng AI Service chưa nhúng vector

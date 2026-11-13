@@ -111,6 +111,7 @@ async def test_ingest_endpoint_accepts_valid_uuid_document_id(client):
     """document_id hợp lệ vẫn được lưu và trả về dạng chuỗi UUID."""
     document_id = uuid.uuid4()
     mock_db = MagicMock()
+    mock_db.execute = AsyncMock()
     mock_db.commit = AsyncMock()
     mock_embedding_svc = AsyncMock()
     mock_embedding_svc.embed.return_value = {
