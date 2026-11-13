@@ -145,14 +145,16 @@ export class TicketsService {
   private async getLastSequence(prefix: string): Promise<number> {
     const last = await this.ticketRepository
       .createQueryBuilder('t')
-      .select('t.ticketCode', 'ticketCode')
-      .where('t.ticketCode LIKE :pattern', { pattern: `${prefix}%` })
-      .orderBy('LENGTH(t.ticketCode)', 'DESC')
-      .addOrderBy('t.ticketCode', 'DESC')
+      .select('t.ticket_code', 'ticketCode')
+      .where('t.ticket_code LIKE :pattern', { pattern: `${prefix}%` })
+      .orderBy('LENGTH(t.ticket_code)', 'DESC')
+      .addOrderBy('t.ticket_code', 'DESC')
       .limit(1)
-      .getRawOne<{ ticketCode: string }>();
+      .getRawOne<{ ticketCode?: string; ticketcode?: string }>();
     if (!last) return 0;
-    const seq = Number.parseInt(last.ticketCode.slice(prefix.length), 10);
+    const rawCode = last.ticketCode ?? last.ticketcode;
+    if (!rawCode) return 0;
+    const seq = Number.parseInt(rawCode.slice(prefix.length), 10);
     return Number.isNaN(seq) ? 0 : seq;
   }
 

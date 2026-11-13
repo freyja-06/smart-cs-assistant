@@ -182,7 +182,7 @@ class HAgentService(AgentService):
             raise
 
     async def stream(self, message: str, **kwargs: Any) -> AsyncIterator[str]:
-        """Stream tokens directly from the LLM (bypasses graph for SSE)."""
+        """Stream tokens directly from the LLM with prompt context & request params."""
         start = time.perf_counter()
 
         logger.info(
@@ -190,10 +190,34 @@ class HAgentService(AgentService):
             extra={"message_length": len(message)},
         )
 
-        # Get LLM instance via singleton factory
-        llm = _create_llm(self.settings)
+        history = kwargs.get("history") or []
+        model = kwargs.get("model")
+        temperature = kwargs.get("temperature")
+        product_model = kwargs.get("product_model")
 
-        async for chunk in llm.astream(message):
+        # Get LLM instance via factory with overrides
+        llm = _create_llm(self.settings, model=model, temperature=temperature)
+
+        # Build prompt context matching the graph's prepare_context_node
+        from app.services.agents.graph.workflow import _build_system_instruction
+        from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+
+        prompt_messages = [
+            SystemMessage(content=_build_system_instruction(product_model))
+        ]
+        for item in history:
+            role = item.get("role")
+            content = item.get("content", "")
+            if not content:
+                continue
+            if role == "user":
+                prompt_messages.append(HumanMessage(content=content))
+            elif role == "assistant":
+                prompt_messages.append(AIMessage(content=content))
+
+        prompt_messages.append(HumanMessage(content=message))
+
+        async for chunk in llm.astream(prompt_messages):
             if chunk.content:
                 yield chunk.content
 

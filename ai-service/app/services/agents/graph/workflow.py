@@ -119,18 +119,22 @@ async def _prepare_context_node(state: ProcessState) -> dict:
 
 
 def _create_agent_call_node(settings: Settings):
-    """Factory tạo node agent_call với bind tools (lazy singleton LLM & tools schema)."""
-    cached: dict[str, Any] = {}
+    """Factory tạo node agent_call với bind tools (hỗ trợ request override model/temperature & lazy caching)."""
+    cached_tools = _build_llm_tools()
+    cached_llm_map: dict[tuple[str | None, float | None], Any] = {}
 
     async def _agent_call_node(state: ProcessState) -> dict:
-        if "llm_with_tools" not in cached:
-            llm = _create_llm(settings)
-            tools = _build_llm_tools()
-            cached["llm"] = llm
-            cached["llm_with_tools"] = llm.bind_tools(tools) if tools else llm
+        metadata = dict(state.get("metadata") or {})
+        req_model = metadata.get("model")
+        req_temp = metadata.get("temperature")
 
-        llm = cached["llm"]
-        llm_with_tools = cached["llm_with_tools"]
+        cache_key = (req_model, req_temp)
+        if cache_key not in cached_llm_map:
+            llm = _create_llm(settings, model=req_model, temperature=req_temp)
+            llm_with_tools = llm.bind_tools(cached_tools) if cached_tools else llm
+            cached_llm_map[cache_key] = (llm, llm_with_tools)
+
+        llm, llm_with_tools = cached_llm_map[cache_key]
 
         metadata = dict(state.get("metadata") or {})
         round_count = metadata.get("tool_round_count", 0) + 1
