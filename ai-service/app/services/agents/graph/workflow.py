@@ -78,22 +78,25 @@ def _build_system_instruction(product_model: str | None = None) -> str:
 
 async def _prepare_context_node(state: ProcessState) -> dict:
     """
-    Node 1: Chuẩn bị messages (SystemMessage + history + current HumanMessage).
-    Nếu messages đã có SystemMessage (ví dụ chạy tiếp), giữ nguyên.
+    Node 1: Chuẩn bị messages theo đúng thứ tự:
+    [SystemMessage, history messages (Human/AI), current HumanMessage].
+    Nếu messages đã được khởi tạo trước đó, giữ nguyên.
     """
     metadata = dict(state.get("metadata") or {})
     product_model = metadata.get("product_model")
     history = metadata.get("history") or []
+    current_message = metadata.get("current_message") or ""
 
     existing_messages = state.get("messages") or []
     has_system = any(isinstance(m, SystemMessage) for m in existing_messages)
 
     new_messages = []
     if not has_system:
+        # 1. System instruction
         system_text = _build_system_instruction(product_model)
         new_messages.append(SystemMessage(content=system_text))
 
-        # Đưa history vào ngữ cảnh
+        # 2. History messages
         for item in history:
             role = item.get("role")
             content = item.get("content", "")
@@ -104,6 +107,10 @@ async def _prepare_context_node(state: ProcessState) -> dict:
             elif role == "assistant":
                 new_messages.append(AIMessage(content=content))
 
+        # 3. Current user question (HumanMessage)
+        if current_message:
+            new_messages.append(HumanMessage(content=current_message))
+
     metadata["context_prepared"] = True
     return {
         "messages": new_messages,
@@ -112,12 +119,18 @@ async def _prepare_context_node(state: ProcessState) -> dict:
 
 
 def _create_agent_call_node(settings: Settings):
-    """Factory tạo node agent_call với bind tools (lazy loading LLM lúc invoke)."""
+    """Factory tạo node agent_call với bind tools (lazy singleton LLM & tools schema)."""
+    cached: dict[str, Any] = {}
 
     async def _agent_call_node(state: ProcessState) -> dict:
-        llm = _create_llm(settings)
-        tools = _build_llm_tools()
-        llm_with_tools = llm.bind_tools(tools) if tools else llm
+        if "llm_with_tools" not in cached:
+            llm = _create_llm(settings)
+            tools = _build_llm_tools()
+            cached["llm"] = llm
+            cached["llm_with_tools"] = llm.bind_tools(tools) if tools else llm
+
+        llm = cached["llm"]
+        llm_with_tools = cached["llm_with_tools"]
 
         metadata = dict(state.get("metadata") or {})
         round_count = metadata.get("tool_round_count", 0) + 1

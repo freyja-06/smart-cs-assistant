@@ -26,7 +26,7 @@ import time
 from typing import Any, AsyncIterator
 
 from app.config import Settings
-from app.services.agents.graph.h_agent_state import HAgentState
+from app.services.agents.graph.h_agent_state import HAgentState, ProcessState
 from app.services.agents.graph.workflow import build_process_graph
 from app.services.agents.llm_factory import _create_llm
 from app.services.base import AgentService
@@ -89,10 +89,14 @@ class HAgentService(AgentService):
         )
 
         # Invoke the separate process graph
-        process_state = {
-            "message": state["message"],
-            "processed_message": "",
-            "metadata": dict(state.get("metadata") or {}),
+        metadata = dict(state.get("metadata") or {})
+        metadata["current_message"] = state["message"]
+        if "history" not in metadata and state.get("history"):
+            metadata["history"] = state.get("history")
+
+        process_state: ProcessState = {
+            "messages": [],
+            "metadata": metadata,
         }
 
         result = await self.process_graph.ainvoke(process_state)
