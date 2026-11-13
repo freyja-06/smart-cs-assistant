@@ -45,6 +45,7 @@ async def chat(
     conv_id = request.conversation_id or request.session_id
     result = await agent.invoke(
         message=request.message,
+        history=request.history,
         model=request.model,
         temperature=request.temperature,
         product_model=request.product_model,
@@ -102,13 +103,18 @@ async def chat_stream(
         try:
             async for token in agent.stream(
                 message=request.message,
+                history=request.history,
                 model=request.model,
                 temperature=request.temperature,
+                product_model=request.product_model,
             ):
                 if first_token_time is None:
                     first_token_time = time.perf_counter()
                 token_count += 1
-                yield {"event": "token", "data": json.dumps({"token": token})}
+                yield {
+                    "event": "token",
+                    "data": json.dumps({"content": token, "token": token}),
+                }
 
             total_stream_dur_ms = round((time.perf_counter() - start_time) * 1000, 1)
             ttft_ms = (
@@ -133,7 +139,8 @@ async def chat_stream(
                 "data": json.dumps(timing_data),
             }
 
-            yield {"event": "done", "data": json.dumps({"status": "complete"})}
+            # Emit final done event to signal completion to backend and client
+            yield {"event": "done", "data": json.dumps({"status": "completed"})}
 
         except Exception as exc:
             yield {"event": "error", "data": json.dumps({"error": str(exc)})}

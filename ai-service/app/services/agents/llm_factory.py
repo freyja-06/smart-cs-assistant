@@ -26,7 +26,11 @@ logger = logging.getLogger(__name__)
 _llm_cache: dict[str, Any] = {}
 
 
-def _create_llm(settings: Settings) -> Any:
+def _create_llm(
+    settings: Settings,
+    model: str | None = None,
+    temperature: float | None = None,
+) -> Any:
     """
     Create an LLM instance based on the provider setting.
 
@@ -35,6 +39,8 @@ def _create_llm(settings: Settings) -> Any:
 
     Args:
         settings: Application settings containing LLM configuration
+        model: Optional model override
+        temperature: Optional temperature override
 
     Returns:
         ChatOllama or ChatOpenAI instance
@@ -43,14 +49,31 @@ def _create_llm(settings: Settings) -> Any:
         ValueError: If llm_provider is not supported or required API key is missing
     """
     provider = settings.llm_provider.lower()
+    eff_temp = temperature if temperature is not None else settings.llm_temperature
 
-    # Create cache key based on provider and model
+    # Create cache key based on provider, model, and temperature
+    is_custom_temp = temperature is not None and temperature != settings.llm_temperature
     if provider == "ollama":
-        cache_key = f"ollama:{settings.ollama_model}"
+        eff_model = model or settings.ollama_model
+        cache_key = (
+            f"ollama:{eff_model}:{eff_temp}"
+            if is_custom_temp
+            else f"ollama:{eff_model}"
+        )
     elif provider == "other":
-        cache_key = f"other:{settings.other_model}:{settings.other_base_url}"
+        eff_model = model or settings.other_model
+        cache_key = (
+            f"other:{eff_model}:{settings.other_base_url}:{eff_temp}"
+            if is_custom_temp
+            else f"other:{eff_model}:{settings.other_base_url}"
+        )
     else:
-        cache_key = provider
+        eff_model = model or "default"
+        cache_key = (
+            f"{provider}:{eff_model}:{eff_temp}"
+            if is_custom_temp
+            else f"{provider}:{eff_model}"
+        )
 
     # Return cached instance if exists
     if cache_key in _llm_cache:
@@ -58,13 +81,15 @@ def _create_llm(settings: Settings) -> Any:
         return _llm_cache[cache_key]
 
     # Create new instance
-    logger.info("Creating LLM instance", extra={"provider": provider})
+    logger.info(
+        "Creating LLM instance", extra={"provider": provider, "cache_key": cache_key}
+    )
 
     if provider == "ollama":
         llm = ChatOllama(
             base_url=settings.ollama_base_url,
-            model=settings.ollama_model,
-            temperature=settings.llm_temperature,
+            model=eff_model,
+            temperature=eff_temp,
             num_predict=settings.llm_max_tokens,
             timeout=settings.llm_timeout,
         )
@@ -77,15 +102,15 @@ def _create_llm(settings: Settings) -> Any:
             "Creating OpenAI-compatible LLM",
             extra={
                 "base_url": settings.other_base_url,
-                "model": settings.other_model,
+                "model": eff_model,
             },
         )
 
         llm = ChatOpenAI(
-            model=settings.other_model,
+            model=eff_model,
             api_key=settings.other_api_key,
             base_url=settings.other_base_url,
-            temperature=settings.llm_temperature,
+            temperature=eff_temp,
             max_tokens=settings.llm_max_tokens,
             timeout=settings.llm_timeout,
         )
