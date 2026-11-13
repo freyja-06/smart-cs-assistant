@@ -124,3 +124,14 @@ async def test_pgvector_document_chunks_roundtrip(db_session):
                 {"id": str(user_id)},
             )
         await db_session.commit()
+
+
+def test_document_chunk_model_has_no_unresolved_foreign_keys():
+    """Đảm bảo DocumentChunk không chứa ForeignKey ORM tham chiếu đến bảng không có trong Base.metadata (tránh NoReferencedTableError)."""
+    from app.core.database import Base
+    from app.models.document_chunk import DocumentChunk  # noqa: F401
+
+    table = Base.metadata.tables["document_chunks"]
+    # Không có foreign key nào làm ném NoReferencedTableError khi duyệt
+    for fk in table.foreign_keys:
+        _ = fk.column
