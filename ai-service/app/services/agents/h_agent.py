@@ -37,7 +37,7 @@ logger = logging.getLogger(__name__)
 
 class HAgentService(AgentService):
     """
-    Hackathon Agent — LangGraph implementation.
+    LangGraph implementation.
 
     Current graph::
 
