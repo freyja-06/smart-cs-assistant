@@ -94,12 +94,15 @@ erDiagram
 
     support_tickets {
         uuid id PK
+        varchar ticket_code UK
         uuid conversation_id FK "nullable"
         uuid user_id FK "ON DELETE CASCADE"
-        uuid product_id FK
-        varchar error_code
+        uuid product_id FK "nullable"
+        varchar product_model "nullable"
+        varchar error_code "nullable"
+        varchar subject
         text issue_description
-        text steps_already_tried
+        jsonb mcp_tool_logs
         enum status "open | in_progress | closed"
         boolean created_by_ai
         timestamp created_at

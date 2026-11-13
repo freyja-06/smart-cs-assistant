@@ -25,6 +25,7 @@ import {
 import type { JwtUser } from '../auth/auth.types.js';
 import { DocumentParserService } from './document-parser.service.js';
 import { ChunkingService } from './chunking.service.js';
+import { parseSseStream } from '../../common/sse.js';
 
 export const INTERRUPTED_BY_RESTART_MESSAGE =
   'Processing was interrupted by a server restart. Please upload the file again.';
@@ -332,7 +333,7 @@ export class DocumentsService implements OnApplicationBootstrap {
       return;
     }
 
-    for await (const sseEvent of this.parseSseStream(streamResp.body)) {
+    for await (const sseEvent of parseSseStream(streamResp.body)) {
       if (sseEvent.event === 'progress') {
         const nextProgress = Number(sseEvent.data?.progress ?? document.progress);
         if (Number.isFinite(nextProgress) && nextProgress > document.progress) {
@@ -436,7 +437,7 @@ export class DocumentsService implements OnApplicationBootstrap {
             );
           }
 
-          for await (const sseEvent of this.parseSseStream(response.body)) {
+          for await (const sseEvent of parseSseStream(response.body)) {
             if (abortController.signal.aborted) break;
 
             if (sseEvent.event === 'completed') {
@@ -502,98 +503,6 @@ export class DocumentsService implements OnApplicationBootstrap {
         abortController.abort();
       };
     });
-  }
-
-  private async *parseSseStream(
-    body: any,
-  ): AsyncGenerator<{ event: string; data: Record<string, any> }> {
-    if (typeof body.getReader === 'function') {
-      const reader = body.getReader();
-      const decoder = new TextDecoder('utf-8');
-      let buffer = '';
-
-      try {
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          buffer = buffer.replace(/\r\n/g, '\n');
-
-          let boundary = buffer.indexOf('\n\n');
-          while (boundary !== -1) {
-            const rawFrame = buffer.slice(0, boundary).trim();
-            buffer = buffer.slice(boundary + 2);
-            boundary = buffer.indexOf('\n\n');
-
-            if (!rawFrame) continue;
-
-            let eventName = 'message';
-            const dataLines: string[] = [];
-
-            for (const line of rawFrame.split('\n')) {
-              if (line.startsWith('event:')) {
-                eventName = line.slice(6).trim();
-              } else if (line.startsWith('data:')) {
-                dataLines.push(line.slice(5).trim());
-              }
-            }
-
-            if (dataLines.length > 0) {
-              const rawData = dataLines.join('\n');
-              try {
-                const parsed = JSON.parse(rawData) as Record<string, any>;
-                yield { event: eventName, data: parsed };
-              } catch {
-                yield { event: eventName, data: { message: rawData } };
-              }
-            }
-          }
-        }
-      } finally {
-        reader.releaseLock();
-      }
-    } else if (typeof body[Symbol.asyncIterator] === 'function') {
-      const decoder = new TextDecoder('utf-8');
-      let buffer = '';
-
-      for await (const chunk of body) {
-        const text =
-          typeof chunk === 'string'
-            ? chunk
-            : decoder.decode(chunk, { stream: true });
-        buffer += text.replace(/\r\n/g, '\n');
-
-        let boundary = buffer.indexOf('\n\n');
-        while (boundary !== -1) {
-          const rawFrame = buffer.slice(0, boundary).trim();
-          buffer = buffer.slice(boundary + 2);
-          boundary = buffer.indexOf('\n\n');
-
-          if (!rawFrame) continue;
-
-          let eventName = 'message';
-          const dataLines: string[] = [];
-
-          for (const line of rawFrame.split('\n')) {
-            if (line.startsWith('event:')) {
-              eventName = line.slice(6).trim();
-            } else if (line.startsWith('data:')) {
-              dataLines.push(line.slice(5).trim());
-            }
-          }
-
-          if (dataLines.length > 0) {
-            const rawData = dataLines.join('\n');
-            try {
-              const parsed = JSON.parse(rawData) as Record<string, any>;
-              yield { event: eventName, data: parsed };
-            } catch {
-              yield { event: eventName, data: { message: rawData } };
-            }
-          }
-        }
-      }
-    }
   }
 
   private getAiServiceBaseUrl(): string {
