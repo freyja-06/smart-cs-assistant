@@ -30,8 +30,6 @@ import { parseSseStream } from '../../common/sse.js';
 export const INTERRUPTED_BY_RESTART_MESSAGE =
   'Processing was interrupted by a server restart. Please upload the file again.';
 
-const RAW_CHUNK_SAVE_BATCH_SIZE = 100;
-
 @Injectable()
 export class DocumentsService implements OnApplicationBootstrap {
   private readonly logger = new Logger(DocumentsService.name);
@@ -138,12 +136,10 @@ export class DocumentsService implements OnApplicationBootstrap {
   }
 
   /**
-   * Luồng Ingestion tái cơ cấu:
-   * 1. Parse PDF/DOCX -> Semantic Chunking
-   * 2. Batch INSERT toàn bộ chunks thô (embedding = null) vào bảng document_chunks
-   * 3. Cập nhật knowledge_documents.progress = 20
-   * 4. Gửi POST /api/v1/ingest/trigger (payload metadata gọn nhẹ) sang AI Service
-   * 5. Lắng nghe SSE stream từ AI Service để đồng bộ progress -> 100% completed
+   * Luồng Ingestion ủy quyền sang AI Service:
+   * 1. Đánh dấu document status = PROCESSING, progress = 10
+   * 2. Gửi POST /api/v1/ingest/trigger kèm file_path và metadata sang AI Service (AI Service đảm nhiệm parse, chunk và lưu raw chunks)
+   * 3. Lắng nghe SSE stream từ AI Service để đồng bộ progress -> 100% completed
    */
   async processDocumentAsync(id: string): Promise<void> {
     let document: KnowledgeDocument | null = null;
@@ -161,45 +157,12 @@ export class DocumentsService implements OnApplicationBootstrap {
         });
       }
 
-      // Bước 1: Đánh dấu đang xử lý cấu trúc tài liệu (progress = 10)
+      // Bước 1: Đánh dấu đang xử lý tài liệu (progress = 10)
       document.status = DocumentStatus.PROCESSING;
       document.progress = 10;
       await this.documentRepository.save({ ...document });
 
-      // Bước 2: Parse file và chia nhỏ thành các chunks có cấu trúc
-      const pages = await this.documentParserService.parse(document.filePath);
-      const chunks = this.chunkingService.chunk(pages, {
-        productModel: product?.modelCode ?? null,
-        category: product?.category ?? null,
-        docType: document.docType,
-        fileName: document.fileName,
-      });
-
-      if (!chunks || chunks.length === 0) {
-        throw new Error('Document contains no text');
-      }
-
-      // Bước 3: Lưu toàn bộ chunk thô vào document_chunks với embedding = null
-      const chunkEntities = chunks.map((c) =>
-        this.documentChunkRepository.create({
-          documentId: document!.id,
-          chunkIndex: c.chunkIndex,
-          content: c.content,
-          embedding: null,
-          metadata: { ...c.metadata },
-        }),
-      );
-
-      for (let i = 0; i < chunkEntities.length; i += RAW_CHUNK_SAVE_BATCH_SIZE) {
-        const batch = chunkEntities.slice(i, i + RAW_CHUNK_SAVE_BATCH_SIZE);
-        await this.documentChunkRepository.save(batch);
-      }
-
-      // Bước 4: Cập nhật tiến độ lên 20% sau khi lưu xong chunks thô
-      document.progress = 20;
-      await this.documentRepository.save({ ...document });
-
-      // Bước 5: Gửi HTTP POST /api/v1/ingest/trigger sang AI Service
+      // Bước 2: Gửi HTTP POST /api/v1/ingest/trigger sang AI Service kèm file_path
       const baseUrl = this.getAiServiceBaseUrl();
       const timeoutMs =
         Number(
@@ -209,7 +172,8 @@ export class DocumentsService implements OnApplicationBootstrap {
 
       const triggerPayload = {
         document_id: document.id,
-        total_chunks: chunks.length,
+        file_path: document.filePath,
+        total_chunks: 0,
         metadata: {
           product_model: product?.modelCode ?? null,
           category: product?.category ? String(product.category) : null,
@@ -240,7 +204,7 @@ export class DocumentsService implements OnApplicationBootstrap {
         );
       }
 
-      // Bước 6: Lắng nghe SSE stream từ AI Service để đồng bộ tiến trình vào DB
+      // Bước 3: Lắng nghe SSE stream từ AI Service để đồng bộ tiến trình vào DB
       await this.consumeAiProgressStream(document, timeoutMs);
     } catch (error) {
       const rawMessage = error instanceof Error ? error.message : String(error);
