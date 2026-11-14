@@ -1,10 +1,10 @@
 # File: ai-service/tests/test_document_parser.py
 from pathlib import Path
+
 import pytest
 from app.core.document_parser import (
     DocumentParseError,
     SurgicalDocumentParser,
-    StructuredBlock,
 )
 
 FIXTURES_DIR = (

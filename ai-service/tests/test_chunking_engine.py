@@ -1,11 +1,11 @@
 # File: ai-service/tests/test_chunking_engine.py
 import uuid
-import pytest
-from app.core.document_parser import StructuredBlock
+
 from app.core.chunking_engine import (
     DocumentContext,
     StructureAwareParentChildChunker,
 )
+from app.core.document_parser import StructuredBlock
 
 
 def test_chunker_generates_required_6_metadata_keys():

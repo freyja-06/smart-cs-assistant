@@ -67,7 +67,9 @@ class DocumentParseError(Exception):
 @dataclass
 class StructuredBlock:
     page_number: int
-    block_type: str  # 'heading', 'paragraph', 'table', 'list_item', 'callout', 'error_block'
+    block_type: (
+        str  # 'heading', 'paragraph', 'table', 'list_item', 'callout', 'error_block'
+    )
     text: str
     heading_level: int = 0
     error_codes: list[str] = field(default_factory=list)
@@ -100,6 +102,59 @@ class SurgicalDocumentParser:
             return self._parse_docx(file_path, product_model)
         raise DocumentParseError(f"Unsupported file format: {ext}")
 
+    def _extract_page_lines(
+        self, page: fitz.Page
+    ) -> tuple[bool, bool, list[tuple[str, float, bool]], list[float]]:
+        plain = self.normalize_text(page.get_text("text") or "")
+        has_text = len(re.sub(r"\s+", "", plain)) >= MIN_CHARS_PER_PAGE
+        has_table = False
+        try:
+            tabs = page.find_tables()
+            if tabs and len(tabs.tables) > 0:
+                has_table = True
+        except Exception:
+            pass
+
+        page_dict = page.get_text("dict")
+        lines_with_style: list[tuple[str, float, bool]] = []
+        font_sizes: list[float] = []
+        for block in page_dict.get("blocks", []):
+            if block.get("type") != 0:
+                continue
+            for line in block.get("lines", []):
+                spans = line.get("spans", [])
+                if not spans:
+                    continue
+                line_text = self.normalize_text(
+                    "".join(s.get("text", "") for s in spans)
+                )
+                if not line_text or RE_TOC_LINE.search(line_text):
+                    continue
+                max_size = max(float(s.get("size", 11.0)) for s in spans)
+                is_bold = any(bool(int(s.get("flags", 0)) & 16) for s in spans)
+                font_sizes.append(max_size)
+                lines_with_style.append((line_text, max_size, is_bold))
+        return has_text, has_table, lines_with_style, font_sizes
+
+    def _extract_pdf_tables(
+        self, file_path: Path, table_pages: set[int], product_model: str | None
+    ) -> dict[int, list[str]]:
+        if not table_pages:
+            return {}
+        extracted: dict[int, list[str]] = {}
+        with pdfplumber.open(str(file_path)) as plumber_pdf:
+            for p_num in sorted(table_pages):
+                p_obj = plumber_pdf.pages[p_num - 1]
+                raw_tables = p_obj.extract_tables() or []
+                md_tables = [
+                    self._serialize_table(tbl, product_model)
+                    for tbl in raw_tables
+                    if tbl and len(tbl) >= 2
+                ]
+                extracted[p_num] = [t for t in md_tables if t]
+                p_obj.flush_cache()
+        return extracted
+
     def _parse_pdf(
         self, file_path: Path, product_model: str | None
     ) -> list[StructuredBlock]:
@@ -112,43 +167,18 @@ class SurgicalDocumentParser:
 
         raw_pages_lines: list[tuple[int, list[tuple[str, float, bool]]]] = []
         table_page_numbers: set[int] = set()
-        font_sizes: list[float] = []
+        all_font_sizes: list[float] = []
         has_valid_text = False
 
         for page_idx in range(len(doc)):
-            page = doc[page_idx]
             page_num = page_idx + 1
-            plain = self.normalize_text(page.get_text("text") or "")
-            if len(re.sub(r"\s+", "", plain)) >= MIN_CHARS_PER_PAGE:
+            has_txt, has_tbl, lines, f_sizes = self._extract_page_lines(doc[page_idx])
+            if has_txt:
                 has_valid_text = True
-
-            # Kiểm tra nhanh xem trang có bảng vector hay không
-            try:
-                tabs = page.find_tables()
-                if tabs and len(tabs.tables) > 0:
-                    table_page_numbers.add(page_num)
-            except Exception:
-                pass
-
-            page_dict = page.get_text("dict")
-            lines_with_style: list[tuple[str, float, bool]] = []
-            for block in page_dict.get("blocks", []):
-                if block.get("type") != 0:
-                    continue
-                for line in block.get("lines", []):
-                    spans = line.get("spans", [])
-                    if not spans:
-                        continue
-                    line_text = self.normalize_text(
-                        "".join(s.get("text", "") for s in spans)
-                    )
-                    if not line_text or RE_TOC_LINE.search(line_text):
-                        continue
-                    max_size = max(float(s.get("size", 11.0)) for s in spans)
-                    is_bold = any(bool(int(s.get("flags", 0)) & 16) for s in spans)
-                    font_sizes.append(max_size)
-                    lines_with_style.append((line_text, max_size, is_bold))
-            raw_pages_lines.append((page_num, lines_with_style))
+            if has_tbl:
+                table_page_numbers.add(page_num)
+            all_font_sizes.extend(f_sizes)
+            raw_pages_lines.append((page_num, lines))
 
         doc.close()
         if not has_valid_text:
@@ -157,37 +187,25 @@ class SurgicalDocumentParser:
             )
 
         base_font_size = (
-            sorted(font_sizes)[len(font_sizes) // 2] if font_sizes else 11.0
+            sorted(all_font_sizes)[len(all_font_sizes) // 2] if all_font_sizes else 11.0
         )
         running_headers = self._detect_running_headers(raw_pages_lines)
-
-        # Chỉ mở pdfplumber cho các trang thực sự có bảng và giải phóng bộ nhớ đệm ngay sau mỗi trang
-        extracted_tables_by_page: dict[int, list[str]] = {}
-        if table_page_numbers:
-            with pdfplumber.open(str(file_path)) as plumber_pdf:
-                for p_num in sorted(table_page_numbers):
-                    p_obj = plumber_pdf.pages[p_num - 1]
-                    raw_tables = p_obj.extract_tables() or []
-                    md_tables = [
-                        self._serialize_table(tbl, product_model)
-                        for tbl in raw_tables
-                        if tbl and len(tbl) >= 2
-                    ]
-                    extracted_tables_by_page[p_num] = [t for t in md_tables if t]
-                    p_obj.flush_cache()
+        extracted_tables = self._extract_pdf_tables(
+            file_path, table_page_numbers, product_model
+        )
 
         blocks: list[StructuredBlock] = []
         for page_num, styled_lines in raw_pages_lines:
             for line_text, f_size, is_bold in styled_lines:
                 norm_header_key = re.sub(r"\d+", "#", line_text.lower()).strip()
-                if norm_header_key in running_headers:
-                    continue
-                block = self._classify_line(
-                    page_num, line_text, f_size, is_bold, base_font_size
-                )
-                blocks.append(block)
+                if norm_header_key not in running_headers:
+                    blocks.append(
+                        self._classify_line(
+                            page_num, line_text, f_size, is_bold, base_font_size
+                        )
+                    )
 
-            for md_table in extracted_tables_by_page.get(page_num, []):
+            for md_table in extracted_tables.get(page_num, []):
                 blocks.append(
                     StructuredBlock(
                         page_number=page_num, block_type="table", text=md_table
@@ -234,18 +252,14 @@ class SurgicalDocumentParser:
                 else:
                     is_bold = any(bool(r.bold) for r in para.runs if r.text.strip())
                     blocks.append(
-                        self._classify_line(
-                            current_page, text, 11.0, is_bold, 11.0
-                        )
+                        self._classify_line(current_page, text, 11.0, is_bold, 11.0)
                     )
 
             elif tag == "tbl":
                 table = docx.table.Table(child, doc)
                 grid: list[list[str | None]] = []
                 for row in table.rows:
-                    grid.append(
-                        [self.normalize_text(cell.text) for cell in row.cells]
-                    )
+                    grid.append([self.normalize_text(cell.text) for cell in row.cells])
                 md_table = self._serialize_table(grid, product_model)
                 if md_table:
                     blocks.append(
@@ -305,9 +319,7 @@ class SurgicalDocumentParser:
                 error_codes=[code],
             )
 
-        is_short_line = len(text) <= 110 and not text.endswith(
-            (".", ":", ";", ",")
-        )
+        is_short_line = len(text) <= 110 and not text.endswith((".", ":", ";", ","))
         has_sec_kw = any(kw in lower for kw in SECTION_KEYWORDS)
         is_numbered = bool(RE_NUMBERED_HEADING.match(text))
 
@@ -324,9 +336,7 @@ class SurgicalDocumentParser:
                 heading_level=level,
             )
 
-        return StructuredBlock(
-            page_number=page_num, block_type="paragraph", text=text
-        )
+        return StructuredBlock(page_number=page_num, block_type="paragraph", text=text)
 
     def _serialize_table(
         self, raw_table: list[list[str | None]], product_model: str | None

@@ -174,12 +174,13 @@ async def test_trigger_with_file_path_runs_parse_and_chunk(tmp_path):
 @pytest.mark.anyio
 async def test_trigger_with_valid_pdf_runs_full_pipeline(monkeypatch):
     from pathlib import Path
+
     from app.core.ingest_service import (
         IngestionProgressBroadcaster,
         run_background_ingestion_job,
     )
-    from app.schemas.request import IngestTriggerMetadata
     from app.models.document_chunk import DocumentChunk
+    from app.schemas.request import IngestTriggerMetadata
 
     fixture_pdf = (
         Path(__file__).resolve().parent.parent.parent
@@ -194,7 +195,6 @@ async def test_trigger_with_valid_pdf_runs_full_pipeline(monkeypatch):
         pytest.skip("Fixture two-pages.pdf not found")
 
     doc_id = str(uuid.uuid4())
-    doc_uuid = uuid.UUID(doc_id)
 
     # Mock AsyncSessionLocal and database calls
     saved_chunks: list[DocumentChunk] = []
@@ -231,10 +231,13 @@ async def test_trigger_with_valid_pdf_runs_full_pipeline(monkeypatch):
     class MockSessionCtx:
         async def __aenter__(self):
             return mock_db
+
         async def __aexit__(self, *args):
             pass
 
-    monkeypatch.setattr("app.core.ingest_service.AsyncSessionLocal", lambda: MockSessionCtx())
+    monkeypatch.setattr(
+        "app.core.ingest_service.AsyncSessionLocal", lambda: MockSessionCtx()
+    )
 
     async def _fake_embed(texts: list[str], **kwargs):
         return {
@@ -269,5 +272,3 @@ async def test_trigger_with_valid_pdf_runs_full_pipeline(monkeypatch):
     assert len(saved_chunks) > 0
     # Tất cả chunk phải được nhúng vector (embedding không rỗng)
     assert all(c.embedding is not None for c in saved_chunks)
-
-

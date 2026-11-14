@@ -12,12 +12,42 @@ DEFAULT_SECTION_TITLE = "General"
 
 # Cấu hình kích thước theo loại tài liệu (quy đổi ra số ký tự tiếng Việt chuẩn NFC)
 DOC_TYPE_CHUNK_CONFIG: dict[str, dict[str, int]] = {
-    "manual": {"target_child": 900, "max_child": 1350, "overlap": 120, "max_parent": 2700},
-    "troubleshooting": {"target_child": 800, "max_child": 1250, "overlap": 90, "max_parent": 2300},
-    "error_code": {"target_child": 580, "max_child": 1000, "overlap": 0, "max_parent": 2800},
-    "warranty_policy": {"target_child": 850, "max_child": 1350, "overlap": 140, "max_parent": 3000},
-    "return_policy": {"target_child": 800, "max_child": 1250, "overlap": 120, "max_parent": 2800},
-    "specifications": {"target_child": 650, "max_child": 1080, "overlap": 0, "max_parent": 2500},
+    "manual": {
+        "target_child": 900,
+        "max_child": 1350,
+        "overlap": 120,
+        "max_parent": 2700,
+    },
+    "troubleshooting": {
+        "target_child": 800,
+        "max_child": 1250,
+        "overlap": 90,
+        "max_parent": 2300,
+    },
+    "error_code": {
+        "target_child": 580,
+        "max_child": 1000,
+        "overlap": 0,
+        "max_parent": 2800,
+    },
+    "warranty_policy": {
+        "target_child": 850,
+        "max_child": 1350,
+        "overlap": 140,
+        "max_parent": 3000,
+    },
+    "return_policy": {
+        "target_child": 800,
+        "max_child": 1250,
+        "overlap": 120,
+        "max_parent": 2800,
+    },
+    "specifications": {
+        "target_child": 650,
+        "max_child": 1080,
+        "overlap": 0,
+        "max_parent": 2500,
+    },
 }
 
 RE_CONDITIONAL_MARKER = re.compile(
@@ -70,7 +100,9 @@ class StructureAwareParentChildChunker:
         self, blocks: list[StructuredBlock], ctx: DocumentContext
     ) -> list[ChunkRecordDTO]:
         doc_uuid = uuid.UUID(str(ctx.document_id))
-        cfg = DOC_TYPE_CHUNK_CONFIG.get(ctx.doc_type.lower(), DOC_TYPE_CHUNK_CONFIG["manual"])
+        cfg = DOC_TYPE_CHUNK_CONFIG.get(
+            ctx.doc_type.lower(), DOC_TYPE_CHUNK_CONFIG["manual"]
+        )
 
         sections = self._group_blocks_into_sections(blocks, cfg["max_parent"])
         all_records: list[ChunkRecordDTO] = []
@@ -86,7 +118,9 @@ class StructureAwareParentChildChunker:
             sec_title = sec_path[-1] if sec_path else DEFAULT_SECTION_TITLE
             page_start = sec["page_start"]
             page_end = sec["page_end"]
-            error_codes = sorted({code for b in sec["blocks"] for code in b.error_codes})
+            error_codes = sorted(
+                {code for b in sec["blocks"] for code in b.error_codes}
+            )
             has_conditions = bool(RE_CONDITIONAL_MARKER.search(parent_text))
             has_warning = any(b.block_type == "callout" for b in sec["blocks"])
 
@@ -102,7 +136,9 @@ class StructureAwareParentChildChunker:
                     c_errs = error_codes
                 else:
                     c_text, c_page, c_type, c_errs = child_segments[0]
-                c_hash = hashlib.sha256(f"{header}\n{c_text}".encode("utf-8")).hexdigest()
+                c_hash = hashlib.sha256(
+                    f"{header}\n{c_text}".encode("utf-8")
+                ).hexdigest()
                 all_records.append(
                     ChunkRecordDTO(
                         id=uuid.uuid4(),
@@ -167,7 +203,9 @@ class StructureAwareParentChildChunker:
 
             for c_text, c_page, c_type, c_errs in child_segments:
                 c_header = self._build_contextual_header(ctx, sec_path, c_page)
-                c_hash = hashlib.sha256(f"{c_header}\n{c_text}".encode("utf-8")).hexdigest()
+                c_hash = hashlib.sha256(
+                    f"{c_header}\n{c_text}".encode("utf-8")
+                ).hexdigest()
                 all_records.append(
                     ChunkRecordDTO(
                         id=uuid.uuid4(),
@@ -189,7 +227,8 @@ class StructureAwareParentChildChunker:
                             page_start=page_start,
                             page_end=page_end,
                             error_codes=c_errs or error_codes,
-                            has_conditions=bool(RE_CONDITIONAL_MARKER.search(c_text)) or has_conditions,
+                            has_conditions=bool(RE_CONDITIONAL_MARKER.search(c_text))
+                            or has_conditions,
                             has_warning=has_warning,
                             content_hash=c_hash,
                             parent_chunk_id=str(parent_id),
@@ -234,11 +273,14 @@ class StructureAwareParentChildChunker:
                 continue
 
             # Không cắt rời callout hoặc mệnh đề điều kiện sang Parent khác
-            is_locked_continuation = (
-                blk.block_type == "callout"
-                or bool(RE_CONDITIONAL_MARKER.search(blk.text))
+            is_locked_continuation = blk.block_type == "callout" or bool(
+                RE_CONDITIONAL_MARKER.search(blk.text)
             )
-            if current_chars + len(blk.text) > max_parent_chars and current_blocks and not is_locked_continuation:
+            if (
+                current_chars + len(blk.text) > max_parent_chars
+                and current_blocks
+                and not is_locked_continuation
+            ):
                 flush_section()
 
             current_blocks.append(blk)
@@ -246,6 +288,26 @@ class StructureAwareParentChildChunker:
 
         flush_section()
         return sections
+
+    def _flush_buffer_to_results(
+        self,
+        buf_texts: list[str],
+        buf_page: int,
+        buf_type: str,
+        buf_errs: list[str],
+        max_child: int,
+        overlap: int,
+        results: list[tuple[str, int, str, list[str]]],
+    ) -> None:
+        if not buf_texts:
+            return
+        joined = "\n\n".join(buf_texts).strip()
+        err_list = list(set(buf_errs))
+        if len(joined) <= max_child:
+            results.append((joined, buf_page, buf_type, err_list))
+        else:
+            for sub in self._window_split_text(joined, max_child, overlap):
+                results.append((sub, buf_page, buf_type, err_list))
 
     def _split_section_into_children(
         self, blocks: list[StructuredBlock], cfg: dict[str, int]
@@ -259,47 +321,42 @@ class StructureAwareParentChildChunker:
         buf_type = "prose"
         buf_errs: list[str] = []
 
-        def flush_buffer() -> None:
+        def flush() -> None:
             nonlocal buf_texts, buf_errs, buf_type
-            if not buf_texts:
-                return
-            joined = "\n\n".join(buf_texts).strip()
-            if len(joined) <= max_child:
-                results.append((joined, buf_page, buf_type, list(set(buf_errs))))
-            else:
-                for sub in self._window_split_text(joined, max_child, overlap):
-                    results.append((sub, buf_page, buf_type, list(set(buf_errs))))
+            self._flush_buffer_to_results(
+                buf_texts, buf_page, buf_type, buf_errs, max_child, overlap, results
+            )
             buf_texts = []
             buf_errs = []
             buf_type = "prose"
 
         for blk in blocks:
             if blk.block_type == "table":
-                flush_buffer()
-                for tbl_chunk in self._split_markdown_table(blk.text, max_child):
-                    results.append((tbl_chunk, blk.page_number, "spec_table", []))
+                flush()
+                for tbl in self._split_markdown_table(blk.text, max_child):
+                    results.append((tbl, blk.page_number, "spec_table", []))
                 continue
 
             if blk.block_type == "error_block" and buf_texts:
-                flush_buffer()
-                buf_page = blk.page_number
-                buf_type = "error_code_block"
+                flush()
 
-            current_len = sum(len(t) for t in buf_texts) + len(blk.text)
-            is_callout_or_cond = blk.block_type == "callout" or bool(RE_CONDITIONAL_MARKER.search(blk.text))
-
-            if current_len > max_child and buf_texts and not is_callout_or_cond:
-                flush_buffer()
-                buf_page = blk.page_number
+            curr_len = sum(len(t) for t in buf_texts) + len(blk.text)
+            is_locked = blk.block_type == "callout" or bool(
+                RE_CONDITIONAL_MARKER.search(blk.text)
+            )
+            if curr_len > max_child and buf_texts and not is_locked:
+                flush()
 
             if not buf_texts:
                 buf_page = blk.page_number
+                buf_type = (
+                    "error_code_block" if blk.block_type == "error_block" else "prose"
+                )
+
             buf_texts.append(blk.text)
             buf_errs.extend(blk.error_codes)
-            if blk.block_type == "error_block":
-                buf_type = "error_code_block"
 
-        flush_buffer()
+        flush()
         return results
 
     def _split_markdown_table(self, md_table: str, max_chars: int) -> list[str]:

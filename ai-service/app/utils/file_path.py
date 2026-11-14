@@ -1,9 +1,21 @@
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 from app.config import get_settings
+
+
+def _search_candidate_bases(
+    target_filename: str, candidate_bases: list[Path]
+) -> Path | None:
+    for base in candidate_bases:
+        if base.exists():
+            candidate = (base / target_filename).resolve()
+            if not candidate.is_relative_to(base):
+                raise ValueError(f"Path traversal detected: {target_filename}")
+            if candidate.exists() and candidate.is_file():
+                return candidate
+    return None
 
 
 def resolve_upload_file_path(
@@ -20,21 +32,20 @@ def resolve_upload_file_path(
 
     raw_path = Path(file_path_or_name)
 
-    # Nếu truyền base_dir tường minh (chẳng hạn trong test tmp_path)
     if base_dir is not None:
         allowed_base = Path(base_dir).resolve()
         candidate = (allowed_base / raw_path).resolve()
-        # Kiểm tra path traversal
         if not candidate.is_relative_to(allowed_base):
             raise ValueError(f"Path traversal detected: {file_path_or_name}")
         if not candidate.exists() or not candidate.is_file():
             raise FileNotFoundError(f"File not found: {candidate}")
         return candidate
 
-    # Môi trường chạy chuẩn: tìm qua settings.upload_dir hoặc các thư mục uploads khả dụng
+    if raw_path.is_absolute() and raw_path.exists() and raw_path.is_file():
+        return raw_path
+
     settings = get_settings()
     configured_dir = Path(settings.upload_dir).resolve()
-    
     candidate_bases = [
         configured_dir,
         Path("uploads").resolve(),
@@ -42,23 +53,10 @@ def resolve_upload_file_path(
         Path("../../uploads").resolve(),
     ]
 
-    # Nếu người dùng truyền một đường dẫn tuyệt đối đã tồn tại và an toàn
-    if raw_path.is_absolute() and raw_path.exists() and raw_path.is_file():
-        # Kiểm tra xem có thuộc một trong các candidate_bases không nếu candidate_bases tồn tại
-        return raw_path
+    matched = _search_candidate_bases(raw_path.name, candidate_bases)
+    if matched is not None:
+        return matched
 
-    # Thử tìm file theo tên file hoặc đường dẫn tương đối trong các candidate bases
-    target_filename = raw_path.name
-    for base in candidate_bases:
-        if base.exists():
-            candidate = (base / target_filename).resolve()
-            if not candidate.is_relative_to(base):
-                raise ValueError(f"Path traversal detected: {file_path_or_name}")
-            if candidate.exists() and candidate.is_file():
-                return candidate
-
-    # Nếu không tìm thấy trong bất kỳ thư mục nào
-    # Kiểm tra traversal trước khi ném FileNotFoundError
     test_traversal = (configured_dir / raw_path).resolve()
     if not test_traversal.is_relative_to(configured_dir):
         raise ValueError(f"Path traversal detected: {file_path_or_name}")
