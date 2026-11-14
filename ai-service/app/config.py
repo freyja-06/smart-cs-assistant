@@ -48,6 +48,12 @@ class Settings(BaseSettings):
     # ── Database (pgvector) ──────────────────────────────
     database_url: str = "postgresql://postgres:postgres@localhost:5432/smart_cs_db"
 
+    # ── Uploads & Storage ────────────────────────────────
+    upload_dir: str = Field(
+        default="/app/uploads",
+        description="Thư mục chia sẻ lưu trữ file PDF/DOCX từ Backend",
+    )
+
     # ── Server ───────────────────────────────────────────
     host: str = "0.0.0.0"
     port: int = 8000
