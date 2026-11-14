@@ -88,3 +88,25 @@ def test_split_markdown_table_repeats_header():
     assert len(sub_chunks) > 1
     for sub in sub_chunks:
         assert sub.startswith("| Thông số | Giá trị |\n| --- | --- |")
+
+
+def test_chunk_indices_are_unique_and_monotonic():
+    ctx = DocumentContext(
+        document_id=str(uuid.uuid4()),
+        product_model="T2310VBTN",
+        category="washing_machine",
+        doc_type="manual",
+        original_file_name="LG_Manual.pdf",
+    )
+    blocks = [
+        StructuredBlock(
+            page_number=1, block_type="heading", text="1. Header", heading_level=1
+        ),
+        StructuredBlock(page_number=1, block_type="paragraph", text="Long text " * 150),
+        StructuredBlock(page_number=1, block_type="paragraph", text="More text " * 150),
+    ]
+    chunker = StructureAwareParentChildChunker()
+    chunks = chunker.build_chunks(blocks, ctx)
+    assert len(chunks) > 1
+    indices = [c.chunk_index for c in chunks]
+    assert indices == list(range(len(chunks)))

@@ -928,6 +928,38 @@ describe('DocumentsService', () => {
       expect(mockDocumentChunkRepository.delete).not.toHaveBeenCalled();
     });
 
+    it('stream breaks but refreshed document in db is already COMPLETED by ai-service -> COMPLETED, progress 100', async () => {
+      const mockFetch = vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ status: 'accepted' }), {
+            status: 202,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        )
+        .mockRejectedValueOnce(new Error('ECONNRESET'));
+      vi.stubGlobal('fetch', mockFetch);
+
+      mockDocumentRepository.findOne
+        .mockResolvedValueOnce({ ...sampleDocEntity }) // Initial find
+        .mockResolvedValueOnce({
+          ...sampleDocEntity,
+          status: DocumentStatus.COMPLETED,
+          progress: 100,
+        }); // Refreshed find in finishFromChunkState
+
+      await service.processDocumentAsync('doc-uuid-5678');
+
+      expect(mockDocumentRepository.save).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          status: DocumentStatus.COMPLETED,
+          progress: 100,
+          errorMessage: null,
+        }),
+      );
+      expect(mockDocumentChunkRepository.delete).not.toHaveBeenCalled();
+    });
+
     it('completed event -> COMPLETED (happy path still works)', async () => {
       const ssePayload =
         'event: completed\ndata: {"document_id":"doc-uuid-5678","total_indexed":1,"status":"completed","progress":100}\n\n';

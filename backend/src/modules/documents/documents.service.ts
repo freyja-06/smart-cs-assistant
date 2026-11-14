@@ -41,7 +41,9 @@ export class DocumentsService implements OnApplicationBootstrap {
     private readonly productRepository: Repository<Product>,
     @InjectRepository(DocumentChunk)
     private readonly documentChunkRepository: Repository<DocumentChunk>,
+    /** @deprecated Giữ lại để đảm bảo tương thích ngược với unit tests và module exports; parse/chunk nay do ai-service thực hiện. */
     private readonly documentParserService: DocumentParserService,
+    /** @deprecated Giữ lại để đảm bảo tương thích ngược với unit tests và module exports; parse/chunk nay do ai-service thực hiện. */
     private readonly chunkingService: ChunkingService,
     private readonly configService: ConfigService,
   ) {}
@@ -243,6 +245,19 @@ export class DocumentsService implements OnApplicationBootstrap {
     document: KnowledgeDocument,
     reason: string,
   ): Promise<void> {
+    // 1. Kiểm tra trạng thái đã được AI Service đồng bộ trực tiếp vào database chưa
+    const refreshedDoc = await this.documentRepository.findOne({
+      where: { id: document.id },
+    });
+    if (refreshedDoc?.status === DocumentStatus.COMPLETED) {
+      document.status = DocumentStatus.COMPLETED;
+      document.progress = 100;
+      document.errorMessage = null;
+      await this.documentRepository.save({ ...document });
+      return;
+    }
+
+    // 2. Fallback: Kiểm tra số lượng chunk đã hoàn tất nhúng vector
     const totalChunks = await this.documentChunkRepository.count({
       where: { documentId: document.id },
     });

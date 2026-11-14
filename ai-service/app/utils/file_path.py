@@ -18,6 +18,17 @@ def _search_candidate_bases(
     return None
 
 
+def _validate_absolute_path(
+    raw_path: Path, valid_bases: list[Path], original_input: str
+) -> Path:
+    resolved_abs = raw_path.resolve()
+    if not any(resolved_abs.is_relative_to(base) for base in valid_bases):
+        raise ValueError(f"Path traversal detected: {original_input}")
+    if not resolved_abs.exists() or not resolved_abs.is_file():
+        raise FileNotFoundError(f"File not found: {resolved_abs}")
+    return resolved_abs
+
+
 def resolve_upload_file_path(
     file_path_or_name: str, base_dir: Path | str | None = None
 ) -> Path:
@@ -41,9 +52,6 @@ def resolve_upload_file_path(
             raise FileNotFoundError(f"File not found: {candidate}")
         return candidate
 
-    if raw_path.is_absolute() and raw_path.exists() and raw_path.is_file():
-        return raw_path
-
     settings = get_settings()
     configured_dir = Path(settings.upload_dir).resolve()
     candidate_bases = [
@@ -52,6 +60,10 @@ def resolve_upload_file_path(
         Path("../uploads").resolve(),
         Path("../../uploads").resolve(),
     ]
+    valid_bases = [b for b in candidate_bases if b.exists()] or [configured_dir]
+
+    if raw_path.is_absolute():
+        return _validate_absolute_path(raw_path, valid_bases, file_path_or_name)
 
     matched = _search_candidate_bases(raw_path.name, candidate_bases)
     if matched is not None:

@@ -172,9 +172,11 @@ async def test_trigger_with_file_path_runs_parse_and_chunk(tmp_path):
 
 
 @pytest.mark.anyio
-async def test_trigger_with_valid_pdf_runs_full_pipeline(monkeypatch):
+async def test_trigger_with_valid_pdf_runs_full_pipeline(monkeypatch, tmp_path):
+    import shutil
     from pathlib import Path
 
+    from app.config import get_settings
     from app.core.ingest_service import (
         IngestionProgressBroadcaster,
         run_background_ingestion_job,
@@ -193,6 +195,11 @@ async def test_trigger_with_valid_pdf_runs_full_pipeline(monkeypatch):
     )
     if not fixture_pdf.exists():
         pytest.skip("Fixture two-pages.pdf not found")
+
+    test_pdf = tmp_path / "two-pages.pdf"
+    shutil.copyfile(fixture_pdf, test_pdf)
+    settings = get_settings()
+    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
 
     doc_id = str(uuid.uuid4())
 
@@ -253,13 +260,25 @@ async def test_trigger_with_valid_pdf_runs_full_pipeline(monkeypatch):
     emitted = []
     broadcaster.publish = lambda d, ev, data: emitted.append((ev, data))
 
+    # Mô phỏng sự kiện started do trigger endpoint phát trước khi giao worker
+    broadcaster.publish(
+        doc_id,
+        "started",
+        {
+            "document_id": doc_id,
+            "total_chunks": 0,
+            "status": "processing",
+            "progress": 10,
+        },
+    )
+
     await run_background_ingestion_job(
         document_id=doc_id,
         total_chunks=0,
         batch_size=32,
         embedding_service=mock_embedding_svc,
         broadcaster=broadcaster,
-        file_path=str(fixture_pdf),
+        file_path="two-pages.pdf",
         metadata=IngestTriggerMetadata(
             product_model="T2310VBTN", doc_type="manual", file_name="two-pages.pdf"
         ),
@@ -270,5 +289,89 @@ async def test_trigger_with_valid_pdf_runs_full_pipeline(monkeypatch):
     assert "started" in event_names
     assert "completed" in event_names
     assert len(saved_chunks) > 0
-    # Tất cả chunk phải được nhúng vector (embedding không rỗng)
-    assert all(c.embedding is not None for c in saved_chunks)
+    searchable_saved = [
+        c for c in saved_chunks if c.chunk_metadata.get("chunk_type") != "parent"
+    ]
+    parent_saved = [
+        c for c in saved_chunks if c.chunk_metadata.get("chunk_type") == "parent"
+    ]
+    assert len(searchable_saved) > 0
+    assert all(c.embedding is not None for c in searchable_saved)
+    assert all(c.embedding is None for c in parent_saved)
+
+
+@pytest.mark.anyio
+async def test_trigger_document_deleted_during_pha_a_cleans_up_and_aborts(
+    monkeypatch, tmp_path
+):
+    import shutil
+    from pathlib import Path
+
+    from app.config import get_settings
+    from app.core.ingest_service import (
+        IngestionProgressBroadcaster,
+        run_background_ingestion_job,
+    )
+    from app.schemas.request import IngestTriggerMetadata
+
+    fixture_pdf = (
+        Path(__file__).resolve().parent.parent.parent
+        / "backend"
+        / "src"
+        / "modules"
+        / "documents"
+        / "__fixtures__"
+        / "two-pages.pdf"
+    )
+    if not fixture_pdf.exists():
+        pytest.skip("Fixture two-pages.pdf not found")
+
+    test_pdf = tmp_path / "two-pages.pdf"
+    shutil.copyfile(fixture_pdf, test_pdf)
+    settings = get_settings()
+    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
+
+    doc_id = str(uuid.uuid4())
+    mock_db = MagicMock()
+
+    # Giả lập knowledge_documents trả về None (tài liệu đã bị xóa)
+    mock_res = MagicMock()
+    mock_res.scalar.return_value = None
+    mock_db.execute = AsyncMock(return_value=mock_res)
+    mock_db.commit = AsyncMock()
+    mock_db.rollback = AsyncMock()
+    mock_db.add_all = MagicMock()
+
+    class MockSessionCtx:
+        async def __aenter__(self):
+            return mock_db
+
+        async def __aexit__(self, *args):
+            pass
+
+    monkeypatch.setattr(
+        "app.core.ingest_service.AsyncSessionLocal", lambda: MockSessionCtx()
+    )
+
+    mock_embedding_svc = AsyncMock()
+    broadcaster = IngestionProgressBroadcaster()
+    emitted = []
+    broadcaster.publish = lambda d, ev, data: emitted.append((ev, data))
+
+    await run_background_ingestion_job(
+        document_id=doc_id,
+        total_chunks=0,
+        batch_size=32,
+        embedding_service=mock_embedding_svc,
+        broadcaster=broadcaster,
+        file_path="two-pages.pdf",
+        metadata=IngestTriggerMetadata(
+            product_model="T2310VBTN", doc_type="manual", file_name="two-pages.pdf"
+        ),
+    )
+
+    # Đảm bảo phát sự kiện error với status failed và không gọi embed
+    error_events = [ev for ev in emitted if ev[0] == "error"]
+    assert len(error_events) > 0
+    assert "deleted during ingestion" in error_events[0][1]["error"]
+    mock_embedding_svc.embed.assert_not_called()

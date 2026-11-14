@@ -343,7 +343,10 @@ class SurgicalDocumentParser:
     ) -> str:
         cleaned_rows: list[list[str]] = []
         for row in raw_table:
-            cells = [self.normalize_text(c or "").replace("\n", " ") for c in row]
+            cells = [
+                self.normalize_text(c or "").replace("\n", " ").replace("|", "\\|")
+                for c in row
+            ]
             if any(cells):
                 cleaned_rows.append(cells)
         if len(cleaned_rows) < 2:

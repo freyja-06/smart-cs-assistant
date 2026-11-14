@@ -224,7 +224,17 @@ async def _ingest_pending_chunks(
         )
         .order_by(DocumentChunk.chunk_index.asc())
     )
-    pending_rows = list((await db.execute(stmt)).scalars().all())
+    raw_pending = list((await db.execute(stmt)).scalars().all())
+    # Hệ thống không tạo vector embedding cho Parent Chunks thuần túy (chunk_type = 'parent')
+    pending_rows = [
+        row
+        for row in raw_pending
+        if not (
+            row.chunk_metadata
+            and isinstance(row.chunk_metadata, dict)
+            and row.chunk_metadata.get("chunk_type") == "parent"
+        )
+    ]
     total_pending = len(pending_rows)
     total_chunks = expected_total_chunks or total_pending
 
@@ -243,7 +253,7 @@ async def _ingest_pending_chunks(
         return 0
 
     total_batches = math.ceil(total_pending / batch_size)
-    if broadcaster:
+    if broadcaster and not broadcaster.get_latest(doc_str):
         broadcaster.publish(
             doc_str,
             "started",
@@ -418,6 +428,115 @@ async def ingest_document_chunks(
     )
 
 
+async def _run_phase_a_parse_and_chunk(
+    db: AsyncSession,
+    doc_uuid: uuid.UUID,
+    doc_str: str,
+    file_path: str,
+    metadata: IngestTriggerMetadata | None,
+    batch_size: int,
+    broadcaster: IngestionProgressBroadcaster,
+) -> int:
+    resolved = await asyncio.to_thread(resolve_upload_file_path, file_path)
+    parser = SurgicalDocumentParser()
+    prod_model = metadata.product_model if metadata else None
+    blocks = await asyncio.to_thread(parser.parse, resolved, prod_model)
+
+    doc_ctx = DocumentContext(
+        document_id=doc_str,
+        product_model=metadata.product_model if metadata else None,
+        category=metadata.category if metadata else None,
+        doc_type=metadata.doc_type if metadata else "manual",
+        original_file_name=(
+            metadata.file_name if (metadata and metadata.file_name) else resolved.name
+        ),
+    )
+    chunker = StructureAwareParentChildChunker()
+    chunk_records = chunker.build_chunks(blocks, doc_ctx)
+    if not chunk_records:
+        raise DocumentParseError("No chunks could be generated from document")
+
+    # Kiểm tra tài liệu còn tồn tại trước khi dọn dẹp và lưu
+    await _ensure_document_still_exists(db, doc_str)
+
+    # Dọn dẹp chunks cũ của cùng document_id nếu có
+    await db.execute(delete(DocumentChunk).where(DocumentChunk.document_id == doc_uuid))
+
+    # Lưu toàn bộ chunk thô (embedding=None) vào DB
+    db_chunks = [
+        DocumentChunk(
+            id=c.id,
+            document_id=doc_uuid,
+            chunk_index=c.chunk_index,
+            content=c.embedding_input,
+            embedding=None,
+            chunk_metadata=c.metadata,
+        )
+        for c in chunk_records
+    ]
+    db.add_all(db_chunks)
+    await _ensure_document_still_exists(db, doc_str)
+    await db.commit()
+
+    # Chỉ đếm các chunks cần nhúng vector (loại trừ parent chunks)
+    searchable_chunks = [
+        c for c in db_chunks if c.chunk_metadata.get("chunk_type") != "parent"
+    ]
+    total_chunks = len(searchable_chunks)
+    broadcaster.publish(
+        doc_str,
+        "progress",
+        {
+            "document_id": doc_str,
+            "processed_chunks": 0,
+            "total_chunks": total_chunks,
+            "current_batch": 0,
+            "total_batches": math.ceil(total_chunks / batch_size),
+            "progress": 20,
+        },
+    )
+    return total_chunks
+
+
+async def _sync_knowledge_doc_status(
+    db: AsyncSession,
+    doc_str: str,
+    status: str,
+    progress: int,
+    err_msg: str | None = None,
+) -> None:
+    try:
+        await db.execute(
+            text("""
+                UPDATE knowledge_documents
+                SET status = :status,
+                    progress = :progress,
+                    error_message = :err_msg,
+                    updated_at = NOW()
+                WHERE id = :doc_id
+                """),
+            {
+                "doc_id": doc_str,
+                "status": status,
+                "progress": progress,
+                "err_msg": err_msg,
+            },
+        )
+        await db.commit()
+    except Exception:
+        await db.rollback()
+
+
+async def _cleanup_orphan_chunks(db: AsyncSession, doc_uuid: uuid.UUID) -> None:
+    try:
+        await db.execute(
+            delete(DocumentChunk).where(DocumentChunk.document_id == doc_uuid)
+        )
+        await db.commit()
+    except Exception:
+        await db.rollback()
+
+
 async def run_background_ingestion_job(
     document_id: str,
     total_chunks: int = 0,
@@ -441,72 +560,14 @@ async def run_background_ingestion_job(
     async with AsyncSessionLocal() as db:
         try:
             if file_path:
-                # Pha A: Bóc tách cấu trúc và phân đoạn
-                broadcaster.publish(
-                    doc_str,
-                    "started",
-                    {
-                        "document_id": doc_str,
-                        "total_chunks": 0,
-                        "status": "processing",
-                        "progress": 10,
-                    },
-                )
-                resolved = await asyncio.to_thread(resolve_upload_file_path, file_path)
-                parser = SurgicalDocumentParser()
-                prod_model = metadata.product_model if metadata else None
-                blocks = await asyncio.to_thread(parser.parse, resolved, prod_model)
-
-                doc_ctx = DocumentContext(
-                    document_id=doc_str,
-                    product_model=metadata.product_model if metadata else None,
-                    category=metadata.category if metadata else None,
-                    doc_type=metadata.doc_type if metadata else "manual",
-                    original_file_name=(
-                        metadata.file_name
-                        if (metadata and metadata.file_name)
-                        else resolved.name
-                    ),
-                )
-                chunker = StructureAwareParentChildChunker()
-                chunk_records = chunker.build_chunks(blocks, doc_ctx)
-                if not chunk_records:
-                    raise DocumentParseError(
-                        "No chunks could be generated from document"
-                    )
-
-                # Dọn dẹp chunks cũ của cùng document_id nếu có
-                await db.execute(
-                    delete(DocumentChunk).where(DocumentChunk.document_id == doc_uuid)
-                )
-
-                # Lưu toàn bộ chunk thô (embedding=None) vào DB
-                db_chunks = [
-                    DocumentChunk(
-                        id=c.id,
-                        document_id=doc_uuid,
-                        chunk_index=c.chunk_index,
-                        content=c.embedding_input,
-                        embedding=None,
-                        chunk_metadata=c.metadata,
-                    )
-                    for c in chunk_records
-                ]
-                db.add_all(db_chunks)
-                await db.commit()
-
-                total_chunks = len(db_chunks)
-                broadcaster.publish(
-                    doc_str,
-                    "progress",
-                    {
-                        "document_id": doc_str,
-                        "processed_chunks": 0,
-                        "total_chunks": total_chunks,
-                        "current_batch": 0,
-                        "total_batches": math.ceil(total_chunks / batch_size),
-                        "progress": 20,
-                    },
+                total_chunks = await _run_phase_a_parse_and_chunk(
+                    db=db,
+                    doc_uuid=doc_uuid,
+                    doc_str=doc_str,
+                    file_path=file_path,
+                    metadata=metadata,
+                    batch_size=batch_size,
+                    broadcaster=broadcaster,
                 )
 
             await ingest_document_chunks(
@@ -518,28 +579,16 @@ async def run_background_ingestion_job(
                 expected_total_chunks=total_chunks,
                 broadcaster=broadcaster,
             )
-            # Đồng bộ trạng thái hoàn tất vào bảng knowledge_documents (phòng trường hợp SSE proxy ngắt)
-            try:
-                await db.execute(
-                    text("""
-                        UPDATE knowledge_documents
-                        SET status = 'completed',
-                            progress = 100,
-                            error_message = NULL,
-                            updated_at = NOW()
-                        WHERE id = :doc_id
-                        """),
-                    {"doc_id": doc_str},
-                )
-                await db.commit()
-            except Exception:
-                await db.rollback()
+            await _sync_knowledge_doc_status(
+                db, doc_str, status="completed", progress=100
+            )
         except DocumentDeletedError as exc:
             await db.rollback()
             logger.warning(
                 "Ingestion aborted because document was deleted: %s",
                 exc,
             )
+            await _cleanup_orphan_chunks(db, doc_uuid)
             broadcaster.publish(
                 doc_str,
                 "error",
@@ -568,20 +617,9 @@ async def run_background_ingestion_job(
                     "progress": 0,
                 },
             )
-            try:
-                await db.execute(
-                    text("""
-                        UPDATE knowledge_documents
-                        SET status = 'failed',
-                            error_message = :err_msg,
-                            updated_at = NOW()
-                        WHERE id = :doc_id
-                        """),
-                    {"doc_id": doc_str, "err_msg": err_msg},
-                )
-                await db.commit()
-            except Exception:
-                await db.rollback()
+            await _sync_knowledge_doc_status(
+                db, doc_str, status="failed", progress=0, err_msg=err_msg
+            )
 
 
 async def search_similar_chunks(

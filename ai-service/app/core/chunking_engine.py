@@ -106,8 +106,7 @@ class StructureAwareParentChildChunker:
 
         sections = self._group_blocks_into_sections(blocks, cfg["max_parent"])
         all_records: list[ChunkRecordDTO] = []
-        parent_idx = 0
-        child_idx = 0
+        chunk_idx = 0
 
         for sec in sections:
             parent_text = "\n\n".join(b.text for b in sec["blocks"]).strip()
@@ -144,7 +143,7 @@ class StructureAwareParentChildChunker:
                         id=uuid.uuid4(),
                         document_id=doc_uuid,
                         parent_chunk_id=None,
-                        chunk_index=child_idx,
+                        chunk_index=chunk_idx,
                         chunk_type="standalone",
                         is_searchable=True,
                         content=c_text,
@@ -166,7 +165,7 @@ class StructureAwareParentChildChunker:
                         ),
                     )
                 )
-                child_idx += 1
+                chunk_idx += 1
                 continue
 
             # Nếu mục dài (> 1 đoạn con): Tạo 1 Parent Chunk + N Child Chunks
@@ -177,7 +176,7 @@ class StructureAwareParentChildChunker:
                     id=parent_id,
                     document_id=doc_uuid,
                     parent_chunk_id=None,
-                    chunk_index=parent_idx,
+                    chunk_index=chunk_idx,
                     chunk_type="parent",
                     is_searchable=False,
                     content=parent_text,
@@ -199,7 +198,7 @@ class StructureAwareParentChildChunker:
                     ),
                 )
             )
-            parent_idx += 1
+            chunk_idx += 1
 
             for c_text, c_page, c_type, c_errs in child_segments:
                 c_header = self._build_contextual_header(ctx, sec_path, c_page)
@@ -211,7 +210,7 @@ class StructureAwareParentChildChunker:
                         id=uuid.uuid4(),
                         document_id=doc_uuid,
                         parent_chunk_id=parent_id,
-                        chunk_index=child_idx,
+                        chunk_index=chunk_idx,
                         chunk_type="child",
                         is_searchable=True,
                         content=c_text,
@@ -235,7 +234,7 @@ class StructureAwareParentChildChunker:
                         ),
                     )
                 )
-                child_idx += 1
+                chunk_idx += 1
 
         return all_records
 
