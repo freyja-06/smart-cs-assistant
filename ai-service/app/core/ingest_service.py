@@ -7,11 +7,15 @@ import uuid
 from typing import Any, AsyncIterator
 
 from app.config import FIXED_EMBEDDING_DIMENSION
+from app.core.chunking_engine import DocumentContext, StructureAwareParentChildChunker
 from app.core.database import AsyncSessionLocal
 from app.core.dependencies import get_embedding_service
+from app.core.document_parser import DocumentParseError, SurgicalDocumentParser
 from app.core.exceptions import EmbeddingProviderError
 from app.models.document_chunk import DocumentChunk
+from app.schemas.request import IngestTriggerMetadata
 from app.services.base import BaseEmbeddingService
+from app.utils.file_path import resolve_upload_file_path
 from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -416,15 +420,19 @@ async def ingest_document_chunks(
 
 async def run_background_ingestion_job(
     document_id: str,
-    total_chunks: int,
+    total_chunks: int = 0,
     batch_size: int = DEFAULT_INGEST_BATCH_SIZE,
     embedding_service: BaseEmbeddingService | None = None,
     broadcaster: IngestionProgressBroadcaster = ingestion_broadcaster,
+    file_path: str | None = None,
+    metadata: IngestTriggerMetadata | None = None,
 ) -> None:
     """
     Background worker chạy bất đồng bộ sau khi POST /api/v1/ingest/trigger trả 202.
-    Tự mở AsyncSession riêng, gọi ingest_document_chunks(chunks=None) và đồng bộ
-    trạng thái cuối cùng vào bảng knowledge_documents nếu bảng tồn tại.
+    - Pha A (nếu file_path được cung cấp): phân tích cấu trúc tài liệu qua SurgicalDocumentParser,
+      phân đoạn qua StructureAwareParentChildChunker và lưu các chunk thô (embedding = None).
+    - Pha B: nhúng vector 768 chiều theo từng lô mini-batch 32 chunks và phát SSE.
+    - Tự mở AsyncSession riêng và đồng bộ trạng thái cuối cùng vào knowledge_documents nếu có.
     """
     svc = embedding_service or get_embedding_service()
     doc_uuid = _parse_document_id(document_id)
@@ -432,6 +440,75 @@ async def run_background_ingestion_job(
 
     async with AsyncSessionLocal() as db:
         try:
+            if file_path:
+                # Pha A: Bóc tách cấu trúc và phân đoạn
+                broadcaster.publish(
+                    doc_str,
+                    "started",
+                    {
+                        "document_id": doc_str,
+                        "total_chunks": 0,
+                        "status": "processing",
+                        "progress": 10,
+                    },
+                )
+                resolved = await asyncio.to_thread(resolve_upload_file_path, file_path)
+                parser = SurgicalDocumentParser()
+                prod_model = metadata.product_model if metadata else None
+                blocks = await asyncio.to_thread(parser.parse, resolved, prod_model)
+
+                doc_ctx = DocumentContext(
+                    document_id=doc_str,
+                    product_model=metadata.product_model if metadata else None,
+                    category=metadata.category if metadata else None,
+                    doc_type=metadata.doc_type if metadata else "manual",
+                    original_file_name=(
+                        metadata.file_name
+                        if (metadata and metadata.file_name)
+                        else resolved.name
+                    ),
+                )
+                chunker = StructureAwareParentChildChunker()
+                chunk_records = chunker.build_chunks(blocks, doc_ctx)
+                if not chunk_records:
+                    raise DocumentParseError(
+                        "No chunks could be generated from document"
+                    )
+
+                # Dọn dẹp chunks cũ của cùng document_id nếu có
+                await db.execute(
+                    delete(DocumentChunk).where(DocumentChunk.document_id == doc_uuid)
+                )
+
+                # Lưu toàn bộ chunk thô (embedding=None) vào DB
+                db_chunks = [
+                    DocumentChunk(
+                        id=c.id,
+                        document_id=doc_uuid,
+                        chunk_index=c.chunk_index,
+                        content=c.embedding_input,
+                        embedding=None,
+                        chunk_metadata=c.metadata,
+                    )
+                    for c in chunk_records
+                ]
+                db.add_all(db_chunks)
+                await db.commit()
+
+                total_chunks = len(db_chunks)
+                broadcaster.publish(
+                    doc_str,
+                    "progress",
+                    {
+                        "document_id": doc_str,
+                        "processed_chunks": 0,
+                        "total_chunks": total_chunks,
+                        "current_batch": 0,
+                        "total_batches": math.ceil(total_chunks / batch_size),
+                        "progress": 20,
+                    },
+                )
+
             await ingest_document_chunks(
                 db=db,
                 embedding_service=svc,

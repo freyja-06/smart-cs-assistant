@@ -41,7 +41,7 @@ async def trigger_ingestion(
     settings: Settings = Depends(get_settings),
 ) -> IngestTriggerResponse:
     doc_id = request.document_id
-    # Phát ngay trạng thái khởi tạo (progress = 20) để client kết nối SSE nhận được tức thì
+    init_progress = 10 if request.file_path else 20
     ingestion_broadcaster.publish(
         doc_id,
         "started",
@@ -49,7 +49,7 @@ async def trigger_ingestion(
             "document_id": doc_id,
             "total_chunks": request.total_chunks,
             "status": "processing",
-            "progress": 20,
+            "progress": init_progress,
         },
     )
 
@@ -60,6 +60,8 @@ async def trigger_ingestion(
             batch_size=settings.ingest_batch_size,
             embedding_service=embedding_service,
             broadcaster=ingestion_broadcaster,
+            file_path=request.file_path,
+            metadata=request.metadata,
         )
     )
     ingestion_broadcaster.register_task(doc_id, task)

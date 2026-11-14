@@ -131,12 +131,16 @@ class IngestTriggerRequest(BaseModel):
 
     document_id: str = Field(
         ...,
-        description="UUID của tài liệu đã được Backend lưu các chunks thô vào document_chunks",
+        description="UUID của tài liệu đã được lưu hoặc cần nạp",
     )
     total_chunks: int = Field(
-        ...,
-        ge=1,
-        description="Tổng số chunks cần nhúng vector của tài liệu",
+        default=0,
+        ge=0,
+        description="Tổng số chunks cần nhúng vector của tài liệu (0 nếu do AI Service parse)",
+    )
+    file_path: str | None = Field(
+        default=None,
+        description="Đường dẫn hoặc tên file vật lý trong thư mục /app/uploads/",
     )
     metadata: IngestTriggerMetadata = Field(
         default_factory=IngestTriggerMetadata,
