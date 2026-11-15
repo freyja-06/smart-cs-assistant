@@ -354,12 +354,15 @@ CREATE TABLE chat_messages (
 -- no auto-notification. Admin reviews list and updates status manually.
 CREATE TABLE support_tickets (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    ticket_code VARCHAR(32) UNIQUE NOT NULL,
     conversation_id UUID REFERENCES chat_conversations(id), -- Chat conversation that produced this ticket
     user_id UUID REFERENCES users(id),
     product_id UUID REFERENCES products(id),
+    product_model VARCHAR(100),
     error_code VARCHAR(50),
+    subject VARCHAR(255) NOT NULL,
     issue_description TEXT NOT NULL,
-    steps_already_tried TEXT, -- nullable: AI may not always capture this; see API note below
+    mcp_tool_logs JSONB DEFAULT '[]'::jsonb NOT NULL,
     status VARCHAR(50) DEFAULT 'open', -- 'open', 'in_progress', 'closed'
     created_by_ai BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,

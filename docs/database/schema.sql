@@ -232,12 +232,15 @@ CREATE TABLE public.products (
 
 CREATE TABLE public.support_tickets (
     id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
+    ticket_code character varying(32) NOT NULL,
     conversation_id uuid,
     user_id uuid NOT NULL,
-    product_id uuid NOT NULL,
+    product_id uuid,
+    product_model character varying(100),
     error_code character varying,
+    subject character varying(255) NOT NULL,
     issue_description text NOT NULL,
-    steps_already_tried text NOT NULL,
+    mcp_tool_logs jsonb DEFAULT '[]'::jsonb NOT NULL,
     status public.support_tickets_status_enum DEFAULT 'open'::public.support_tickets_status_enum NOT NULL,
     created_by_ai boolean DEFAULT false NOT NULL,
     created_at timestamp without time zone DEFAULT now() NOT NULL,
@@ -351,6 +354,14 @@ ALTER TABLE ONLY public.users
 
 ALTER TABLE ONLY public.products
     ADD CONSTRAINT "UQ_f6d365282757a32c0d682e56fd2" UNIQUE (model_code);
+
+
+--
+-- Name: support_tickets UQ_support_tickets_ticket_code; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.support_tickets
+    ADD CONSTRAINT "UQ_support_tickets_ticket_code" UNIQUE (ticket_code);
 
 
 --

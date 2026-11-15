@@ -192,12 +192,15 @@ chat_messages
 
 support_tickets
 ├── id (PK, uuid)
+├── ticket_code       (unique, ví dụ "TK-20261111-001")
 ├── conversation_id (FK -> chat_conversations, nullable)
 ├── user_id (FK -> users)
-├── product_id (FK -> products)
-├── error_code        (nullable, ví dụ "E10")
+├── product_id (FK -> products, nullable)
+├── product_model     (nullable, ví dụ "T2310VBTN")
+├── error_code        (nullable, ví dụ "OE")
+├── subject           varchar(255)
 ├── issue_description text
-├── steps_already_tried text (nullable)
+├── mcp_tool_logs     jsonb
 ├── status            ENUM('open', 'in_progress', 'closed')
 ├── created_by_ai     boolean
 ├── created_at, updated_at

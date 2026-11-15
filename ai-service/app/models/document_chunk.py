@@ -19,7 +19,14 @@ class DocumentChunk(Base):
     __tablename__ = "document_chunks"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    document_id = Column(UUID(as_uuid=True), nullable=True, index=True)
+    # Khóa ngoại ON DELETE CASCADE tới knowledge_documents được quản lý ở cấp database (PostgreSQL/TypeORM).
+    # Không khai báo ForeignKey("knowledge_documents.id") ở cấp ORM Python vì bảng knowledge_documents
+    # thuộc quyền sở hữu của Backend và không được định nghĩa trong SQLAlchemy Base metadata.
+    document_id = Column(
+        UUID(as_uuid=True),
+        nullable=True,
+        index=True,
+    )
     chunk_index = Column(Integer, nullable=False, default=0, server_default=text("0"))
     content = Column(Text, nullable=False)
     # Cho phép NULL khi Backend vừa tách chunk thô nhưng AI Service chưa nhúng vector

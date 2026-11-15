@@ -21,6 +21,9 @@ export class SupportTicket {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
+  @Column({ name: 'ticket_code', type: 'varchar', length: 32, unique: true })
+  ticketCode: string;
+
   @Column({ name: 'conversation_id', type: 'uuid', nullable: true })
   conversationId: string | null;
 
@@ -37,21 +40,27 @@ export class SupportTicket {
   user: Relation<User>;
 
   @Index()
-  @Column({ name: 'product_id', type: 'uuid' })
-  productId: string;
+  @Column({ name: 'product_id', type: 'uuid', nullable: true })
+  productId: string | null;
 
-  @ManyToOne(() => Product, { nullable: false, onDelete: 'RESTRICT' })
+  @ManyToOne(() => Product, { nullable: true, onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'product_id' })
-  product: Relation<Product>;
+  product: Relation<Product> | null;
+
+  @Column({ name: 'product_model', type: 'varchar', length: 100, nullable: true })
+  productModel: string | null;
 
   @Column({ name: 'error_code', type: 'varchar', nullable: true })
   errorCode: string | null;
 
+  @Column({ name: 'subject', type: 'varchar', length: 255 })
+  subject: string;
+
   @Column({ name: 'issue_description', type: 'text' })
   issueDescription: string;
 
-  @Column({ name: 'steps_already_tried', type: 'text' })
-  stepsAlreadyTried: string;
+  @Column({ name: 'mcp_tool_logs', type: 'jsonb', default: () => "'[]'::jsonb" })
+  mcpToolLogs: string[];
 
   @Column({
     type: 'enum',

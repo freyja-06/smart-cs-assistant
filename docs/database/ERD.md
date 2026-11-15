@@ -79,12 +79,15 @@ erDiagram
 
     support_tickets {
         uuid id PK
+        varchar ticket_code UK
         uuid conversation_id FK "nullable"
         uuid user_id FK
-        uuid product_id FK
-        varchar error_code
+        uuid product_id FK "nullable"
+        varchar product_model "nullable"
+        varchar error_code "nullable"
+        varchar subject
         text issue_description
-        text steps_already_tried
+        jsonb mcp_tool_logs
         support_tickets_status_enum status
         boolean created_by_ai
         timestamp created_at
@@ -107,7 +110,7 @@ erDiagram
     chat_conversations ||--o{ chat_messages : "conversation_id (CASCADE)"
     chat_conversations |o--o{ support_tickets : "conversation_id (SET NULL)"
     users ||--o{ support_tickets : "user_id (CASCADE)"
-    products ||--o{ support_tickets : "product_id (RESTRICT)"
+    products |o--o{ support_tickets : "product_id (RESTRICT)"
     support_tickets ||--o{ ticket_messages : "ticket_id (CASCADE)"
 ```
 

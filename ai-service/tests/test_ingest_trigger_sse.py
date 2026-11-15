@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from app.core.ingest_service import (
+    DocumentDeletedError,
     IngestionProgressBroadcaster,
     ingest_document_chunks,
 )
@@ -79,3 +80,59 @@ async def test_pull_pending_chunks_and_emit_sse_progress():
     assert emitted_events[1][1]["processed_chunks"] == 32
     assert emitted_events[-1][1]["progress"] == 100
     assert emitted_events[-1][1]["total_indexed"] == 42
+
+
+@pytest.mark.anyio
+async def test_aborts_and_deletes_orphan_chunks_if_document_deleted_during_ingest():
+    """Nếu tài liệu bị xóa giữa chừng trong lúc chạy batch embedding, tiến trình phải dừng và dọn sạch chunk mồ côi."""
+    doc_id = uuid.uuid4()
+    pending_chunks = [
+        DocumentChunk(
+            id=uuid.uuid4(),
+            document_id=doc_id,
+            chunk_index=i,
+            content=f"Chunk {i}",
+            embedding=None,
+            chunk_metadata={"test": "orphan"},
+        )
+        for i in range(10)
+    ]
+
+    mock_scalars = MagicMock()
+    mock_scalars.all.return_value = pending_chunks
+    mock_select_result = MagicMock()
+    mock_select_result.scalars.return_value = mock_scalars
+
+    # Giả lập khi kiểm tra existence: trả về None (không tìm thấy record vì đã bị xóa)
+    mock_check_result = MagicMock()
+    mock_check_result.scalar.return_value = None
+
+    mock_db = MagicMock()
+
+    async def _mock_execute(statement, *args, **kwargs):
+        stmt_str = str(statement)
+        if "knowledge_documents" in stmt_str:
+            return mock_check_result
+        if "embedding IS NULL" in stmt_str:
+            return mock_select_result
+        return MagicMock()
+
+    mock_db.execute = AsyncMock(side_effect=_mock_execute)
+    mock_db.commit = AsyncMock()
+
+    mock_embedding_svc = AsyncMock()
+    broadcaster = IngestionProgressBroadcaster()
+
+    with pytest.raises(DocumentDeletedError, match="deleted during ingestion"):
+        await ingest_document_chunks(
+            db=mock_db,
+            embedding_service=mock_embedding_svc,
+            document_id=doc_id,
+            chunks=None,
+            batch_size=32,
+            expected_total_chunks=10,
+            broadcaster=broadcaster,
+        )
+
+    # Đảm bảo không gọi embedding service vì đã abort ngay
+    mock_embedding_svc.embed.assert_not_called()
