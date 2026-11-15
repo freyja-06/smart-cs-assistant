@@ -20,7 +20,9 @@ export interface SuggestedAction {
   payload: {
     product_model: string;
     error_code?: string | null;
-    issue_description: string;
+    issue_description?: string;
+    issue_summary?: string;
+    mcp_tool_logs?: unknown[] | null;
     steps_already_tried?: string | null;
   };
 }

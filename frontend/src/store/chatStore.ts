@@ -10,6 +10,7 @@ interface ChatState {
   setConversationId: (owner: string, id: string) => void;
   startTurn: (owner: string, question: string) => string;
   appendToken: (owner: string, id: string, content: string) => void;
+  updateMetadata: (owner: string, id: string, metadata: ChatMetadata) => void;
   finish: (owner: string, id: string, status: ChatMessageStatus, metadata?: ChatMetadata) => void;
   clear: (owner: string) => void;
 }
@@ -42,6 +43,10 @@ export const useChatStore = create<ChatState>()(persist((set) => ({
       message.id === id && message.status === 'streaming'
         ? { ...message, content: message.content + content } : message) },
   })),
+  updateMetadata: (owner, id, metadata) => set(state => ({
+    threads: { ...state.threads, [owner]: (state.threads[owner] ?? []).map(message =>
+      message.id === id && message.status === 'streaming' ? { ...message, ...metadata } : message) },
+  })),
   finish: (owner, id, status, metadata = {}) => set(state => ({
     threads: { ...state.threads, [owner]: (state.threads[owner] ?? []).map(message =>
       message.id === id && message.status === 'streaming' ? { ...message, ...metadata, status } : message) },
@@ -50,7 +55,7 @@ export const useChatStore = create<ChatState>()(persist((set) => ({
 }), {
   name: 'smart-cs-mock-chat',
   storage: createJSONStorage(() => sessionStorage),
-  partialize: state => ({ threads: state.threads }),
+  partialize: state => ({ threads: state.threads, activeConversations: state.activeConversations }),
   merge: (saved, current) => {
     const raw = (saved as { threads?: unknown } | undefined)?.threads;
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return current;
@@ -60,6 +65,11 @@ export const useChatStore = create<ChatState>()(persist((set) => ({
       threads[owner] = messages.filter(isMessage).slice(-MAX_MESSAGES).map(message =>
         message.status === 'streaming' ? { ...message, status: 'stopped' } : message);
     }
-    return { ...current, threads };
+    const ids = (saved as { activeConversations?: unknown })?.activeConversations;
+    const activeConversations: Record<string, string | null> = {};
+    if (ids && typeof ids === 'object' && !Array.isArray(ids)) {
+      for (const [owner, id] of Object.entries(ids)) if (id === null || typeof id === 'string') activeConversations[owner] = id;
+    }
+    return { ...current, threads, activeConversations };
   },
 }));

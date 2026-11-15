@@ -4,10 +4,10 @@ import type { FormEvent, KeyboardEvent } from 'react';
 import { ArrowDown, ArrowUp, BookOpen, MessageSquareText, Plus, ShieldCheck, Square, Wrench, X } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import { useChatStore } from '../store/chatStore';
-import { getMessages, streamConversation, metadataFromEvent, type Conversation } from '../services/conversations';
+import { getMessages, type Conversation } from '../services/conversations';
 import { useQueryClient } from '@tanstack/react-query';
 import ChatSidebar from '../components/chat/ChatSidebar';
-import { MOCK_CHAT_ENABLED } from '../lib/chatMode';
+import { streamChatMessage } from '../services/chat';
 import type { ChatViewMessage, ChatMetadata } from '../types/chat';
 import './Chat.css';
 
@@ -30,7 +30,7 @@ function ChatWorkspace({ owner, name }: { owner: string; name: string }) {
   const [storageWarning, setStorageWarning] = useState(false);
   const client = useQueryClient();
   const activeConversationId = useChatStore(state => state.activeConversations[owner] ?? null);
-  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [loadingHistory, setLoadingHistory] = useState(() => !!useChatStore.getState().activeConversations[owner]);
   const [historyFailed, setHistoryFailed] = useState(false);
   const historyRequest = useRef<AbortController | null>(null);
   const [atBottom, setAtBottom] = useState(true);
@@ -44,7 +44,22 @@ function ChatWorkspace({ owner, name }: { owner: string; name: string }) {
   // Interrupted navigation stops the stream; restored partial replies remain readable.
   useEffect(() => {
     mounted.current = true;
-    if (!useChatStore.getState().activeConversations[owner]) useChatStore.getState().selectConversation(owner, null);
+    const savedId = useChatStore.getState().activeConversations[owner] ?? null;
+    const controller = new AbortController();
+    historyRequest.current = controller;
+    useChatStore.getState().selectConversation(owner, savedId);
+    if (savedId) {
+      getMessages(savedId, controller.signal).then(history => {
+        if (!controller.signal.aborted && mounted.current) updateStore(() => useChatStore.getState().selectConversation(owner, savedId, history));
+      }).catch(() => {
+        if (!controller.signal.aborted && mounted.current) setHistoryFailed(true);
+      }).finally(() => {
+        if (historyRequest.current === controller) {
+          historyRequest.current = null;
+          if (mounted.current) setLoadingHistory(false);
+        }
+      });
+    } else { historyRequest.current = null; }
     return () => {
       mounted.current = false; historyRequest.current?.abort();
       const active = request.current;
@@ -85,37 +100,44 @@ function ChatWorkspace({ owner, name }: { owner: string; name: string }) {
     setDraft('');
     follow.current = true;
     setAtBottom(true);
-    const metadata: ChatMetadata = {};
-    let complete = false;
+    let conversationId = activeConversationId;
+    const live = () => mounted.current && !controller.signal.aborted && request.current?.id === id;
+    const applyMetadata = (metadata: ChatMetadata) => {
+      if (live()) updateStore(() => useChatStore.getState().updateMetadata(owner, id, metadata));
+    };
     try {
-      for await (const event of streamConversation(question, activeConversationId, controller.signal)) {
-        if (controller.signal.aborted || !mounted.current) break;
-        if (event.event === 'conversation_meta') {
-          const conversationId = event.data.conversation_id;
-          if (typeof conversationId !== 'string') throw new Error('Máy chủ trả về mã hội thoại không hợp lệ.');
-          const row = { id: conversationId, title: String(event.data.title ?? question.slice(0, 50)) };
-          updateStore(() => useChatStore.getState().setConversationId(owner, conversationId));
+      const result = await streamChatMessage({ conversation_id: conversationId, message: question }, {
+        signal: controller.signal,
+        onConversationMeta: async data => {
+          if (!live()) return;
+          conversationId = data.conversation_id;
+          updateStore(() => useChatStore.getState().setConversationId(owner, data.conversation_id));
           await client.cancelQueries({ queryKey: ['conversations', owner] });
+          if (!live()) return;
+          const row = { id: data.conversation_id, title: data.title };
           client.setQueryData<Conversation[]>(['conversations', owner], rows => [row, ...(rows ?? []).filter(item => item.id !== row.id)]);
-        } else if (event.event === 'token' && typeof event.data.content === 'string') {
-          const content = event.data.content;
-          updateStore(() => useChatStore.getState().appendToken(owner, id, content));
-        } else if (event.event === 'error') {
-          throw new Error(String(event.data.message ?? 'Không thể nhận câu trả lời.'));
-        } else if (event.event === 'done') {
-          complete = true;
-          break;
-        } else Object.assign(metadata, metadataFromEvent(event));
+        },
+        onToken: data => { if (live()) updateStore(() => useChatStore.getState().appendToken(owner, id, data.content)); },
+        onCitation: data => applyMetadata({ citations: data.citations }),
+        onSafetyWarning: data => applyMetadata({ safety_warning: data.safety_warning }),
+        onSuggestedAction: data => applyMetadata({ suggested_action: data }),
+        onDone: () => { if (live()) updateStore(() => useChatStore.getState().finish(owner, id, 'complete')); },
+      });
+      if (result === 'completed' && conversationId && live()) {
+        try {
+          const history = await getMessages(conversationId, controller.signal);
+          if (live()) updateStore(() => useChatStore.getState().selectConversation(owner, conversationId, history));
+        } catch {
+          if (live()) setError('Câu trả lời đã lưu, nhưng chưa tải lại được lịch sử. Chọn lại cuộc trò chuyện để đồng bộ.');
+        }
+      } else if (result === 'aborted') {
+        updateStore(() => useChatStore.getState().finish(owner, id, 'stopped'));
       }
-      if (!controller.signal.aborted) {
-        if (!complete) throw new Error('Kết nối bị ngắt trước khi hoàn tất. Vui lòng thử lại.');
-        updateStore(() => useChatStore.getState().finish(owner, id, 'complete', metadata));
-      }    } catch (cause) {
-      if (!controller.signal.aborted && mounted.current) {
+    } catch (cause) {
+      if (live()) {
         updateStore(() => useChatStore.getState().finish(owner, id, 'error'));
         setError(cause instanceof Error ? cause.message : 'Chưa thể nhận câu trả lời. Vui lòng gửi lại câu hỏi.');
-      }
-    } finally {
+      }    } finally {
       if (request.current?.id === id) {
         request.current = null;
         if (mounted.current) {
@@ -160,7 +182,7 @@ function ChatWorkspace({ owner, name }: { owner: string; name: string }) {
   }
   return <div className="chat-portal"><ChatSidebar owner={owner} busy={busy || loadingHistory} onSelect={id => void selectConversation(id)} /><main className="chat-page">
     <header className="chat-heading">
-      <div className="chat-heading-title"><span className="chat-agent-icon"><MessageSquareText size={23} /></span><div><h1>Trợ lý Smart CS</h1><p><span className="status-dot" /> {MOCK_CHAT_ENABLED ? 'Sẵn sàng trò chuyện · Bản demo' : 'Hỗ trợ khách hàng'}</p></div></div>
+      <div className="chat-heading-title"><span className="chat-agent-icon"><MessageSquareText size={23} /></span><div><h1>Trợ lý Smart CS</h1><p><span className="status-dot" /> Hỗ trợ khách hàng</p></div></div>
 
     </header>
 
@@ -181,9 +203,9 @@ function ChatWorkspace({ owner, name }: { owner: string; name: string }) {
         {messages.map(message => <article key={message.id} className={`chat-message message-${message.role}`}>
           <span className="message-avatar" aria-hidden="true">{message.role === 'assistant' ? <MessageSquareText size={20} /> : name.charAt(0).toUpperCase()}</span>
           <div className="message-body">
-            <div className="message-author"><strong>{message.role === 'assistant' ? 'Smart CS Assistant' : 'Bạn'}</strong>{message.role === 'assistant' && MOCK_CHAT_ENABLED && <span className="subtle-badge">DEMO</span>}<time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</time></div>
+            <div className="message-author"><strong>{message.role === 'assistant' ? 'Smart CS Assistant' : 'Bạn'}</strong><time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</time></div>
             <div className="message-bubble">{message.content || (message.status === 'streaming' ? <span className="typing-indicator"><i /><i /><i /><span>Đang soạn câu trả lời</span></span> : message.status === 'error' ? 'Không thể tạo câu trả lời. Hãy thử gửi lại câu hỏi.' : 'Câu trả lời đã được dừng.')} {message.status === 'streaming' && message.content && <span className="stream-cursor" aria-hidden="true" />}</div>
-            <ChatExtras message={message} demo={MOCK_CHAT_ENABLED} />
+            <ChatExtras message={message} conversationId={activeConversationId} busy={busy || loadingHistory} />
             {message.status === 'stopped' && <span className="message-note">Đã dừng trả lời</span>}
             {message.status === 'error' && <span className="message-note">Gửi lại câu hỏi để thử lại.</span>}
           </div>
@@ -193,14 +215,14 @@ function ChatWorkspace({ owner, name }: { owner: string; name: string }) {
     <div className="chat-compose-area">
       {!atBottom && <button className="chat-jump" onClick={() => { follow.current = true; setAtBottom(true); scrollArea.current?.scrollTo({ top: scrollArea.current.scrollHeight, behavior: 'smooth' }); }}><ArrowDown size={16} /> Tin nhắn mới nhất</button>}
 
-      {storageWarning && <p className="chat-storage-note" role="status">Trình duyệt không lưu được lịch sử demo. Bạn vẫn có thể trò chuyện trong phiên hiện tại.</p>}
+      {storageWarning && <p className="chat-storage-note" role="status">Trình duyệt không lưu được phiên đang chọn. Lịch sử chính thức được tải từ máy chủ.</p>}
       {error && <div className="chat-error" role="alert"><span>{error}</span><button className="icon-button" aria-label="Đóng thông báo lỗi" onClick={() => setError('')}><X size={16} /></button></div>}
       <form className="chat-composer" onSubmit={submit}>
         <label className="sr-only" htmlFor="chat-question">Câu hỏi của bạn</label>
         <textarea ref={input} id="chat-question" placeholder={busy ? 'Bạn có thể soạn câu hỏi tiếp theo…' : 'Nhập câu hỏi, ví dụ: Máy giặt của tôi đang báo lỗi E10…'} value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={onKeyDown} rows={2} maxLength={MAX_LENGTH} disabled={loadingHistory || historyFailed} aria-describedby="chat-input-hint" />
         <div className="chat-composer-bottom"><span id="chat-input-hint">Enter để gửi · Shift + Enter xuống dòng</span><div><span className="chat-char-count">{draft.length}/{MAX_LENGTH}</span>{busy ? <button type="button" className="chat-send is-stop" onClick={stop} aria-label="Dừng trả lời" title="Dừng trả lời"><Square size={17} fill="currentColor" /></button> : <button type="submit" className="chat-send" disabled={!draft.trim() || loadingHistory || historyFailed} aria-label="Gửi câu hỏi" title="Gửi câu hỏi"><ArrowUp size={21} /></button>}</div></div>
       </form>
-      <p className="chat-footnote" role="status" aria-live="polite">{busy ? 'Trợ lý đang soạn câu trả lời…' : MOCK_CHAT_ENABLED ? 'Chế độ demo · Lịch sử hội thoại giữ trong phiên ứng dụng.' : 'Lịch sử hội thoại được lưu trên máy chủ.'}</p>
+      <p className="chat-footnote" role="status" aria-live="polite">{busy ? 'Trợ lý đang soạn câu trả lời…' : 'Lịch sử hội thoại được lưu trên máy chủ.'}</p>
     </div>
   </main></div>;
 }

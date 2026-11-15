@@ -116,7 +116,8 @@ export function isCitation(value: unknown): value is Citation {
 export function isSuggestedAction(value: unknown): value is SuggestedAction {
   if (!object(value) || value.action !== 'create_ticket' || !object(value.payload)) return false;
   const payload = value.payload;
-  return typeof payload.product_model === 'string' && typeof payload.issue_description === 'string' &&
+  return typeof payload.product_model === 'string' && (typeof payload.issue_description === 'string' || typeof payload.issue_summary === 'string') &&
+    (payload.mcp_tool_logs == null || Array.isArray(payload.mcp_tool_logs)) &&
     (payload.error_code == null || typeof payload.error_code === 'string') &&
     (payload.steps_already_tried == null || typeof payload.steps_already_tried === 'string');
 }

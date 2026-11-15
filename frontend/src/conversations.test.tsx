@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ChatSidebar from './components/chat/ChatSidebar';
 import * as service from './services/conversations';
+import * as chatService from './services/chat';
 import { api } from './lib/api';
 import { useChatStore } from './store/chatStore';
 beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); });
@@ -102,17 +103,20 @@ it('Chat keeps one stream alive after conversation_meta and restores history wit
   useAuthStore.setState({ user: { id: 'chat-qa', email: 'qa@example.test', full_name: 'QA', role: 'user' }, token: 'qa' });
   useChatStore.getState().selectConversation('chat-qa', null);
   vi.spyOn(service, 'getConversations').mockResolvedValue([{ id: 'old', title: 'Saved history' }]);
-  const history = vi.spyOn(service, 'getMessages').mockResolvedValue([{ id: 'saved', content: 'Saved answer', role: 'assistant', createdAt: new Date().toISOString(), status: 'complete', safety_warning: 'Saved warning' }]);
+  const history = vi.spyOn(service, 'getMessages').mockImplementation(async id => id === 'new-id'
+    ? [{ id: 'official', conversationId: id, content: 'First second', role: 'assistant', createdAt: '', status: 'complete' }]
+    : [{ id: 'saved', conversationId: id, content: 'Saved answer', role: 'assistant', createdAt: '', status: 'complete', safety_warning: 'Saved warning' }]);
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
-  const stream = vi.spyOn(service, 'streamConversation').mockImplementation(async function* () {
-    yield { event: 'conversation_meta', data: { conversation_id: 'new-id', title: 'Server title' } };
-    yield { event: 'token', data: { content: 'First ' } };
+  const stream = vi.spyOn(chatService, 'streamChatMessage').mockImplementation(async (_request, options = {}) => {
+    await options.onConversationMeta?.({ conversation_id: 'new-id', title: 'Server title' });
+    await options.onToken?.({ content: 'First ' });
+    await options.onSafetyWarning?.({ safety_warning: 'Live warning' });
     await gate;
-    yield { event: 'token', data: { content: 'second' } };
-    yield { event: 'done', data: {} };
-  });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await options.onToken?.({ content: 'second' });
+    await options.onDone?.({ status: 'completed' });
+    return 'completed';
+  });  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const node = document.createElement('div'); document.body.append(node); const root = createRoot(node);
   const settle = async () => { await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); }); };
   try {
@@ -120,6 +124,7 @@ it('Chat keeps one stream alive after conversation_meta and restores history wit
     await act(async () => (node.querySelector('.chat-prompts button') as HTMLButtonElement).click()); await settle();
     expect(useChatStore.getState().activeConversations['chat-qa']).toBe('new-id');
     expect(node.textContent).toContain('Server title');
+    expect(node.textContent).toContain('Live warning');
     expect(node.querySelector('.message-bubble')?.textContent).toBeTruthy();
     expect([...node.querySelectorAll<HTMLButtonElement>('.conversation-title')].every(button => button.disabled)).toBe(true);
     await act(async () => release()); await settle();

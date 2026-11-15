@@ -45,12 +45,6 @@ it('requires explicit confirmation and truthfully reports demo-only action', asy
   expect(container.querySelector('[role=status]')?.textContent).toContain('Chưa tạo phiếu thật');
   expect(container.querySelector('.chat-ticket-actions')).toBeNull();
 });
-it('can dismiss a suggestion and disables real sending until an API is connected', async () => {
-  await render(message, false);
-  expect((container.querySelector('.chat-ticket-actions .primary-button') as HTMLButtonElement).disabled).toBe(true);
-  await act(async () => (container.querySelector('.chat-ticket-actions .secondary-button') as HTMLButtonElement).click());
-  expect(container.querySelector('[role=status]')?.textContent).toContain('Đã bỏ qua');
-});
 it('supports missing snippets and messages without optional fields', async () => {
   await render({ ...message, safety_warning: null, suggested_action: null, citations: [{ file_name: 'test.pdf', page_number: 1, doc_type: 'manual' }] });
   await act(async () => (container.querySelector('.chat-citation-pill') as HTMLButtonElement).click());
