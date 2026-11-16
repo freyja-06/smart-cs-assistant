@@ -121,11 +121,23 @@ export function isSuggestedAction(value: unknown): value is SuggestedAction {
     (payload.error_code == null || typeof payload.error_code === 'string') &&
     (payload.steps_already_tried == null || typeof payload.steps_already_tried === 'string');
 }
+/** REST history uses camelCase citations; SSE uses snake_case. */
+export function normalizeHistoryCitation(value: unknown): Citation | null {
+  if (!object(value)) return null;
+  const normalized = {
+    file_name: value.fileName ?? value.file_name,
+    page_number: value.pageNumber ?? value.page_number,
+    doc_type: value.docType ?? value.doc_type,
+    section_title: value.sectionTitle ?? value.section_title,
+    snippet: value.snippet,
+  };
+  return isCitation(normalized) ? normalized : null;
+}
 export function toChatViewMessage(message: ChatMessage): ChatViewMessage {
   return {
     id: message.id, conversationId: message.conversationId, role: message.sender, content: message.content,
     createdAt: message.createdAt, status: 'complete',
-    citations: Array.isArray(message.citations) ? message.citations.flatMap(value => isCitation(value) ? [value] : []) : [],
+    citations: Array.isArray(message.citations) ? message.citations.flatMap(value => { const citation = normalizeHistoryCitation(value); return citation ? [citation] : []; }) : [],
     safety_warning: message.safetyWarning,
     suggested_action: isSuggestedAction(message.suggestedAction) ? message.suggestedAction : null,
   };
