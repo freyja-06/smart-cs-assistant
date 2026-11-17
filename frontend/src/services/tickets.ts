@@ -4,15 +4,16 @@ import type { ConfirmTicketInput, SupportTicket, TicketList } from '../types/tic
 function ticket(value: unknown): SupportTicket {
   if (!value || typeof value !== 'object') throw new Error('Phản hồi Ticket chưa đúng contract đã mô tả.');
   const row = value as Partial<SupportTicket>;
-  if (typeof row.id !== 'string' || !row.id || typeof row.issueDescription !== 'string' || typeof row.status !== 'string' || typeof row.createdAt !== 'string')
+  if (typeof row.id !== 'string' || !row.id || typeof row.subject !== 'string' || typeof row.status !== 'string' || typeof row.createdAt !== 'string')
     throw new Error('Phản hồi Ticket thiếu thông tin. Cần đối chiếu DTO với backend.');
+  if (row.ticketCode !== undefined && typeof row.ticketCode !== 'string') throw new Error('Mã Ticket không hợp lệ.');
   return row as SupportTicket;
 }
 export const ticketsApi = {
   confirm: async (input: ConfirmTicketInput): Promise<SupportTicket> => {
     // Send only the ticket confirmation fields.
-    const { conversationId, productModel, errorCode, issueDescription, stepsAlreadyTried } = input;
-    return ticket((await api.post('/tickets/confirm', { conversationId, productModel, errorCode, issueDescription, stepsAlreadyTried })).data);
+    const { conversation_id, product_model, error_code, subject, description, mcp_tool_logs } = input;
+    return ticket((await api.post('/tickets/confirm', { conversation_id, product_model, error_code, subject, description, mcp_tool_logs })).data);
   },
   getAll: async (signal?: AbortSignal): Promise<TicketList> => {
     const { data } = await api.get('/tickets', { signal });

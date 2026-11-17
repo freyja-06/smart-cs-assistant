@@ -1,15 +1,17 @@
-/** Ticket API types. */
+/** Ticket wire fields from API_CONTRACT.md, section 6. */
 export interface ConfirmTicketInput {
-  conversationId: string;
-  productModel: string;
-  errorCode?: string;
-  issueDescription: string;
-  stepsAlreadyTried?: string;
+  conversation_id: string;
+  product_model: string;
+  error_code?: string;
+  subject: string;
+  description: string;
+  mcp_tool_logs: unknown[];
 }
 export interface SupportTicket {
   id: string;
+  ticketCode?: string;
   conversationId?: string | null;
-  issueDescription: string;
+  subject: string;
   status: string;
   createdAt: string;
 }

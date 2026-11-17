@@ -188,3 +188,15 @@ it('still rejects wrong optional field types instead of accepting malformed meta
   expect(isCitation({ file_name: 'a.pdf', page_number: 1, doc_type: 'manual', snippet: 42 })).toBe(false);
   expect(isSuggestedAction({ action: 'create_ticket', payload: { product_model: 'LG', issue_description: 'Error', error_code: {} } })).toBe(false);
 });
+
+it('normalizes camelCase REST citations and preserves snake_case history citations', async () => {
+  const { toChatViewMessage } = await import('./services/chat');
+  const base = { id: 'm', conversationId: 'c', sender: 'assistant' as const, content: 'Answer', createdAt: '', safetyWarning: null, suggestedAction: null };
+  const camel = { fileName: 'Manual.pdf', pageNumber: 14, docType: 'manual', sectionTitle: 'Troubleshooting', snippet: 'Original text' };
+  const snake = { file_name: 'Warranty.pdf', page_number: 2, doc_type: 'warranty_policy', section_title: null, snippet: null };
+  const view = toChatViewMessage({ ...base, citations: [camel, snake, null as unknown as Record<string, unknown>] });
+  expect(view.citations).toEqual([
+    { file_name: 'Manual.pdf', page_number: 14, doc_type: 'manual', section_title: 'Troubleshooting', snippet: 'Original text' },
+    snake,
+  ]);
+});

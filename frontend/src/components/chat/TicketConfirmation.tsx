@@ -16,19 +16,20 @@ export default function TicketConfirmation({ suggestion, conversationId, message
   const [created, setCreated] = useState<SupportTicket | undefined>(() => client.getQueryData(key));
   const [model, setModel] = useState(suggestion.payload.product_model);
   const [code, setCode] = useState(suggestion.payload.error_code ?? '');
+  const [subject, setSubject] = useState(suggestion.payload.issue_summary ?? suggestion.payload.issue_description ?? '');
   const [description, setDescription] = useState(suggestion.payload.issue_summary ?? suggestion.payload.issue_description ?? '');
-  const [steps, setSteps] = useState(suggestion.payload.steps_already_tried ?? '');
+
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const lock = useRef(false);
   async function submit() {
     if (lock.current || created || disabled || !conversationId || user?.role !== 'user') return;
-    if (!model.trim() || !description.trim()) { setError('Vui lòng điền model và mô tả vấn đề.'); return; }
+    if (!model.trim() || !subject.trim() || !description.trim()) { setError('Vui lòng điền model, tiêu đề và mô tả vấn đề.'); return; }
     lock.current = true; setBusy(true); setError('');
     try {
       const ticket = await ticketsApi.confirm({
-        conversationId, productModel: model.trim(), errorCode: code.trim() || undefined,
-        issueDescription: description.trim(), stepsAlreadyTried: steps.trim() || undefined,
+        conversation_id: conversationId, product_model: model.trim(), error_code: code.trim() || undefined,
+        subject: subject.trim(), description: description.trim(), mcp_tool_logs: suggestion.payload.mcp_tool_logs ?? [],
       });
       client.setQueryData(key, ticket);
       setCreated(ticket);
@@ -38,20 +39,20 @@ export default function TicketConfirmation({ suggestion, conversationId, message
   }
   return <section className="chat-ticket-card" aria-label="Xác nhận phiếu hỗ trợ">
     <header><Ticket size={22} /><h3>Đề xuất hỗ trợ kỹ thuật</h3></header>
-    {created ? <p role="status">Đã tạo phiếu hỗ trợ #{created.id}</p> : <form onSubmit={event => { event.preventDefault(); void submit(); }}>
+    {created ? <p role="status">Đã tạo phiếu hỗ trợ #{created.ticketCode || created.id} · {created.subject}</p> : <form onSubmit={event => { event.preventDefault(); void submit(); }}>
       <p>Xem lại và chỉnh sửa thông tin trước khi gửi phiếu.</p>
       <fieldset disabled={busy || disabled}>
         <label>Model thiết bị<input required value={model} onChange={event => setModel(event.target.value)} /></label>
         <label>Mã lỗi (nếu có)<input value={code} onChange={event => setCode(event.target.value)} /></label>
+        <label>Tiêu đề<input required value={subject} onChange={event => setSubject(event.target.value)} /></label>
         <label>Mô tả vấn đề<textarea required rows={3} value={description} onChange={event => setDescription(event.target.value)} /></label>
-        <label>Các bước đã thử<textarea rows={2} value={steps} onChange={event => setSteps(event.target.value)} /></label>
       </fieldset>
       {suggestion.payload.mcp_tool_logs != null && <details><summary>Thông tin tra cứu của trợ lý</summary><pre>{JSON.stringify(suggestion.payload.mcp_tool_logs, null, 2)}</pre></details>}
       {user?.role !== 'user' && <p className="message-note">Chỉ tài khoản khách hàng được gửi phiếu hỗ trợ.</p>}
       {disabled && <p className="message-note">Chờ câu trả lời hoàn tất và đồng bộ trước khi gửi phiếu.</p>}
       {!conversationId && <p className="message-note">Chưa có mã cuộc trò chuyện để gửi phiếu.</p>}
       {error && <p role="alert" className="form-error">{error}</p>}
-      <button type="submit" className="primary-button" disabled={busy || disabled || !conversationId || user?.role !== 'user' || !model.trim() || !description.trim()}>
+      <button type="submit" className="primary-button" disabled={busy || disabled || !conversationId || user?.role !== 'user' || !model.trim() || !subject.trim() || !description.trim()}>
         {busy ? <><LoaderCircle size={18} className="animate-spin" /> Đang gửi…</> : 'Gửi phiếu hỗ trợ'}
       </button>
     </form>}

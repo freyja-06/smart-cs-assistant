@@ -12,8 +12,8 @@ export default function MyTickets() {
     {query.isPending && <p role="status">Đang tải phiếu hỗ trợ…</p>}
     {query.isError && <p role="alert">{ticketError(query.error)} Bấm Làm mới để thử lại.</p>}
     {query.data && !query.data.data.length && <section className="empty-state"><h2>Chưa có phiếu hỗ trợ</h2><p>Bạn có thể bắt đầu từ cuộc trò chuyện với trợ lý.</p><Link to="/chat" className="primary-button">Chat với trợ lý</Link></section>}
-    {!!query.data?.data.length && <div className="tickets-table"><table><caption>{query.data.total} phiếu hỗ trợ</caption><thead><tr><th>Mã phiếu</th><th>Nội dung yêu cầu</th><th>Trạng thái</th><th>Thời gian tạo</th></tr></thead><tbody>
-      {query.data.data.map(ticket => <tr key={ticket.id}><td>#{ticket.id}</td><td>{ticket.issueDescription}</td><td><span className="subtle-badge">{labels[ticket.status] ?? ticket.status}</span></td><td>{Number.isNaN(Date.parse(ticket.createdAt)) ? '—' : <time dateTime={ticket.createdAt}>{new Date(ticket.createdAt).toLocaleString('vi-VN')}</time>}</td></tr>)}
+    {!!query.data?.data.length && <div className="tickets-table"><table><caption>{query.data.total} phiếu hỗ trợ</caption><thead><tr><th>Mã phiếu</th><th>Tiêu đề</th><th>Trạng thái</th><th>Thời gian tạo</th></tr></thead><tbody>
+      {query.data.data.map(ticket => <tr key={ticket.id}><td>#{ticket.ticketCode || ticket.id}</td><td>{ticket.subject}</td><td><span className="subtle-badge">{labels[ticket.status] ?? ticket.status}</span></td><td>{Number.isNaN(Date.parse(ticket.createdAt)) ? '—' : <time dateTime={ticket.createdAt}>{new Date(ticket.createdAt).toLocaleString('vi-VN')}</time>}</td></tr>)}
     </tbody></table></div>}
   </main>;
 }
