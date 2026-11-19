@@ -35,8 +35,6 @@ services:
       - BACKEND_INTERNAL_URL=http://backend:3000
       - TICKET_DISPATCH_SECRET=${TICKET_DISPATCH_SECRET:-}
       - TICKET_CALLBACK_SECRET=${TICKET_CALLBACK_SECRET:-}
-    ports:
-      - "8000:8000"
     volumes:
       - ./ai-service:/app
       - /app/.venv
@@ -69,8 +67,6 @@ services:
       - JWT_SECRET=${JWT_SECRET:-change-me-in-production}
       - CORS_ORIGINS=${CORS_ORIGINS:-}
       - PORT=3000
-    ports:
-      - "3000:3000"
     volumes:
       - ./backend/src:/app/src
       - /app/node_modules

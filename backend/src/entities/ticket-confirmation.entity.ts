@@ -26,7 +26,7 @@ export class TicketConfirmation {
   @Column({ name: 'payload_hash', length: 64 })
   payloadHash: string;
 
-  @Column({ type: 'enum', enum: TicketConfirmationStatus, default: TicketConfirmationStatus.PENDING })
+  @Column({ type: 'varchar', length: 32, default: TicketConfirmationStatus.PENDING })
   status: TicketConfirmationStatus;
 
   @Column({ name: 'ticket_id', type: 'uuid', nullable: true })

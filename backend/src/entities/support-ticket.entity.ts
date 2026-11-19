@@ -61,7 +61,7 @@ export class SupportTicket {
   issueDescription: string;
 
   @Column({ name: 'mcp_tool_logs', type: 'jsonb', default: () => "'[]'::jsonb" })
-  mcpToolLogs: string[];
+  mcpToolLogs: Array<{ tool: string; status: string }>;
 
   @Column({
     type: 'enum',

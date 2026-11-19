@@ -7,6 +7,8 @@ import type { JwtUser } from '../auth/auth.types.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { ConfirmTicketDto, CreateTicketDto, CreateTicketMessageDto, ListMessagesDto, ListTicketsDto, UpdateTicketStatusDto } from './dto/index.js';
 import { TicketDispatch } from './ticket-dispatch.js';
+import { PublicTicket, toPublicTicket } from './ticket-response.js';
+import { normalizeTicketAction, normalizeToolLogs } from '../chat/ticket-metadata.js';
 
 export interface ConfirmTicketResponse {
   id: string;
@@ -66,8 +68,7 @@ export class TicketsService {
   }
 
   async confirm(user: JwtUser, dto: ConfirmTicketDto): Promise<ConfirmTicketResponse> {
-    const payload = this.confirmationPayload(dto);
-    const payloadHash = createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+    const payloadHash = this.confirmationPayloadHash(dto);
     const proof = await this.confirmationRepository.manager.transaction(async (manager) => {
       const where = { proposalId: dto.proposal_id };
       let current = await manager.findOneBy(TicketConfirmation, where);
@@ -78,9 +79,13 @@ export class TicketsService {
         });
         if (!proposal) throw new NotFoundException('Ticket proposal not found');
         if (proposal.conversation?.userId !== user.id) throw new ForbiddenException('Not your ticket proposal');
-        if (proposal.suggestedAction?.action !== 'create_ticket' || proposal.suggestedAction.proposal_id !== proposal.id) {
+        if (
+          !normalizeTicketAction(proposal.suggestedAction, proposal.id)
+          || proposal.suggestedAction?.proposal_id !== proposal.id
+        ) {
           throw new ConflictException('Message is not a ticket proposal');
         }
+        const payload = this.confirmationPayload(dto, normalizeToolLogs({ logs: proposal.mcpToolLogs }));
         await manager.createQueryBuilder().insert().into(TicketConfirmation).values({
           proposalId: dto.proposal_id,
           userId: user.id,
@@ -111,13 +116,19 @@ export class TicketsService {
     return this.toConfirmResponse(ticket);
   }
 
-  private confirmationPayload(dto: ConfirmTicketDto) {
+  private confirmationPayloadHash(dto: ConfirmTicketDto): string {
+    const { subject, description, product_model, error_code } = this.confirmationPayload(dto);
+    return createHash('sha256').update(JSON.stringify({ subject, description, product_model, error_code })).digest('hex');
+  }
+
+  private confirmationPayload(dto: ConfirmTicketDto, mcpToolLogs: Array<{ tool: string; status: string }> = []) {
     const productModel = dto.product_model?.trim() || null;
     const errorCode = dto.error_code?.trim() || null;
     const description = dto.steps_already_tried
       ? `${dto.description}\n\nCác bước đã thử:\n${dto.steps_already_tried}`
       : dto.description;
-    return { subject: dto.subject, description, product_model: productModel, error_code: errorCode };
+    if (description.length > 5000) throw new BadRequestException('Combined description too long');
+    return { subject: dto.subject, description, product_model: productModel, error_code: errorCode, mcp_tool_logs: mcpToolLogs };
   }
 
   async executeConfirmation(confirmationId: string): Promise<ConfirmTicketResponse> {
@@ -131,6 +142,7 @@ export class TicketsService {
       if (proof.status !== TicketConfirmationStatus.PENDING) throw new ConflictException('Ticket confirmation is not pending');
 
       const payload = proof.payload as ReturnType<TicketsService['confirmationPayload']>;
+      const mcpToolLogs = normalizeToolLogs({ logs: payload.mcp_tool_logs });
       const product = payload.product_model
         ? await manager.findOne(Product, { where: { modelCode: payload.product_model } })
         : null;
@@ -146,7 +158,7 @@ export class TicketsService {
         errorCode: payload.error_code,
         subject: payload.subject,
         issueDescription: payload.description,
-        mcpToolLogs: [],
+        mcpToolLogs,
         status: TicketStatus.OPEN,
         createdByAi: true,
       }));
@@ -183,7 +195,7 @@ export class TicketsService {
     return Number.isNaN(seq) ? 0 : seq;
   }
 
-  async createManual(user: JwtUser, dto: CreateTicketDto, idempotencyKey: string): Promise<SupportTicket> {
+  async createManual(user: JwtUser, dto: CreateTicketDto, idempotencyKey: string): Promise<PublicTicket> {
     const description = dto.steps_already_tried ? `${dto.description}\n\nCác bước đã thử:\n${dto.steps_already_tried}` : dto.description;
     if (description.length > 5000) throw new BadRequestException('Combined description too long');
     const conversationId = dto.conversation_id ?? null;
@@ -194,28 +206,28 @@ export class TicketsService {
     const findExisting = () => this.ticketRepository.findOne({where:{userId:user.id, manualIdempotencyKey:idempotencyKey}});
     const checkExisting = (existing: SupportTicket) => { if (existing.manualPayloadHash !== hash) throw new ConflictException('Idempotency key already used'); return existing; };
     const existing = await findExisting();
-    if (existing) return checkExisting(existing);
+    if (existing) return toPublicTicket(checkExisting(existing));
     const ticket = this.ticketRepository.create({ticketCode: `TK-${randomUUID().replaceAll('-', '').slice(0, 24)}`, conversationId, userId:user.id, productId:product?.id ?? null, productModel, errorCode:dto.error_code?.trim() || null, subject:dto.subject, issueDescription:description, mcpToolLogs:[], createdByAi:false, manualIdempotencyKey:idempotencyKey, manualPayloadHash:hash, status:TicketStatus.OPEN});
-    try { return await this.ticketRepository.save(ticket); } catch (error) {
+    try { return toPublicTicket(await this.ticketRepository.save(ticket)); } catch (error) {
       if ((error as any)?.driverError?.code !== '23505' && (error as any)?.code !== '23505') throw error;
-      const saved = await findExisting(); if (!saved) throw error; return checkExisting(saved);
+      const saved = await findExisting(); if (!saved) throw error; return toPublicTicket(checkExisting(saved));
     }
   }
 
-  async detail(user: JwtUser, id: string): Promise<SupportTicket> {
+  async detail(user: JwtUser, id: string): Promise<PublicTicket> {
     const ticket = await this.ticketRepository.findOne({where:{id}});
     if (!ticket || (user.role === UserRole.USER && ticket.userId !== user.id)) throw new NotFoundException('Ticket not found');
-    return ticket;
+    return toPublicTicket(ticket);
   }
 
-  async updateStatus(user: JwtUser, id: string, dto: UpdateTicketStatusDto): Promise<SupportTicket> {
+  async updateStatus(user: JwtUser, id: string, dto: UpdateTicketStatusDto): Promise<PublicTicket> {
     if (user.role !== UserRole.ADMIN) throw new ForbiddenException('Admin only');
     return this.ticketRepository.manager.transaction(async (manager) => {
       const ticket = await manager.findOne(SupportTicket, {where:{id}, lock:{mode:'pessimistic_write'}});
       if (!ticket) throw new NotFoundException('Ticket not found');
       const valid = (ticket.status === TicketStatus.OPEN && dto.status === TicketStatus.IN_PROGRESS) || (ticket.status === TicketStatus.IN_PROGRESS && dto.status === TicketStatus.CLOSED);
       if (!valid) throw new ConflictException('Invalid status transition');
-      ticket.status = dto.status; return manager.save(SupportTicket, ticket);
+      ticket.status = dto.status; return toPublicTicket(await manager.save(SupportTicket, ticket));
     });
   }
 
@@ -250,7 +262,7 @@ export class TicketsService {
 
     const [tickets, total] = await this.ticketRepository.findAndCount({
       where,
-      order: { createdAt: 'DESC' },
+      order: { createdAt: 'DESC', id: 'DESC' },
       skip: (page - 1) * limit,
       take: limit,
     });

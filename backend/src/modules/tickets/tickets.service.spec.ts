@@ -349,7 +349,7 @@ describe('TicketsService', () => {
 
       expect(mockTicketRepo.findAndCount).toHaveBeenCalledWith({
         where: { userId: mockUser.id },
-        order: { createdAt: 'DESC' },
+        order: { createdAt: 'DESC', id: 'DESC' },
         skip: 0,
         take: 20,
       });
@@ -366,7 +366,7 @@ describe('TicketsService', () => {
 
       expect(mockTicketRepo.findAndCount).toHaveBeenCalledWith({
         where: {},
-        order: { createdAt: 'DESC' },
+        order: { createdAt: 'DESC', id: 'DESC' },
         skip: 0,
         take: 20,
       });
@@ -381,7 +381,7 @@ describe('TicketsService', () => {
 
       expect(mockTicketRepo.findAndCount).toHaveBeenCalledWith({
         where: { status: TicketStatus.OPEN },
-        order: { createdAt: 'DESC' },
+        order: { createdAt: 'DESC', id: 'DESC' },
         skip: 0,
         take: 20,
       });
@@ -394,7 +394,7 @@ describe('TicketsService', () => {
 
       expect(mockTicketRepo.findAndCount).toHaveBeenCalledWith({
         where: {},
-        order: { createdAt: 'DESC' },
+        order: { createdAt: 'DESC', id: 'DESC' },
         skip: 20,
         take: 10,
       });

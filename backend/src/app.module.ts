@@ -26,7 +26,8 @@ import { ENTITIES } from './entities/index.js';
         type: 'postgres',
         url: configService.get<string>('DATABASE_URL'),
         entities: ENTITIES,
-        synchronize: true, // Only for development! Use migrations in production
+        // Production schema changes are applied by SQL migrations.
+        synchronize: configService.get<string>('NODE_ENV') !== 'production',
         logging: configService.get<string>('NODE_ENV') === 'development',
       }),
     }),

@@ -103,6 +103,15 @@ def smoke():
     replay = api("POST", "/tickets/confirm", (200, 201), token=u, body={**final, "subject": "Do not overwrite"})
     assert replay["id"] == created["id"] and replay["subject"] == final["subject"]
     assert api("GET", "/tickets", token=u)["total"] == 1
+    async def ticket_logs(ticket_id):
+        con = await asyncpg.connect(DB)
+        try:
+            logs = await con.fetchval("SELECT mcp_tool_logs FROM support_tickets WHERE id = $1", uuid.UUID(ticket_id))
+            return json.loads(logs)
+        finally:
+            await con.close()
+    actual_logs = asyncio.run(ticket_logs(created["id"]))
+    assert actual_logs == [{"tool": "propose_support_ticket", "status": "ok"}], actual_logs
 
     manual_body = {"subject": "Manual ticket", "description": "No conversation"}
     key = str(uuid.uuid4())
@@ -110,9 +119,14 @@ def smoke():
     assert api("POST", "/tickets", (200, 201), token=u, body=manual_body, key=key)["id"] == manual["id"]
     detail = api("GET", f"/tickets/{manual['id']}", token=u)
     assert detail["createdByAi"] is False and detail["conversationId"] is None
+    assert detail["description"] == manual_body["description"]
+    private = {"mcpToolLogs", "manualIdempotencyKey", "manualPayloadHash", "issueDescription"}
+    assert not private.intersection(manual) and not private.intersection(detail)
 
     ticket = f"/tickets/{created['id']}"
-    assert api("GET", ticket, token=u)["createdByAi"] is True
+    ai_detail = api("GET", ticket, token=u)
+    assert ai_detail["createdByAi"] is True and ai_detail["description"] == final["description"]
+    assert not private.intersection(ai_detail)
     api("GET", ticket, (404,), token=o)
     api("GET", ticket + "/messages", (404,), token=o)
     api("PATCH", ticket + "/status", (403,), token=u, body={"status": "in_progress"})

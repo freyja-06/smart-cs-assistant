@@ -12,6 +12,7 @@ import type { JwtUser } from '../auth/auth.types.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { ChatStreamDto } from './dto/index.js';
 import { parseSseStream, SseStreamInput } from '../../common/sse.js';
+import { normalizeTicketAction, normalizeToolLogs, McpToolLog } from './ticket-metadata.js';
 
 export interface ChatHistoryItem {
   role: 'user' | 'assistant';
@@ -24,6 +25,7 @@ export interface SaveAssistantMessageParams {
   citations?: Record<string, unknown>[];
   safetyWarning?: string | null;
   suggestedAction?: Record<string, unknown> | null;
+  mcpToolLogs?: McpToolLog[];
 }
 
 export interface RelayAiStreamOptions {
@@ -161,13 +163,20 @@ export class ChatService {
   ): Promise<ChatMessage> {
     return this.conversationRepository.manager.transaction(
       async (manager) => {
+        const validatedAction = normalizeTicketAction(params.suggestedAction, 'pending-proposal');
+        let suggestedAction: Record<string, unknown> | null = null;
+        if (validatedAction) {
+          const { proposal_id: _proposalId, ...draft } = validatedAction;
+          suggestedAction = draft;
+        }
         const assistantMessage = manager.create(ChatMessage, {
           conversationId: params.conversationId,
           sender: ChatSender.ASSISTANT,
           content: params.content,
           citations: params.citations ?? [],
           safetyWarning: params.safetyWarning ?? null,
-          suggestedAction: params.suggestedAction ? { ...params.suggestedAction } : null,
+          suggestedAction,
+          mcpToolLogs: params.mcpToolLogs ?? [],
         });
         const saved = await manager.save(ChatMessage, assistantMessage);
         if (saved?.suggestedAction?.action === 'create_ticket') {
@@ -196,6 +205,7 @@ export class ChatService {
     let citations: Record<string, unknown>[] = [];
     let safetyWarning: string | null = null;
     let suggestedAction: Record<string, unknown> | null = null;
+    let mcpToolLogs: McpToolLog[] = [];
     let completed = false;
     let hasError = false;
 
@@ -219,6 +229,8 @@ export class ChatService {
         write(`event: safety_warning\ndata: ${JSON.stringify(data)}\n\n`);
       } else if (event === 'suggested_action') {
         suggestedAction = data;
+      } else if (event === 'mcp_tool_logs') {
+        mcpToolLogs = normalizeToolLogs(data);
       } else if (event === 'error') {
         hasError = true;
         write(`event: error\ndata: ${JSON.stringify(data)}\n\n`);
@@ -233,6 +245,7 @@ export class ChatService {
             citations,
             safetyWarning,
             suggestedAction,
+            mcpToolLogs,
           });
           if (signal?.aborted) {
             return;

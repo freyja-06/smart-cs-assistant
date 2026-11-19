@@ -45,6 +45,9 @@ export class ChatMessage {
   @Column({ name: 'suggested_action', type: 'jsonb', nullable: true })
   suggestedAction: Record<string, unknown> | null;
 
+  @Column({ name: 'mcp_tool_logs', type: 'jsonb', default: () => "'[]'::jsonb" })
+  mcpToolLogs: Array<{ tool: string; status: string }>;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 }

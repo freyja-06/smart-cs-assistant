@@ -172,7 +172,27 @@ CREATE TABLE public.chat_messages (
     citations jsonb DEFAULT '[]'::jsonb NOT NULL,
     safety_warning text,
     suggested_action jsonb,
+    mcp_tool_logs jsonb DEFAULT '[]'::jsonb NOT NULL,
     created_at timestamp without time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: ticket_confirmations; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ticket_confirmations (
+    confirmation_id uuid DEFAULT gen_random_uuid() NOT NULL,
+    proposal_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    conversation_id uuid,
+    payload jsonb NOT NULL,
+    payload_hash character varying(64) NOT NULL,
+    status character varying(32) DEFAULT 'pending'::character varying NOT NULL,
+    ticket_id uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT uq_ticket_confirmations_proposal_id UNIQUE (proposal_id)
 );
 
 
@@ -241,11 +261,20 @@ CREATE TABLE public.support_tickets (
     subject character varying(255) NOT NULL,
     issue_description text NOT NULL,
     mcp_tool_logs jsonb DEFAULT '[]'::jsonb NOT NULL,
+    manual_idempotency_key character varying,
+    manual_payload_hash character varying,
     status public.support_tickets_status_enum DEFAULT 'open'::public.support_tickets_status_enum NOT NULL,
     created_by_ai boolean DEFAULT false NOT NULL,
     created_at timestamp without time zone DEFAULT now() NOT NULL,
     updated_at timestamp without time zone DEFAULT now() NOT NULL
 );
+
+
+--
+-- Name: UQ_support_tickets_owner_manual_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX "UQ_support_tickets_owner_manual_key" ON public.support_tickets USING btree (user_id, manual_idempotency_key);
 
 
 --

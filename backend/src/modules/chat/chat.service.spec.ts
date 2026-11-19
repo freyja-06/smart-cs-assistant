@@ -404,6 +404,7 @@ describe('ChatService', () => {
             action: 'create_ticket',
             payload: { subject: 'Lỗi', description: 'Không chạy', product_model: 'WM1' },
           },
+          mcpToolLogs: [{ tool: 'propose_support_ticket', status: 'ok' }],
         },
       );
       expect(mockTransactionalManager.save).toHaveBeenCalled();
@@ -591,6 +592,7 @@ describe('ChatService', () => {
           citations: [],
           safetyWarning: null,
           suggestedAction: null,
+          mcpToolLogs: [],
         },
       );
       expect(writes).toContain('event: done\ndata: {"status":"completed"}\n\n');
