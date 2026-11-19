@@ -1,12 +1,12 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { FindOptionsWhere, Repository } from 'typeorm';
-import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { EntityManager, FindOptionsWhere, Repository } from 'typeorm';
 import { createHash, randomUUID } from 'node:crypto';
 import { ChatMessage, ChatSender, Product, SupportTicket, TicketConfirmation, TicketConfirmationStatus, TicketMessage, TicketStatus, TicketSender, UserRole } from '../../entities/index.js';
 import type { JwtUser } from '../auth/auth.types.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { ConfirmTicketDto, CreateTicketDto, CreateTicketMessageDto, ListMessagesDto, ListTicketsDto, UpdateTicketStatusDto } from './dto/index.js';
+import { TicketDispatch } from './ticket-dispatch.js';
 
 export interface ConfirmTicketResponse {
   id: string;
@@ -36,8 +36,6 @@ export interface ListTicketsResponse {
 
 @Injectable()
 export class TicketsService {
-  private readonly logger = new Logger(TicketsService.name);
-
   constructor(
     @InjectRepository(SupportTicket)
     private readonly ticketRepository: Repository<SupportTicket>,
@@ -50,6 +48,7 @@ export class TicketsService {
     @InjectRepository(TicketConfirmation)
     private readonly confirmationRepository: Repository<TicketConfirmation>,
     private readonly conversationsService: ConversationsService,
+    @Optional() private readonly ticketDispatch?: TicketDispatch,
   ) {}
 
   private getTodayDateStringVietnam(now = new Date()): string {
@@ -67,42 +66,93 @@ export class TicketsService {
   }
 
   async confirm(user: JwtUser, dto: ConfirmTicketDto): Promise<ConfirmTicketResponse> {
-    const proposal = await this.confirmationRepository.manager.findOne(ChatMessage, {
-      where: { id: dto.proposal_id, sender: ChatSender.ASSISTANT },
-      relations: { conversation: true },
+    const payload = this.confirmationPayload(dto);
+    const payloadHash = createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+    const proof = await this.confirmationRepository.manager.transaction(async (manager) => {
+      const where = { proposalId: dto.proposal_id };
+      let current = await manager.findOneBy(TicketConfirmation, where);
+      if (!current) {
+        const proposal = await manager.findOne(ChatMessage, {
+          where: { id: dto.proposal_id, sender: ChatSender.ASSISTANT },
+          relations: { conversation: true },
+        });
+        if (!proposal) throw new NotFoundException('Ticket proposal not found');
+        if (proposal.conversation?.userId !== user.id) throw new ForbiddenException('Not your ticket proposal');
+        if (proposal.suggestedAction?.action !== 'create_ticket' || proposal.suggestedAction.proposal_id !== proposal.id) {
+          throw new ConflictException('Message is not a ticket proposal');
+        }
+        await manager.createQueryBuilder().insert().into(TicketConfirmation).values({
+          proposalId: dto.proposal_id,
+          userId: user.id,
+          conversationId: proposal.conversationId,
+          payload: payload as any,
+          payloadHash,
+        }).orIgnore().execute();
+        current = await manager.findOneByOrFail(TicketConfirmation, where);
+      }
+      if (current.userId !== user.id) throw new ForbiddenException('Not your ticket proposal');
+      if (current.status === TicketConfirmationStatus.PENDING && current.payloadHash !== payloadHash) {
+        throw new ConflictException('Proposal already confirmed with different payload');
+      }
+      return current;
     });
-    if (!proposal) throw new NotFoundException('Ticket proposal not found');
-    const action = proposal.suggestedAction;
-    if (action?.action !== 'create_ticket') throw new ConflictException('Message is not a ticket proposal');
-    if (proposal.conversation?.userId !== user.id) throw new ForbiddenException('Not your ticket proposal');
 
+    let ticketId = proof.ticketId;
+    if (proof.status === TicketConfirmationStatus.PENDING) {
+      if (!this.ticketDispatch) throw new ServiceUnavailableException('Ticket execution is unavailable');
+      await this.ticketDispatch.dispatch(proof.confirmationId);
+      const completed = await this.confirmationRepository.findOneBy({ confirmationId: proof.confirmationId });
+      ticketId = completed?.status === TicketConfirmationStatus.COMPLETED ? completed.ticketId : null;
+      if (!ticketId) throw new ServiceUnavailableException('Ticket execution did not complete');
+    }
+    if (!ticketId) throw new NotFoundException('Confirmed ticket not found');
+    const ticket = await this.ticketRepository.findOneBy({ id: ticketId, userId: user.id });
+    if (!ticket) throw new NotFoundException('Confirmed ticket not found');
+    return this.toConfirmResponse(ticket);
+  }
+
+  private confirmationPayload(dto: ConfirmTicketDto) {
     const productModel = dto.product_model?.trim() || null;
     const errorCode = dto.error_code?.trim() || null;
     const description = dto.steps_already_tried
       ? `${dto.description}\n\nCác bước đã thử:\n${dto.steps_already_tried}`
       : dto.description;
-    const payload = { subject: dto.subject, description, product_model: productModel, error_code: errorCode };
-    const payloadHash = createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+    return { subject: dto.subject, description, product_model: productModel, error_code: errorCode };
+  }
 
+  async executeConfirmation(confirmationId: string): Promise<ConfirmTicketResponse> {
     return this.confirmationRepository.manager.transaction(async (manager) => {
-      let proof = await manager.findOne(TicketConfirmation, { where: { proposalId: dto.proposal_id }, lock: { mode: 'pessimistic_write' } });
-      if (proof) {
-        if (proof.payloadHash !== payloadHash) throw new ConflictException('Proposal already confirmed with different payload');
-        if (proof.ticketId) return this.toConfirmResponse(await manager.findOneOrFail(SupportTicket, { where: { id: proof.ticketId } }));
-      } else {
-        proof = manager.create(TicketConfirmation, { proposalId: dto.proposal_id, userId: user.id, conversationId: proposal.conversationId, payload, payloadHash, status: TicketConfirmationStatus.PENDING });
-        try { proof = await manager.save(TicketConfirmation, proof); } catch (error) {
-          if ((error as any)?.driverError?.code !== '23505') throw error;
-          proof = await manager.findOneOrFail(TicketConfirmation, { where: { proposalId: dto.proposal_id }, lock: { mode: 'pessimistic_write' } });
-          if (proof.payloadHash !== payloadHash) throw new ConflictException('Proposal already confirmed with different payload');
-          if (proof.ticketId) return this.toConfirmResponse(await manager.findOneOrFail(SupportTicket, { where: { id: proof.ticketId } }));
-        }
-      }
-      const product = productModel ? await manager.findOne(Product, { where: { modelCode: productModel } }) : null;
+      const proof = await manager.findOne(TicketConfirmation, {
+        where: { confirmationId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!proof) throw new NotFoundException('Ticket confirmation not found');
+      if (proof.ticketId) return this.toConfirmResponse(await manager.findOneOrFail(SupportTicket, { where: { id: proof.ticketId } }));
+      if (proof.status !== TicketConfirmationStatus.PENDING) throw new ConflictException('Ticket confirmation is not pending');
+
+      const payload = proof.payload as ReturnType<TicketsService['confirmationPayload']>;
+      const product = payload.product_model
+        ? await manager.findOne(Product, { where: { modelCode: payload.product_model } })
+        : null;
       const prefix = `TK-${this.getTodayDateStringVietnam()}-`;
-      const ticketCode = `${prefix}${String((await this.getLastSequence(prefix)) + 1).padStart(3, '0')}`;
-      const ticket = await manager.save(SupportTicket, manager.create(SupportTicket, { ticketCode, conversationId: proposal.conversationId, userId: user.id, productId: product?.id ?? null, productModel, errorCode, subject: dto.subject, issueDescription: description, mcpToolLogs: [], status: TicketStatus.OPEN, createdByAi: true }));
-      proof.ticketId = ticket.id; proof.status = TicketConfirmationStatus.COMPLETED; await manager.save(TicketConfirmation, proof);
+      await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [prefix]);
+      const ticketCode = `${prefix}${String((await this.getLastSequence(prefix, manager)) + 1).padStart(3, '0')}`;
+      const ticket = await manager.save(SupportTicket, manager.create(SupportTicket, {
+        ticketCode,
+        conversationId: proof.conversationId,
+        userId: proof.userId,
+        productId: product?.id ?? null,
+        productModel: payload.product_model,
+        errorCode: payload.error_code,
+        subject: payload.subject,
+        issueDescription: payload.description,
+        mcpToolLogs: [],
+        status: TicketStatus.OPEN,
+        createdByAi: true,
+      }));
+      proof.ticketId = ticket.id;
+      proof.status = TicketConfirmationStatus.COMPLETED;
+      await manager.save(TicketConfirmation, proof);
       return this.toConfirmResponse(ticket);
     });
   }
@@ -117,8 +167,8 @@ export class TicketsService {
    * not a count, so gaps never make the next code collide with an existing one.
    * Ordered by length first so 1000 sorts after 999.
    */
-  private async getLastSequence(prefix: string): Promise<number> {
-    const last = await this.ticketRepository
+  private async getLastSequence(prefix: string, manager: EntityManager): Promise<number> {
+    const last = await manager.getRepository(SupportTicket)
       .createQueryBuilder('t')
       .select('t.ticket_code', 'ticketCode')
       .where('t.ticket_code LIKE :pattern', { pattern: `${prefix}%` })

@@ -138,11 +138,14 @@ export class ChatService {
     signal?: AbortSignal,
   ): Promise<globalThis.Response> {
     const url = `${this.getAiServiceBaseUrl()}/api/v1/chat/stream`;
+    const secret = this.configService.get<string>('TICKET_DISPATCH_SECRET');
     return fetch(url, {
       method: 'POST',
+      redirect: 'error',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'text/event-stream',
+        ...(secret && /^[!-~]+$/.test(secret) ? { Authorization: `Bearer ${secret}` } : {}),
       },
       body: JSON.stringify({
         conversation_id: conversationId,
@@ -170,7 +173,7 @@ export class ChatService {
         if (saved?.suggestedAction?.action === 'create_ticket') {
           saved.suggestedAction = {
             ...saved.suggestedAction,
-            payload: { ...(saved.suggestedAction.payload as Record<string, unknown>), proposal_id: saved.id },
+            proposal_id: saved.id,
           };
           await manager.update(ChatMessage, saved.id, { suggestedAction: saved.suggestedAction as any });
         }

@@ -83,7 +83,7 @@ build:
   services:
     - docker:dind
   script:
-    - docker build -t smart-cs-assistant:${CI_COMMIT_SHORT_SHA} ./ai-service
+    - docker build -f ai-service/Dockerfile -t smart-cs-assistant:${CI_COMMIT_SHORT_SHA} .
     - docker tag smart-cs-assistant:${CI_COMMIT_SHORT_SHA} smart-cs-assistant:latest
   only:
     - develop

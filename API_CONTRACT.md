@@ -689,7 +689,7 @@ event: safety_warning
 data: {"safety_warning": "Tuyệt đối không tự ý dùng vật nhọn chọc sâu vào cánh quạt mô tơ bơm xả khi thiết bị đang cắm điện."}
 
 event: suggested_action
-data: {"action": "create_ticket", "payload": {"product_model": "T2310VBTN", "error_code": "OE", "issue_summary": "Máy giặt LG T2310VBTN lỗi OE không thoát nước dù đã vệ sinh lưới lọc cặn", "mcp_tool_logs": ["lookup_error_code(OE)", "search_user_manuals(bom xa)"]}}
+data: {"action": "create_ticket", "proposal_id": "f5d9472e-0a56-4b92-8051-54e7d97bfa92", "payload": {"subject": "Máy giặt LG không thoát nước", "description": "Máy báo lỗi OE dù đã vệ sinh lưới lọc cặn", "product_model": "T2310VBTN", "error_code": "OE"}}
 
 event: done
 data: {"status": "completed"}
@@ -712,15 +712,12 @@ data: {"message": "Dịch vụ AI đang quá tải, vui lòng thử lại sau gi
 - **Request Body Schema (`ConfirmTicketDto`):**
   ```json
   {
-    "conversation_id": "f5d9472e-0a56-4b92-8051-54e7d97bfa92",
+    "proposal_id": "f5d9472e-0a56-4b92-8051-54e7d97bfa92",
     "product_model": "T2310VBTN",
     "error_code": "OE",
     "subject": "Máy giặt LG T2310VBTN lỗi OE không thoát nước",
-    "description": "Đã làm theo hướng dẫn tháo vệ sinh lưới lọc nhưng máy vẫn báo lỗi OE khi đến chu trình xả.",
-    "mcp_tool_logs": [
-      "lookup_error_code: OE -> Đã gợi ý kiểm tra van và lưới lọc",
-      "search_user_manuals: Kiểm tra đường ống thoát"
-    ]
+    "description": "Máy vẫn báo lỗi OE khi đến chu trình xả.",
+    "steps_already_tried": "Đã vệ sinh lưới lọc."
   }
   ```
 - **Response Success (`201 Created`):**
@@ -733,6 +730,8 @@ data: {"message": "Dịch vụ AI đang quá tải, vui lòng thử lại sau gi
     "createdAt": "2026-11-11T08:20:00.000Z"
   }
   ```
+- `proposal_id` là ID của assistant message do backend gắn sau khi lưu, không phải ID conversation hay ID do mô hình sinh. Chỉ chủ sở hữu đề xuất mới có thể xác nhận. `product_model`, `error_code` và `steps_already_tried` là tùy chọn; không chấp nhận `conversation_id` hoặc `mcp_tool_logs`.
+- Xác nhận đã hoàn tất trả về ticket gốc. Nếu đang chờ thực thi, gửi lại cùng nội dung để thử lại; thay đổi nội dung trả `409`. `503` cho biết điều phối chưa xác nhận được kết quả, không có nghĩa ticket chắc chắn chưa được tạo.
 
 ---
 
@@ -771,7 +770,7 @@ data: {"message": "Dịch vụ AI đang quá tải, vui lòng thử lại sau gi
 
 ### 6.3. Xem chi tiết phiếu hỗ trợ & Luồng trao đổi riêng (Ticket Thread)
 - **Method & Path:** `GET /api/v1/tickets/:id`
-- **Mô tả:** Lấy thông tin chi tiết một ticket cùng lịch sử tin nhắn phản hồi giữa Admin và Khách hàng (`ticket_messages`).
+- **Mô tả:** Lấy thông tin chi tiết một ticket. Thread được tải riêng bằng `GET /api/v1/tickets/:id/messages`.
 - **Phân quyền:** `@UseGuards(JwtAuthGuard)`. User chỉ được xem ticket của mình; Admin xem được mọi ticket.
 - **Path Params:** `id`: UUID của Ticket.
 - **Response Success (`200 OK`):**
@@ -833,7 +832,15 @@ data: {"message": "Dịch vụ AI đang quá tải, vui lòng thử lại sau gi
 
 ---
 
+### 6.6. Tạo phiếu thủ công và đọc thread
+
+- `POST /api/v1/tickets` (`user`): cùng các trường nội dung như xác nhận, nhưng dùng `conversation_id` tùy chọn thay cho `proposal_id`. Nếu gửi conversation thì phải thuộc khách. Bắt buộc header `Idempotency-Key` (UUID); dùng lại khóa cùng nội dung trả về ticket cũ, đổi nội dung trả `409`. Backend ghi trực tiếp, `createdByAi: false`, không gọi MCP.
+- `GET /api/v1/tickets/:id/messages?page=1&limit=20` (`user` sở hữu hoặc `admin`): trả `{data,total}`, mới nhất trước. `sender` và `senderUserId` lấy từ JWT khi gửi; `senderUserId` có thể `null` với dữ liệu cũ.
+- Ticket `closed` vẫn đọc được nhưng không gửi thêm được (`409`). UI chỉ polling danh sách/chi tiết đang mở mỗi 15 giây, không polling nền khi tab ẩn.
+
 ## NHÓM 7: INTERNAL API GIỮA BACKEND & AI SERVICE (`ai-service`)
+
+**Thực thi ticket đã xác nhận:** NestJS lưu proof trước rồi gọi `POST /api/v1/internal/tickets/execute` trên AI bằng bearer `TICKET_DISPATCH_SECRET`. AI thực thi MCP tool nội bộ, gọi cùng path trên NestJS bằng bearer `TICKET_CALLBACK_SECRET`. Hai secret phải khác nhau. Body mỗi chặng chỉ có `{ "confirmation_id": "<UUID>" }`. Backend khóa proof và ghi ticket trong cùng transaction; không mở transaction qua network. Gateway trả `404` cho route nội bộ.
 
 > **Lưu ý:** Các endpoint này chạy nội bộ giữa NestJS Backend và FastAPI AI Service trên mạng container nội bộ (`http://ai-service:8000/api/v1`). Không public trực tiếp ra Internet.
 
@@ -896,7 +903,7 @@ data: {"message": "Dịch vụ AI đang quá tải, vui lòng thử lại sau gi
   - AI Service **hoàn toàn Stateless** đối với phiên hội thoại: AI Service không tự ý truy cập database của NestJS để lấy lịch sử chat.
   - NestJS chịu trách nhiệm duy nhất (Single Source of Truth) trong việc truy vấn và cung cấp danh sách `history`.
   - Giới hạn Context: `history` tối đa **9 phần tử** + `query` là phần tử **thứ 10** = Context tối đa 10 messages trong LangChain State.
-  - AI Service chỉ phát 5 sự kiện nghiệp vụ (`token`, `citation`, `safety_warning`, `suggested_action`, `done`) và sự kiện `error`. Tuyệt đối không phát `conversation_meta` (sự kiện này do NestJS quản lý).
+  - AI Service phát `token`, `citation`, `safety_warning`, `suggested_action`, `done` và `error`. `mcp_tool_logs` chỉ phát trên stream nội bộ `/api/v1/chat/stream` khi có service credential hợp lệ; backend không chuyển tiếp hoặc lưu log này vào history khách. `conversation_meta` do NestJS quản lý.
 
 - **Request Body Schema (`ChatStreamRequest`):**
   ```json
@@ -946,7 +953,7 @@ data: {"message": "Dịch vụ AI đang quá tải, vui lòng thử lại sau gi
   1. `event: token` $\rightarrow$ `data: {"content": "<từng token từ LLM>"}`
   2. `event: citation` $\rightarrow$ `data: {"citations": [{"file_name": "...", "page_number": 18, "doc_type": "manual", "section_title": "...", "snippet": "..."}]}`
   3. `event: safety_warning` $\rightarrow$ `data: {"safety_warning": "<cảnh báo an toàn ngắt điện / khóa van>"}`
-  4. `event: suggested_action` $\rightarrow$ `data: {"action": "create_ticket", "payload": {"product_model": "...", "error_code": "...", "issue_summary": "...", "mcp_tool_logs": [...]}}`
+  4. `event: suggested_action` $\rightarrow$ `data: {"action": "create_ticket", "payload": {"subject": "...", "description": "...", "product_model": "...", "error_code": "..."}}` (bản nháp nội bộ, không có `proposal_id`).
   5. `event: done` $\rightarrow$ `data: {"status": "completed"}`
   6. *(Khi có lỗi)* `event: error` $\rightarrow$ `data: {"message": "<chi tiết lỗi>"}`
 
