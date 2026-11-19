@@ -51,7 +51,7 @@ MCP_TOOLS_REGISTRY: dict[str, MCPToolSpec] = {
     ),
     "lookup_error_code": MCPToolSpec(
         name="lookup_error_code",
-        description="Tra cứu nguyên nhân và cách xử lý mã lỗi từ tài liệu đã lập chỉ mục.",
+        description="Chỉ tra cứu khi khách cung cấp mã lỗi cụ thể như OE, IE, dE hoặc UE; không dùng cho mô tả triệu chứng chung.",
         input_model=LookupErrorCodeInput,
         output_type=ErrorCodeLookupResult | None,
         handler=lookup_error_code,

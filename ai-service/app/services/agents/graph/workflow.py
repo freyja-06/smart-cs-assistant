@@ -40,6 +40,16 @@ def _build_system_instruction(product_model: str | None = None) -> str:
     return (
         "Bạn là Smart CS Assistant. Chỉ trả lời dựa trên kết quả MCP từ tài liệu đã lập chỉ mục; "
         "nếu không có nguồn thì nói rõ không tìm thấy và gợi ý khách tạo ticket. "
+        "Khi xử lý sự cố: Nếu có mã lỗi cụ thể, ưu tiên gọi lookup_error_code "
+        "với mã khách cung cấp (ví dụ OE, IE, dE hoặc UE), kể cả khi khách cũng mô tả triệu chứng; "
+        "không truyền toàn bộ mô tả triệu chứng thành error_code. "
+        "Nếu không có mã lỗi cụ thể, gọi search_user_manuals trước khi trả lời, "
+        "với từ khóa giữ đúng triệu chứng và loại thiết bị. Không hỏi mã lỗi hoặc mã model trước khi tìm tài liệu. "
+        "Ví dụ: 'tôi đang gặp lỗi máy giặt không thể khởi động' chỉ mô tả triệu chứng; "
+        'gọi search_user_manuals({"query": "máy giặt không thể khởi động"}). '
+        "Với công cụ tìm tài liệu, chỉ dùng product_model khi khách cung cấp đúng mã model "
+        "như T2310VBTN hoặc mã đã có trong ngữ cảnh hệ thống. Không dùng tên hãng hay dòng máy làm mã model. "
+        "Nếu chưa biết mã model, bỏ trường này và ghi rõ hướng dẫn áp dụng cho model nào trong tài liệu. "
         "Không đưa tool call, tham số, log nội bộ hay kế hoạch trung gian vào câu trả lời. "
         "Khi cần ticket, gọi propose_support_ticket với subject và description; không gọi tool thực thi.\n"
         f"{model_context}"
@@ -69,7 +79,7 @@ async def _prepare_context_node(state: ProcessState) -> dict:
 def _combine_chunks(chunks: list[AIMessageChunk | AIMessage]) -> AIMessage:
     if not chunks:
         return AIMessage(content="")
-    if isinstance(chunks[0], AIMessage):
+    if isinstance(chunks[0], AIMessage) and not isinstance(chunks[0], AIMessageChunk):
         return chunks[0]
     combined: AIMessageChunk = chunks[0]
     for chunk in chunks[1:]:

@@ -7,7 +7,10 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class SearchUserManualsInput(BaseModel):
     query: str = Field(..., min_length=1, description="Câu hỏi hoặc từ khóa")
-    product_model: str | None = Field(default=None, description="Mã model thiết bị")
+    product_model: str | None = Field(
+        default=None,
+        description="Mã model chính xác (ví dụ T2310VBTN); bỏ qua nếu không biết mã model chính xác. Không dùng tên hãng hoặc dòng máy.",
+    )
     doc_type: Literal["manual"] = "manual"
     top_k: int = Field(default=5, ge=1, le=20)
 

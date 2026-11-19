@@ -81,6 +81,33 @@ def sse_events(response):
     ]
 
 
+def test_combine_stream_chunks_does_not_return_empty_initial_chunk():
+    result = workflow._combine_chunks(
+        [AIMessageChunk(content=""), AIMessageChunk(content="Hello")]
+    )
+
+    assert workflow._message_text(result) == "Hello"
+
+
+def test_system_instruction_routes_symptoms_to_manual_search():
+    instruction = workflow._build_system_instruction()
+    tools = {tool["function"]["name"]: tool for tool in workflow._build_llm_tools()}
+
+    assert "không truyền toàn bộ mô tả triệu chứng thành error_code" in instruction
+    assert "Nếu có mã lỗi cụ thể, ưu tiên gọi lookup_error_code" in instruction
+    assert "Nếu không có mã lỗi cụ thể, gọi search_user_manuals" in instruction
+    assert "Không hỏi mã lỗi hoặc mã model trước khi tìm tài liệu" in instruction
+    assert "chỉ dùng product_model khi khách cung cấp đúng mã model" in instruction
+    lookup = tools[LOOKUP]["function"]
+    lookup_code = lookup["parameters"]["properties"]["error_code"]
+    manual_model = tools[MANUAL]["function"]["parameters"]["properties"][
+        "product_model"
+    ]
+    assert "mã lỗi cụ thể" in lookup["description"]
+    assert "không truyền toàn bộ mô tả triệu chứng" in lookup_code["description"]
+    assert "bỏ qua nếu không biết mã model chính xác" in manual_model["description"]
+
+
 @pytest.mark.anyio
 async def test_sse_runs_real_graph_and_mcp_without_leaking_intermediate_text(
     monkeypatch, client

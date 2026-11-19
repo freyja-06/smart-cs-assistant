@@ -7,7 +7,11 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class LookupErrorCodeInput(BaseModel):
-    error_code: str = Field(..., min_length=1)
+    error_code: str = Field(
+        ...,
+        min_length=1,
+        description="Mã lỗi cụ thể như OE, IE, dE hoặc UE; không truyền toàn bộ mô tả triệu chứng.",
+    )
     product_model: str | None = None
     symptom_description: str | None = None
 
