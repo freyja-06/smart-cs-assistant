@@ -3,11 +3,10 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { FindOptionsWhere, Repository } from 'typeorm';
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
-import { Product, SupportTicket, TicketMessage, TicketStatus, TicketSender, UserRole } from '../../entities/index.js';
+import { ChatMessage, ChatSender, Product, SupportTicket, TicketConfirmation, TicketConfirmationStatus, TicketMessage, TicketStatus, TicketSender, UserRole } from '../../entities/index.js';
 import type { JwtUser } from '../auth/auth.types.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { ConfirmTicketDto, CreateTicketDto, CreateTicketMessageDto, ListMessagesDto, ListTicketsDto, UpdateTicketStatusDto } from './dto/index.js';
-import { uniqueViolationColumn } from '../../common/db-errors.js';
 
 export interface ConfirmTicketResponse {
   id: string;
@@ -46,6 +45,10 @@ export class TicketsService {
     private readonly productRepository: Repository<Product>,
     @InjectRepository(TicketMessage)
     private readonly messageRepository: Repository<TicketMessage>,
+    @InjectRepository(ChatMessage)
+    private readonly chatMessageRepository: Repository<ChatMessage>,
+    @InjectRepository(TicketConfirmation)
+    private readonly confirmationRepository: Repository<TicketConfirmation>,
     private readonly conversationsService: ConversationsService,
   ) {}
 
@@ -63,83 +66,51 @@ export class TicketsService {
     return `${year}${month}${day}`;
   }
 
-  async confirm(
-    user: JwtUser,
-    dto: ConfirmTicketDto,
-  ): Promise<ConfirmTicketResponse> {
-    // 1. Verify conversation ownership (throws 404 if not found, 403 if not owned)
-    await this.conversationsService.checkOwnership(dto.conversation_id, user.id);
+  async confirm(user: JwtUser, dto: ConfirmTicketDto): Promise<ConfirmTicketResponse> {
+    const proposal = await this.confirmationRepository.manager.findOne(ChatMessage, {
+      where: { id: dto.proposal_id, sender: ChatSender.ASSISTANT },
+      relations: { conversation: true },
+    });
+    if (!proposal) throw new NotFoundException('Ticket proposal not found');
+    const action = proposal.suggestedAction;
+    if (action?.action !== 'create_ticket') throw new ConflictException('Message is not a ticket proposal');
+    if (proposal.conversation?.userId !== user.id) throw new ForbiddenException('Not your ticket proposal');
 
-    // 2. Resolve product if modelCode matches exactly
     const productModel = dto.product_model?.trim() || null;
     const errorCode = dto.error_code?.trim() || null;
-    let productId: string | null = null;
+    const description = dto.steps_already_tried
+      ? `${dto.description}\n\nCác bước đã thử:\n${dto.steps_already_tried}`
+      : dto.description;
+    const payload = { subject: dto.subject, description, product_model: productModel, error_code: errorCode };
+    const payloadHash = createHash('sha256').update(JSON.stringify(payload)).digest('hex');
 
-    if (productModel) {
-      const product = await this.productRepository.findOne({
-        where: { modelCode: productModel },
-      });
-      if (product) {
-        productId = product.id;
-      }
-    }
-
-    const dateStr = this.getTodayDateStringVietnam();
-    const prefix = `TK-${dateStr}-`;
-
-    const MAX_RETRIES = 3;
-    let lastError: unknown;
-
-    for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
-      try {
-        const seq = String((await this.getLastSequence(prefix)) + 1).padStart(
-          3,
-          '0',
-        );
-        const ticketCode = `${prefix}${seq}`;
-
-        const ticket = this.ticketRepository.create({
-          ticketCode,
-          conversationId: dto.conversation_id,
-          userId: user.id,
-          productId,
-          productModel,
-          errorCode,
-          subject: dto.subject,
-          issueDescription: dto.description,
-          mcpToolLogs: dto.mcp_tool_logs ?? [],
-          status: TicketStatus.OPEN,
-          createdByAi: true,
-        });
-
-        const saved = await this.ticketRepository.save(ticket);
-        return {
-          id: saved.id,
-          ticketCode: saved.ticketCode,
-          status: saved.status,
-          subject: saved.subject,
-          createdAt: saved.createdAt,
-        };
-      } catch (err) {
-        lastError = err;
-        const isUnique =
-          uniqueViolationColumn(err, this.ticketRepository.metadata) ===
-            'ticketCode' ||
-          (err as any)?.driverError?.code === '23505' ||
-          (err as any)?.code === '23505';
-
-        if (isUnique && attempt < MAX_RETRIES - 1) {
-          this.logger.warn(
-            `Unique violation on ticketCode, retrying insert (attempt ${attempt + 1}/${MAX_RETRIES})`,
-          );
-          continue;
+    return this.confirmationRepository.manager.transaction(async (manager) => {
+      let proof = await manager.findOne(TicketConfirmation, { where: { proposalId: dto.proposal_id }, lock: { mode: 'pessimistic_write' } });
+      if (proof) {
+        if (proof.payloadHash !== payloadHash) throw new ConflictException('Proposal already confirmed with different payload');
+        if (proof.ticketId) return this.toConfirmResponse(await manager.findOneOrFail(SupportTicket, { where: { id: proof.ticketId } }));
+      } else {
+        proof = manager.create(TicketConfirmation, { proposalId: dto.proposal_id, userId: user.id, conversationId: proposal.conversationId, payload, payloadHash, status: TicketConfirmationStatus.PENDING });
+        try { proof = await manager.save(TicketConfirmation, proof); } catch (error) {
+          if ((error as any)?.driverError?.code !== '23505') throw error;
+          proof = await manager.findOneOrFail(TicketConfirmation, { where: { proposalId: dto.proposal_id }, lock: { mode: 'pessimistic_write' } });
+          if (proof.payloadHash !== payloadHash) throw new ConflictException('Proposal already confirmed with different payload');
+          if (proof.ticketId) return this.toConfirmResponse(await manager.findOneOrFail(SupportTicket, { where: { id: proof.ticketId } }));
         }
-        throw err;
       }
-    }
-
-    throw lastError;
+      const product = productModel ? await manager.findOne(Product, { where: { modelCode: productModel } }) : null;
+      const prefix = `TK-${this.getTodayDateStringVietnam()}-`;
+      const ticketCode = `${prefix}${String((await this.getLastSequence(prefix)) + 1).padStart(3, '0')}`;
+      const ticket = await manager.save(SupportTicket, manager.create(SupportTicket, { ticketCode, conversationId: proposal.conversationId, userId: user.id, productId: product?.id ?? null, productModel, errorCode, subject: dto.subject, issueDescription: description, mcpToolLogs: [], status: TicketStatus.OPEN, createdByAi: true }));
+      proof.ticketId = ticket.id; proof.status = TicketConfirmationStatus.COMPLETED; await manager.save(TicketConfirmation, proof);
+      return this.toConfirmResponse(ticket);
+    });
   }
+
+  private toConfirmResponse(saved: SupportTicket): ConfirmTicketResponse {
+    return { id: saved.id, ticketCode: saved.ticketCode, status: saved.status, subject: saved.subject, createdAt: saved.createdAt };
+  }
+
 
   /**
    * Highest NNN already used for `TK-<date>-NNN` (0 if none). Based on the max,

@@ -63,7 +63,7 @@ describe('TicketsController', () => {
   describe('handlers', () => {
     it('confirm delegates to ticketsService.confirm', async () => {
       const dto: ConfirmTicketDto = {
-        conversation_id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+        proposal_id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
         subject: 'Lỗi động cơ',
         description: 'Chi tiết lỗi',
       };
@@ -96,12 +96,11 @@ describe('TicketsController', () => {
 
   describe('ConfirmTicketDto validation', () => {
     const validPayload = {
-      conversation_id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+      proposal_id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
       product_model: 'T2310VBTN',
       error_code: 'OE',
       subject: 'Lỗi xả nước',
       description: 'Máy giặt không thể thoát nước',
-      mcp_tool_logs: ['log1'],
     };
 
     it('valid DTO passes validation', async () => {
@@ -150,14 +149,14 @@ describe('TicketsController', () => {
       expect(errors.some((e) => e.property === 'description')).toBe(true);
     });
 
-    it('non-UUID conversation_id -> 400', async () => {
+    it('non-UUID proposal_id -> 400', async () => {
       const dto = plainToInstance(ConfirmTicketDto, {
         ...validPayload,
-        conversation_id: 'not-a-valid-uuid',
+        proposal_id: 'not-a-valid-uuid',
       });
       const errors = await validate(dto);
       expect(errors.length).toBeGreaterThan(0);
-      expect(errors.some((e) => e.property === 'conversation_id')).toBe(true);
+      expect(errors.some((e) => e.property === 'proposal_id')).toBe(true);
     });
   });
 

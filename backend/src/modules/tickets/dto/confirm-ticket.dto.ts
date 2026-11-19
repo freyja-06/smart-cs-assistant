@@ -8,6 +8,4 @@ export class ConfirmTicketDto {
  @IsOptional() @Transform(trim) @IsString() @MaxLength(100) product_model?: string;
  @IsOptional() @Transform(trim) @IsString() @MaxLength(50) error_code?: string;
  @IsOptional() @Transform(trim) @IsString() @MaxLength(5000) steps_already_tried?: string;
- conversation_id: string;
- mcp_tool_logs?: never;
 }

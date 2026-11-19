@@ -367,7 +367,7 @@ describe('ChatService', () => {
         'event: token\ndata: {"content":" bạn!"}\n\n',
         'event: citation\ndata: {"citations":[{"file_name":"HDSD.pdf","page_number":5}]}\n\n',
         'event: safety_warning\ndata: {"safety_warning":"Rút phích cắm trước khi sửa"}\n\n',
-        'event: suggested_action\ndata: {"action":"create_ticket","payload":{"model":"WM1"}}\n\n',
+        'event: suggested_action\ndata: {"action":"create_ticket","payload":{"model":"WM1","proposal_id":"msg-assistant-uuid"}}\n\n',
         'event: done\ndata: {"status":"completed"}\n\n',
       ];
 
@@ -384,7 +384,7 @@ describe('ChatService', () => {
         'event: token\ndata: {"content":" bạn!"}\n\n',
         'event: citation\ndata: {"citations":[{"file_name":"HDSD.pdf","page_number":5}]}\n\n',
         'event: safety_warning\ndata: {"safety_warning":"Rút phích cắm trước khi sửa"}\n\n',
-        'event: suggested_action\ndata: {"action":"create_ticket","payload":{"model":"WM1"}}\n\n',
+        'event: suggested_action\ndata: {"action":"create_ticket","payload":{"model":"WM1","proposal_id":"msg-assistant-uuid"}}\n\n',
         'event: done\ndata: {"status":"completed"}\n\n',
       ]);
       expect(endFn).toHaveBeenCalledTimes(1);
@@ -401,7 +401,7 @@ describe('ChatService', () => {
           safetyWarning: 'Rút phích cắm trước khi sửa',
           suggestedAction: {
             action: 'create_ticket',
-            payload: { model: 'WM1' },
+            payload: { model: 'WM1', proposal_id: 'msg-assistant-uuid' },
           },
         },
       );

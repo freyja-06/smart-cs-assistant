@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { Product, SupportTicket, TicketMessage } from '../../entities/index.js';
+import { ChatMessage, Product, SupportTicket, TicketConfirmation, TicketMessage } from '../../entities/index.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { ConversationsModule } from '../conversations/conversations.module.js';
 import { TicketsController } from './tickets.controller.js';
@@ -8,7 +8,7 @@ import { TicketsService } from './tickets.service.js';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([SupportTicket, Product, TicketMessage]),
+    TypeOrmModule.forFeature([SupportTicket, Product, TicketMessage, ChatMessage, TicketConfirmation]),
     ConversationsModule,
     AuthModule,
   ],

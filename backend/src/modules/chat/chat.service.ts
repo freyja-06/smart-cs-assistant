@@ -164,9 +164,16 @@ export class ChatService {
           content: params.content,
           citations: params.citations ?? [],
           safetyWarning: params.safetyWarning ?? null,
-          suggestedAction: params.suggestedAction ?? null,
+          suggestedAction: params.suggestedAction ? { ...params.suggestedAction } : null,
         });
         const saved = await manager.save(ChatMessage, assistantMessage);
+        if (saved?.suggestedAction?.action === 'create_ticket') {
+          saved.suggestedAction = {
+            ...saved.suggestedAction,
+            payload: { ...(saved.suggestedAction.payload as Record<string, unknown>), proposal_id: saved.id },
+          };
+          await manager.update(ChatMessage, saved.id, { suggestedAction: saved.suggestedAction as any });
+        }
         await manager.update(ChatConversation, params.conversationId, {
           updatedAt: new Date(),
         });
@@ -209,7 +216,6 @@ export class ChatService {
         write(`event: safety_warning\ndata: ${JSON.stringify(data)}\n\n`);
       } else if (event === 'suggested_action') {
         suggestedAction = data;
-        write(`event: suggested_action\ndata: ${JSON.stringify(data)}\n\n`);
       } else if (event === 'error') {
         hasError = true;
         write(`event: error\ndata: ${JSON.stringify(data)}\n\n`);
@@ -218,7 +224,7 @@ export class ChatService {
       } else if (event === 'done') {
         completed = true;
         try {
-          await this.saveAssistantMessage({
+          const saved = await this.saveAssistantMessage({
             conversationId,
             content: accumulatedContent,
             citations,
@@ -227,6 +233,9 @@ export class ChatService {
           });
           if (signal?.aborted) {
             return;
+          }
+          if (saved?.suggestedAction) {
+            write(`event: suggested_action\ndata: ${JSON.stringify(saved.suggestedAction)}\n\n`);
           }
           write('event: done\ndata: {"status":"completed"}\n\n');
           end?.();
