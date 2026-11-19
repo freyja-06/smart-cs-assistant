@@ -36,7 +36,7 @@ describe('SSE framing', () => {
   });
 });
 it('dispatches all callbacks in order and recognizes persisted done', async () => {
-  const action = { action: 'create_ticket', payload: { product_model: 'LG', issue_description: 'Error' } };
+  const action = { action: 'create_ticket', proposal_id: '11111111-1111-4111-8111-111111111111', payload: { product_model: 'LG', subject: 'Error', description: 'Details' } };
   const events = [
     ['conversation_meta', { conversation_id: 'id', title: 'Title' }],
     ['token', { content: 'Hello' }],
@@ -72,6 +72,19 @@ it.each([
   const onError = vi.fn(); const onDone = vi.fn();
   expect(await streamChatMessage(input, { onError, onDone })).toBe('error');
   expect(onError).toHaveBeenCalledTimes(1); expect(onDone).not.toHaveBeenCalled();
+});
+it('keeps tokens and completion when optional metadata is malformed or an event is unknown', async () => {
+  response('event: future_metadata\ndata: invalid json\n\n' +
+    'event: citation\ndata: []\n\n' +
+    'event: safety_warning\ndata: {"safety_warning":42}\n\n' +
+    'event: suggested_action\ndata: {"action":"create_ticket","proposal_id":"invalid","payload":{"issue_summary":"not legacy"}}\n\n' +
+    'event: token\ndata: {"content":"still streaming"}\n\n' + done);
+  const onToken = vi.fn(); const onDone = vi.fn(); const onSuggestedAction = vi.fn(); const onError = vi.fn();
+  expect(await streamChatMessage(input, { onToken, onDone, onSuggestedAction, onError })).toBe('completed');
+  expect(onToken).toHaveBeenCalledWith({ content: 'still streaming' });
+  expect(onDone).toHaveBeenCalledTimes(1);
+  expect(onSuggestedAction).not.toHaveBeenCalled();
+  expect(onError).not.toHaveBeenCalled();
 });
 it('ignores unknown events without inferring completion', async () => {
   response('event: heartbeat\ndata: {}\n\n' + done);
@@ -172,21 +185,22 @@ it.each([null, undefined, {}, 'invalid'])('safely renders history when citations
 it('accepts nullable optional metadata in SSE and history without losing valid citations', async () => {
   const { toChatViewMessage } = await import('./services/chat');
   const citation = { file_name: 'manual.pdf', page_number: 1, doc_type: 'manual', section_title: null, snippet: null };
-  const action = { action: 'create_ticket', payload: { product_model: 'LG', issue_description: 'Error', error_code: null, steps_already_tried: null } };
+  const action = { action: 'create_ticket', payload: { product_model: 'LG', issue_description: 'Error', error_code: null, steps_already_tried: null, mcp_tool_logs: ['private'] } };
+  const readOnly = { action: 'create_ticket', payload: { product_model: 'LG', subject: 'Error', description: 'Error' } };
   response('event: citation\ndata: ' + JSON.stringify({ citations: [citation] }) + '\n\nevent: suggested_action\ndata: ' + JSON.stringify(action) + '\n\n' + done);
   const onCitation = vi.fn(); const onSuggestedAction = vi.fn(); const onError = vi.fn();
   expect(await streamChatMessage(input, { onCitation, onSuggestedAction, onError })).toBe('completed');
   expect(onError).not.toHaveBeenCalled();
   expect(onCitation).toHaveBeenCalledWith({ citations: [citation] });
-  expect(onSuggestedAction).toHaveBeenCalledWith(action);
+  expect(onSuggestedAction).toHaveBeenCalledWith(readOnly);
   const view = toChatViewMessage({ id: 'm', conversationId: 'c', sender: 'assistant', content: '', createdAt: '', citations: [citation, {}], safetyWarning: null, suggestedAction: action });
   expect(view.citations).toEqual([citation]);
-  expect(view.suggested_action).toEqual(action);
+  expect(view.suggested_action).toEqual(readOnly);
 });
 it('still rejects wrong optional field types instead of accepting malformed metadata', async () => {
-  const { isCitation, isSuggestedAction } = await import('./services/chat');
+  const { isCitation, normalizeSuggestedAction } = await import('./services/chat');
   expect(isCitation({ file_name: 'a.pdf', page_number: 1, doc_type: 'manual', snippet: 42 })).toBe(false);
-  expect(isSuggestedAction({ action: 'create_ticket', payload: { product_model: 'LG', issue_description: 'Error', error_code: {} } })).toBe(false);
+  expect(normalizeSuggestedAction({ action: 'create_ticket', payload: { product_model: 'LG', issue_description: 'Error', error_code: {} } })).toBeNull();
 });
 
 it('normalizes camelCase REST citations and preserves snake_case history citations', async () => {

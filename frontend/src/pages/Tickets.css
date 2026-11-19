@@ -1,12 +1,20 @@
-.tickets-table{overflow:auto;background:#fffdfa;border:1px solid var(--border);border-radius:14px}
-.tickets-table table{width:100%;border-collapse:collapse;text-align:left}
-.tickets-table caption{text-align:left;padding:18px;color:var(--muted)}
-.tickets-table th,.tickets-table td{padding:18px;border-bottom:1px solid var(--border);vertical-align:top}
-.tickets-table th{background:var(--stone)}
-.tickets-table td{max-width:450px;overflow-wrap:anywhere}
-.chat-ticket-card fieldset{border:0;padding:0;margin:0;display:grid;gap:12px}
-.chat-ticket-card label{display:grid;gap:7px;font-size:14px}
-.chat-ticket-card input,.chat-ticket-card textarea{width:100%;box-sizing:border-box;border:1px solid var(--border);border-radius:8px;padding:10px;background:#fffdfa;color:var(--deep);font:inherit}
-.chat-ticket-card form>button{margin-top:15px;display:flex;align-items:center;gap:8px}
-.chat-ticket-card pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:200px;overflow:auto;font-size:12px}
-.chat-ticket-card details{margin-top:12px}
+.tickets-page{display:grid;gap:18px}
+.ticket-actions,.page-actions,.ticket-filters,.ticket-pagination{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ticket-filters{padding:14px 16px;background:var(--stone);border:1px solid var(--border);border-radius:12px}
+.ticket-filters label,.ticket-form-panel label,.ticket-thread label{display:grid;gap:7px;color:var(--deep);font-size:14px}
+.ticket-filters select,.ticket-form-panel select,.ticket-form-panel input,.ticket-form-panel textarea,.ticket-thread textarea{min-width:180px;box-sizing:border-box;border:1px solid var(--border);border-radius:8px;padding:10px;background:#fffdfa;color:var(--deep);font:inherit}
+.ticket-panel,.ticket-form-panel{padding:22px;background:#fffdfa;border:1px solid var(--border);border-radius:14px}
+.ticket-form-panel form{display:grid;gap:16px;max-width:720px}
+.ticket-form-panel fieldset{display:grid;gap:14px;border:0;padding:0;margin:0}
+.ticket-form-panel fieldset label{display:grid;gap:7px}
+.ticket-description{display:grid;gap:14px}
+.ticket-description h2,.ticket-thread h2,.ticket-form-panel h2{margin:0}
+.ticket-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65}
+.ticket-description dl{display:flex;gap:24px;flex-wrap:wrap;margin:0}
+.ticket-description dt{color:var(--muted);font-size:12px}.ticket-description dd{margin:3px 0 0;color:var(--deep)}
+.ticket-thread{display:grid;gap:16px}.ticket-messages{display:grid;gap:12px;padding:0;margin:0;list-style:none}
+.ticket-message{padding:14px;border:1px solid var(--border);border-radius:12px;background:#faf7f1}.ticket-message-admin{background:#f1f6f2}.ticket-message header{display:flex;justify-content:space-between;gap:12px;font-size:13px}.ticket-message time{color:var(--muted);font-size:12px}
+.ticket-message p{margin:8px 0 0}.ticket-thread form{display:grid;gap:10px}.ticket-thread textarea{width:100%}
+.ticket-back{color:var(--muted);text-decoration:none}.ticket-back:hover{text-decoration:underline}.ticket-notice{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.ticket-description-preview{padding:12px;background:var(--stone);border-radius:8px}.ticket-description-preview summary{cursor:pointer}.ticket-description-preview .ticket-text{margin:10px 0 0;font-size:14px}
+.ticket-pagination{justify-content:center}.ticket-pagination span{color:var(--muted);font-size:14px}
+.chat-ticket-card fieldset{border:0;padding:0;margin:0;display:grid;gap:12px}.chat-ticket-card label{display:grid;gap:7px;font-size:14px}.chat-ticket-card input,.chat-ticket-card textarea{width:100%;box-sizing:border-box;border:1px solid var(--border);border-radius:8px;padding:10px;background:#fffdfa;color:var(--deep);font:inherit}.chat-ticket-card form>button{margin-top:15px;display:flex;align-items:center;gap:8px}.chat-ticket-card pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:200px;overflow:auto;font-size:12px}.chat-ticket-card details{margin-top:12px}

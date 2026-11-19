@@ -17,14 +17,8 @@ export interface Citation {
 }
 export interface SuggestedAction {
   action: 'create_ticket';
-  payload: {
-    product_model: string;
-    error_code?: string | null;
-    issue_description?: string;
-    issue_summary?: string;
-    mcp_tool_logs?: unknown[] | null;
-    steps_already_tried?: string | null;
-  };
+  proposal_id?: string;
+  payload: Omit<import('./ticket').CreateTicketInput, 'conversation_id'>;
 }
 /** SSE/UI metadata; REST exposes these as individual camelCase fields. */
 export interface ChatMessageMetadata {

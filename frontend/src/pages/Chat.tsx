@@ -205,7 +205,7 @@ function ChatWorkspace({ owner, name }: { owner: string; name: string }) {
           <div className="message-body">
             <div className="message-author"><strong>{message.role === 'assistant' ? 'Smart CS Assistant' : 'Bạn'}</strong><time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</time></div>
             <div className="message-bubble">{message.content || (message.status === 'streaming' ? <span className="typing-indicator"><i /><i /><i /><span>Đang soạn câu trả lời</span></span> : message.status === 'error' ? 'Không thể tạo câu trả lời. Hãy thử gửi lại câu hỏi.' : 'Câu trả lời đã được dừng.')} {message.status === 'streaming' && message.content && <span className="stream-cursor" aria-hidden="true" />}</div>
-            <ChatExtras message={message} conversationId={activeConversationId} busy={busy || loadingHistory} />
+            <ChatExtras message={message} busy={busy || loadingHistory} />
             {message.status === 'stopped' && <span className="message-note">Đã dừng trả lời</span>}
             {message.status === 'error' && <span className="message-note">Gửi lại câu hỏi để thử lại.</span>}
           </div>

@@ -14,8 +14,8 @@ import { useAuthStore } from './store/authStore';
 import { useChatStore } from './store/chatStore';
 import { api } from './lib/api';
 import type { ReactNode } from 'react';
-const suggestion = { action: 'create_ticket' as const, payload: { product_model: 'LG', issue_summary: 'Máy báo lỗi', error_code: 'E10', mcp_tool_logs: [{ tool: 'lookup', result: 'Found' }] } };
-const ticket = { id: 'T-1', conversationId: 'c', subject: 'Máy báo lỗi', ticketCode: 'TK-20261116-001', status: 'open', createdAt: '2026-11-15T01:00:00Z' };
+const suggestion = { action: 'create_ticket' as const, proposal_id: '11111111-1111-4111-8111-111111111111', payload: { product_model: 'LG', subject: 'Máy báo lỗi', description: 'Máy báo lỗi', error_code: 'E10', steps_already_tried: 'Khởi động lại', mcp_tool_logs: [{ tool: 'lookup', result: 'Found' }] } };
+const ticket = { id: 'T-1', conversationId: 'c', subject: 'Máy báo lỗi', ticketCode: 'TK-20261116-001', status: 'open' as const, createdAt: '2026-11-15T01:00:00Z' };
 let root: Root; let node: HTMLDivElement; let client: QueryClient;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -32,7 +32,7 @@ afterEach(async () => {
 async function settle() { await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); }); }
 async function render(child: ReactNode) { await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter>{child}</MemoryRouter></QueryClientProvider>)); await settle(); }
 async function submit() { await act(async () => node.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))); await settle(); }
-const card = () => <TicketConfirmation suggestion={suggestion} conversationId="c" messageId="official" disabled={false} />;
+const card = () => <TicketConfirmation suggestion={suggestion} disabled={false} />;
 it('prefills metadata and creates only once after explicit submission, then refreshes tickets', async () => {
   let resolve!: (value: typeof ticket) => void;
   const confirm = vi.spyOn(ticketsApi, 'confirm').mockImplementation(() => new Promise(r => { resolve = r; }));
@@ -40,14 +40,15 @@ it('prefills metadata and creates only once after explicit submission, then refr
   await render(card());
   expect(confirm).not.toHaveBeenCalled();
   expect((node.querySelector('textarea') as HTMLTextAreaElement).value).toBe('Máy báo lỗi');
-  expect(node.textContent).toContain('lookup');
+  expect(node.textContent).not.toContain('lookup');
+  expect(node.textContent).toContain('Máy báo lỗi\n\nCác bước đã thử:\nKhởi động lại');
   await submit(); await submit();
   expect(confirm).toHaveBeenCalledTimes(1);
-  expect(confirm.mock.calls[0][0]).toEqual({ conversation_id: 'c', product_model: 'LG', error_code: 'E10', subject: 'Máy báo lỗi', description: 'Máy báo lỗi', mcp_tool_logs: suggestion.payload.mcp_tool_logs });
+  expect(confirm.mock.calls[0][0]).toEqual({ proposal_id: suggestion.proposal_id, product_model: 'LG', error_code: 'E10', subject: 'Máy báo lỗi', description: 'Máy báo lỗi', steps_already_tried: 'Khởi động lại' });
   expect(node.textContent).toContain('Đang gửi');
   await act(async () => resolve(ticket)); await settle();
   expect(node.textContent).toContain('Đã tạo phiếu hỗ trợ #TK-20261116-001');
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: ['tickets', 'qa'] });
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: ['tickets', 'qa', 'user', 'list'] });
   await render(<div />); await render(card());
   expect(node.textContent).toContain('Đã tạo phiếu hỗ trợ #TK-20261116-001');
 });
@@ -71,7 +72,7 @@ it('blocks admin and unfinished replies from creating tickets', async () => {
   useAuthStore.setState({ user: { id: 'qa', role: 'admin', full_name: 'QA', email: 'qa@example.test' } });
   await render(card()); await submit(); expect(confirm).not.toHaveBeenCalled();
   useAuthStore.setState({ user: { id: 'qa', role: 'user', full_name: 'QA', email: 'qa@example.test' } });
-  await render(<TicketConfirmation suggestion={suggestion} conversationId="c" messageId="pending" disabled />);
+  await render(<TicketConfirmation suggestion={suggestion} disabled />);
   await submit(); expect(confirm).not.toHaveBeenCalled();
 });
 it('renders ticketCode and subject from the contract', async () => {
@@ -84,12 +85,9 @@ it('shows API errors instead of claiming an empty list', async () => {
   await render(<MyTickets />); expect(node.querySelector('[role=alert]')?.textContent).toContain('API unavailable');
   expect(node.textContent).not.toContain('Chưa có phiếu hỗ trợ');
 });
-it('REST confirmation sends only documented fields and rejects invalid response', async () => {
-  const post = vi.spyOn(api, 'post').mockResolvedValueOnce({ data: ticket }).mockResolvedValueOnce({ data: {} });
-  const payload = { conversation_id: 'c', product_model: 'LG', subject: 'Error', description: 'Details', mcp_tool_logs: [] };
-  await expect(ticketsApi.confirm(payload)).resolves.toEqual(ticket);
-  expect(post).toHaveBeenCalledWith('/tickets/confirm', { ...payload, error_code: undefined });
-  await expect(ticketsApi.confirm(payload)).rejects.toThrow('thiếu thông tin');
+it('REST confirmation rejects an invalid response', async () => {
+  vi.spyOn(api, 'post').mockResolvedValue({ data: {} });
+  await expect(ticketsApi.confirm({ proposal_id: suggestion.proposal_id, subject: 'Error', description: 'Details' })).rejects.toThrow('phiếu');
 });
 it('restores selected conversation after rehydration using server messages, not cached contents', async () => {
   useChatStore.getState().selectConversation('qa', 'saved', [{ id: 'old', content: 'Stale text', role: 'assistant', createdAt: '', status: 'complete' }]);
@@ -188,9 +186,9 @@ it('sends the edited title and description after a failure without changing tool
   expect((node.querySelector('textarea') as HTMLTextAreaElement).value).toBe('Edited details');
   await submit();
   expect(post).toHaveBeenLastCalledWith('/tickets/confirm', {
-    conversation_id: 'c', product_model: 'LG', error_code: 'E10', subject: 'Edited subject',
-    description: 'Edited details', mcp_tool_logs: suggestion.payload.mcp_tool_logs,
-  });
+    proposal_id: suggestion.proposal_id, product_model: 'LG', error_code: 'E10', subject: 'Edited subject',
+    description: 'Edited details', steps_already_tried: 'Khởi động lại',
+  }, { headers: { 'Idempotency-Key': expect.any(String) } });
   expect(node.textContent).toContain('TK-20261116-001');
 });
 it('renders camelCase history citations after restoring and switching conversations', async () => {

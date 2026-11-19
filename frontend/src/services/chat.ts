@@ -1,6 +1,7 @@
 import { api } from '../lib/api';
 import { useAuthStore } from '../store/authStore';
 import { readEvents } from './chatSse';
+import { isProposalId } from '../lib/ticketFields';
 import type {
   Conversation, ChatMessage, ChatViewMessage, Citation, SuggestedAction,
   ChatStreamEvent, ChatStreamRequest, StreamChatOptions,
@@ -79,9 +80,9 @@ export function buildMockMetadata(history: ChatTurn[]): ChatMetadata {
     suggested_action: {
       action: 'create_ticket',
       payload: {
-        product_model: model?.toUpperCase() ?? 'Chưa cung cấp model',
+        product_model: model?.toUpperCase(),
         ...(/e10/.test(text) ? { error_code: 'E10' } : {}),
-        issue_description: question,
+        subject: 'Yêu cầu hỗ trợ thiết bị', description: question,
         steps_already_tried: 'Chưa cung cấp — cần xác nhận thêm với khách hàng.',
       },
     },
@@ -113,13 +114,23 @@ export function isCitation(value: unknown): value is Citation {
     (value.section_title == null || typeof value.section_title === 'string') &&
     (value.snippet == null || typeof value.snippet === 'string');
 }
-export function isSuggestedAction(value: unknown): value is SuggestedAction {
-  if (!object(value) || value.action !== 'create_ticket' || !object(value.payload)) return false;
-  const payload = value.payload;
-  return typeof payload.product_model === 'string' && (typeof payload.issue_description === 'string' || typeof payload.issue_summary === 'string') &&
-    (payload.mcp_tool_logs == null || Array.isArray(payload.mcp_tool_logs)) &&
-    (payload.error_code == null || typeof payload.error_code === 'string') &&
-    (payload.steps_already_tried == null || typeof payload.steps_already_tried === 'string');
+export function normalizeSuggestedAction(value: unknown): SuggestedAction | null {
+  if (!object(value) || value.action !== 'create_ticket' || !object(value.payload)) return null;
+  const { payload, proposal_id } = value;
+  const legacy = !Object.hasOwn(value, 'proposal_id');
+  if (!legacy && !isProposalId(proposal_id)) return null;
+  const subject = payload.subject ?? (legacy ? payload.issue_summary ?? payload.issue_description : undefined);
+  const description = payload.description ?? (legacy ? payload.issue_description ?? payload.issue_summary : undefined);
+  if (typeof subject !== 'string' || !subject.trim() || typeof description !== 'string' || !description.trim()) return null;
+  const fields: SuggestedAction['payload'] = { subject, description };
+  // Rebuild the public payload, never forwarding server-private or unknown fields.
+  for (const key of ['product_model', 'error_code', 'steps_already_tried'] as const) {
+    const field = payload[key];
+    if (field === undefined || (legacy && field === null)) continue;
+    if (typeof field !== 'string') return null;
+    fields[key] = field;
+  }
+  return { action: 'create_ticket', ...(isProposalId(proposal_id) ? { proposal_id } : {}), payload: fields };
 }
 /** REST history uses camelCase citations; SSE uses snake_case. */
 export function normalizeHistoryCitation(value: unknown): Citation | null {
@@ -139,7 +150,7 @@ export function toChatViewMessage(message: ChatMessage): ChatViewMessage {
     createdAt: message.createdAt, status: 'complete',
     citations: Array.isArray(message.citations) ? message.citations.flatMap(value => { const citation = normalizeHistoryCitation(value); return citation ? [citation] : []; }) : [],
     safety_warning: message.safetyWarning,
-    suggested_action: isSuggestedAction(message.suggestedAction) ? message.suggestedAction : null,
+    suggested_action: normalizeSuggestedAction(message.suggestedAction),
   };
 }
 export class ChatStreamError extends Error {
@@ -159,14 +170,13 @@ function parseEvent(event: string, data: Record<string, unknown>): ChatStreamEve
       if (typeof data.content === 'string') return { event, data: { content: data.content } };
       break;
     case 'citation':
-      if (Array.isArray(data.citations) && data.citations.every(isCitation)) return { event, data: { citations: data.citations } };
-      break;
+      return Array.isArray(data.citations) && data.citations.every(isCitation) ? { event, data: { citations: data.citations } } : null;
     case 'safety_warning':
-      if (typeof data.safety_warning === 'string' || data.safety_warning === null) return { event, data: { safety_warning: data.safety_warning } };
-      break;
-    case 'suggested_action':
-      if (isSuggestedAction(data)) return { event, data };
-      break;
+      return typeof data.safety_warning === 'string' || data.safety_warning === null ? { event, data: { safety_warning: data.safety_warning } } : null;
+    case 'suggested_action': {
+      const action = normalizeSuggestedAction(data);
+      return action ? { event, data: action } : null;
+    }
     case 'done':
       if (data.status === 'completed') return { event, data: { status: 'completed' } };
       break;
@@ -195,7 +205,8 @@ export async function* streamConversation(message: string, conversationId: strin
   }
   if (!response.body) throw new ChatStreamError('Máy chủ không trả về nội dung stream.', 'protocol');
   let completed = false;
-  for await (const frame of readEvents(response.body, signal)) {
+  const required = new Set(['conversation_meta', 'token', 'done', 'error']);
+  for await (const frame of readEvents(response.body, signal, event => !required.has(event))) {
     if (signal.aborted) return;
     const event = parseEvent(frame.event, frame.data);
     if (!event) continue;
