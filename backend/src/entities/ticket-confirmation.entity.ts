@@ -1,0 +1,3 @@
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, Index } from 'typeorm';
+@Entity('ticket_confirmations') @Index(['proposalId'], { unique: true })
+export class TicketConfirmation { @PrimaryGeneratedColumn('uuid') id: string; @Column({name:'proposal_id',type:'uuid'}) proposalId:string; @Column({name:'owner_id',type:'uuid'}) ownerId:string; @Column({name:'conversation_id',type:'uuid',nullable:true}) conversationId:string|null; @Column({type:'jsonb'}) payload:Record<string,unknown>; @Column({name:'payload_hash',length:64}) payloadHash:string; @Column({name:'ticket_id',type:'uuid',nullable:true}) ticketId:string|null; @Column({default:'pending'}) status:string; @CreateDateColumn({name:'created_at'}) createdAt:Date; }

@@ -7,6 +7,7 @@ export * from './chat-conversation.entity.js';
 export * from './chat-message.entity.js';
 export * from './support-ticket.entity.js';
 export * from './ticket-message.entity.js';
+export * from './ticket-confirmation.entity.js';
 
 import { User } from './user.entity.js';
 import { Product } from './product.entity.js';
@@ -16,6 +17,7 @@ import { ChatConversation } from './chat-conversation.entity.js';
 import { ChatMessage } from './chat-message.entity.js';
 import { SupportTicket } from './support-ticket.entity.js';
 import { TicketMessage } from './ticket-message.entity.js';
+import { TicketConfirmation } from './ticket-confirmation.entity.js';
 
 export const ENTITIES = [
   User,
@@ -26,4 +28,5 @@ export const ENTITIES = [
   ChatMessage,
   SupportTicket,
   TicketMessage,
+  TicketConfirmation,
 ];
