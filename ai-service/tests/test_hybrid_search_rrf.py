@@ -84,7 +84,11 @@ async def test_mcp_tools_with_db_mock(monkeypatch):
             "document_id": "22222222-2222-2222-2222-222222222222",
             "chunk_index": 0,
             "content": "Bảng mã lỗi OE: Ống xả nước bị nghẽn.\nBước 1: Kiểm tra ống xả.\nCảnh báo: Rút điện trước khi kiểm tra.",
-            "metadata": {"file_name": "Manual_OE.pdf", "page_number": 15},
+            "metadata": {
+                "file_name": "Manual_OE.pdf",
+                "page_number": 15,
+                "doc_type": "manual",
+            },
             "file_name": "Manual_OE.pdf",
             "page_number": 15,
             "section_title": "Bảng mã lỗi",

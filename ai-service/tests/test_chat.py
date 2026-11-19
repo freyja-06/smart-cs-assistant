@@ -65,3 +65,25 @@ async def test_chat_success():
         mock_agent.invoke.assert_called_once()
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.mark.anyio
+async def test_chat_uses_session_id_as_conversation_id():
+    mock_agent = AsyncMock()
+    mock_agent.invoke.return_value = {
+        "answer": "Hello",
+        "model": "test-model",
+        "usage": None,
+        "latency_ms": 1.0,
+    }
+    app.dependency_overrides[get_agent_service] = lambda: mock_agent
+    try:
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as ac:
+            response = await ac.post(
+                "/chat", json={"message": "Hello", "session_id": "legacy-session"}
+            )
+        assert response.status_code == 200
+        assert response.json()["conversation_id"] == "legacy-session"
+    finally:
+        app.dependency_overrides.clear()

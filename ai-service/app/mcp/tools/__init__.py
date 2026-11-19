@@ -1,14 +1,9 @@
-"""Pydantic contracts and asynchronous Week 2 stub handlers."""
+"""Retrieval tools backed by indexed documentation."""
 
 from app.mcp.tools.check_warranty_policy import (
     CheckWarrantyPolicyInput,
     WarrantyPolicyChunk,
     check_warranty_policy,
-)
-from app.mcp.tools.create_support_ticket import (
-    CreateSupportTicketInput,
-    CreateTicketResult,
-    create_support_ticket,
 )
 from app.mcp.tools.lookup_error_code import (
     ErrorCodeLookupResult,
@@ -33,7 +28,4 @@ __all__ = [
     "CheckWarrantyPolicyInput",
     "WarrantyPolicyChunk",
     "check_warranty_policy",
-    "CreateSupportTicketInput",
-    "CreateTicketResult",
-    "create_support_ticket",
 ]

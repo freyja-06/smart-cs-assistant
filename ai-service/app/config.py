@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings
 
 # Nguồn sự thật duy nhất cho số chiều vector (khớp với cột vector(768) trong PostgreSQL)
@@ -47,6 +47,11 @@ class Settings(BaseSettings):
 
     # ── Database (pgvector) ──────────────────────────────
     database_url: str = "postgresql://postgres:postgres@localhost:5432/smart_cs_db"
+
+    # Internal ticket dispatch; both secrets are required and intentionally distinct.
+    backend_internal_url: str = ""
+    ticket_dispatch_secret: SecretStr = SecretStr("")
+    ticket_callback_secret: SecretStr = SecretStr("")
 
     # ── Server ───────────────────────────────────────────
     host: str = "0.0.0.0"

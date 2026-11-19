@@ -196,6 +196,8 @@ async def test_streaming_sse_error_event():
         content = response.text
         assert "event: token" in content
         assert "event: error" in content
-        assert "Stream error halfway" in content
+        assert "Stream error halfway" not in content
+        assert "event: done" not in content
+        assert '"message"' in content
     finally:
         app.dependency_overrides.clear()

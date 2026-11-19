@@ -252,10 +252,4 @@ def extract_structured_error_guidance(
         ]
         steps = sentences[:4] if sentences else [combined_text[:200]]
 
-    if not safety_notes:
-        safety_notes = [
-            "Ngắt nguồn điện (rút phích cắm) trước khi kiểm tra hoặc vệ sinh thiết bị.",
-            "Không tự ý tháo rời bo mạch hoặc linh kiện bên trong nếu không có chuyên môn.",
-        ]
-
     return cause, steps[:6], safety_notes[:4]
