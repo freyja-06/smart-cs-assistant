@@ -27,11 +27,11 @@ export class TicketMessage {
   @JoinColumn({ name: 'ticket_id' })
   ticket: Relation<SupportTicket>;
 
-  @Column({
-    type: 'enum',
-    enum: TicketSender,
-  })
+  @Column({ type: 'enum', enum: TicketSender })
   sender: TicketSender;
+
+  @Column({ name: 'sender_user_id', type: 'uuid', nullable: true })
+  senderUserId: string | null;
 
   @Column({ type: 'text' })
   content: string;

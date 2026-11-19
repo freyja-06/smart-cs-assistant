@@ -1,10 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { FindOptionsWhere, Repository } from 'typeorm';
-import { Product, SupportTicket, TicketStatus, UserRole } from '../../entities/index.js';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { createHash, randomUUID } from 'node:crypto';
+import { Product, SupportTicket, TicketMessage, TicketStatus, TicketSender, UserRole } from '../../entities/index.js';
 import type { JwtUser } from '../auth/auth.types.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
-import { ConfirmTicketDto, ListTicketsDto } from './dto/index.js';
+import { ConfirmTicketDto, CreateTicketDto, CreateTicketMessageDto, ListMessagesDto, ListTicketsDto, UpdateTicketStatusDto } from './dto/index.js';
 import { uniqueViolationColumn } from '../../common/db-errors.js';
 
 export interface ConfirmTicketResponse {
@@ -42,6 +44,8 @@ export class TicketsService {
     private readonly ticketRepository: Repository<SupportTicket>,
     @InjectRepository(Product)
     private readonly productRepository: Repository<Product>,
+    @InjectRepository(TicketMessage)
+    private readonly messageRepository: Repository<TicketMessage>,
     private readonly conversationsService: ConversationsService,
   ) {}
 
@@ -156,6 +160,56 @@ export class TicketsService {
     if (!rawCode) return 0;
     const seq = Number.parseInt(rawCode.slice(prefix.length), 10);
     return Number.isNaN(seq) ? 0 : seq;
+  }
+
+  async createManual(user: JwtUser, dto: CreateTicketDto, idempotencyKey: string): Promise<SupportTicket> {
+    const description = dto.steps_already_tried ? `${dto.description}\n\nCác bước đã thử:\n${dto.steps_already_tried}` : dto.description;
+    if (description.length > 5000) throw new BadRequestException('Combined description too long');
+    const conversationId = dto.conversation_id ?? null;
+    if (conversationId) await this.conversationsService.checkOwnership(conversationId, user.id);
+    const productModel = dto.product_model?.trim() || null;
+    const product = productModel ? await this.productRepository.findOne({where:{modelCode:productModel}}) : null;
+    const hash = createHash('sha256').update(JSON.stringify([dto.subject, description, conversationId, productModel, dto.error_code?.trim() || null])).digest('hex');
+    const findExisting = () => this.ticketRepository.findOne({where:{userId:user.id, manualIdempotencyKey:idempotencyKey}});
+    const checkExisting = (existing: SupportTicket) => { if (existing.manualPayloadHash !== hash) throw new ConflictException('Idempotency key already used'); return existing; };
+    const existing = await findExisting();
+    if (existing) return checkExisting(existing);
+    const ticket = this.ticketRepository.create({ticketCode: `TK-${randomUUID().replaceAll('-', '').slice(0, 24)}`, conversationId, userId:user.id, productId:product?.id ?? null, productModel, errorCode:dto.error_code?.trim() || null, subject:dto.subject, issueDescription:description, mcpToolLogs:[], createdByAi:false, manualIdempotencyKey:idempotencyKey, manualPayloadHash:hash, status:TicketStatus.OPEN});
+    try { return await this.ticketRepository.save(ticket); } catch (error) {
+      if ((error as any)?.driverError?.code !== '23505' && (error as any)?.code !== '23505') throw error;
+      const saved = await findExisting(); if (!saved) throw error; return checkExisting(saved);
+    }
+  }
+
+  async detail(user: JwtUser, id: string): Promise<SupportTicket> {
+    const ticket = await this.ticketRepository.findOne({where:{id}});
+    if (!ticket || (user.role === UserRole.USER && ticket.userId !== user.id)) throw new NotFoundException('Ticket not found');
+    return ticket;
+  }
+
+  async updateStatus(user: JwtUser, id: string, dto: UpdateTicketStatusDto): Promise<SupportTicket> {
+    if (user.role !== UserRole.ADMIN) throw new ForbiddenException('Admin only');
+    return this.ticketRepository.manager.transaction(async (manager) => {
+      const ticket = await manager.findOne(SupportTicket, {where:{id}, lock:{mode:'pessimistic_write'}});
+      if (!ticket) throw new NotFoundException('Ticket not found');
+      const valid = (ticket.status === TicketStatus.OPEN && dto.status === TicketStatus.IN_PROGRESS) || (ticket.status === TicketStatus.IN_PROGRESS && dto.status === TicketStatus.CLOSED);
+      if (!valid) throw new ConflictException('Invalid status transition');
+      ticket.status = dto.status; return manager.save(SupportTicket, ticket);
+    });
+  }
+
+  async messages(user: JwtUser, id: string, query: ListMessagesDto) {
+    await this.detail(user, id); const page=query.page ?? 1; const limit=query.limit ?? 20;
+    const [data,total]=await this.messageRepository.findAndCount({where:{ticketId:id},order:{createdAt:'DESC',id:'DESC'},skip:(page-1)*limit,take:limit}); return {data,total};
+  }
+
+  async sendMessage(user: JwtUser, id: string, dto: CreateTicketMessageDto): Promise<TicketMessage> {
+    return this.ticketRepository.manager.transaction(async (manager) => {
+      const ticket=await manager.findOne(SupportTicket,{where:{id},lock:{mode:'pessimistic_write'}});
+      if (!ticket || (user.role===UserRole.USER && ticket.userId!==user.id)) throw new NotFoundException('Ticket not found');
+      if (ticket.status===TicketStatus.CLOSED) throw new ConflictException('Ticket is closed');
+      return manager.save(TicketMessage, manager.create(TicketMessage,{ticketId:id,sender:user.role===UserRole.ADMIN?TicketSender.ADMIN:TicketSender.USER,senderUserId:user.id,content:dto.content}));
+    });
   }
 
   async list(

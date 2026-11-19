@@ -17,6 +17,7 @@ import { Product } from './product.entity.js';
 import { TicketMessage } from './ticket-message.entity.js';
 
 @Entity('support_tickets')
+@Index('UQ_support_tickets_owner_manual_key', ['userId', 'manualIdempotencyKey'], { unique: true })
 export class SupportTicket {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -68,6 +69,12 @@ export class SupportTicket {
     default: TicketStatus.OPEN,
   })
   status: TicketStatus;
+
+  @Column({ name: 'manual_idempotency_key', type: 'varchar', nullable: true })
+  manualIdempotencyKey: string | null;
+
+  @Column({ name: 'manual_payload_hash', type: 'varchar', nullable: true })
+  manualPayloadHash: string | null;
 
   @Column({ name: 'created_by_ai', type: 'boolean', default: false })
   createdByAi: boolean;
