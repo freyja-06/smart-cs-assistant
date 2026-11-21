@@ -10,6 +10,6 @@ describe('ticket metadata boundary', () => {
 
   it('drops malformed action and untrusted logs', () => {
     expect(normalizeTicketAction({ action: 'create_ticket', payload: { subject: 3 } }, 'id')).toBeNull();
-    expect(normalizeToolLogs({ logs: [{ tool: 'lookup_error_code', status: 'ok' }, { tool: 'arbitrary', status: 'ok' }, { tool: 'search_user_manuals', status: 'bad' }] })).toEqual([{ tool: 'lookup_error_code', status: 'ok' }]);
+    expect(normalizeToolLogs({ logs: [{ tool: 'lookup_error_code', status: 'ok', arguments: { secret: 'private' } }, { tool: 'arbitrary', status: 'ok' }, { tool: 'search_user_manuals', status: 'bad' }] })).toEqual([{ tool: 'lookup_error_code', status: 'ok' }]);
   });
 });

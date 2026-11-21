@@ -1,12 +1,18 @@
+import asyncio
+import hashlib
 import json
 import logging
+import re
 from typing import Any, Literal
 
 from app.config import Settings
+from app.core.llm_errors import LLMProviderError
 from app.core.telemetry import trace_span
 from app.mcp.server import MCP_TOOLS_REGISTRY, call_mcp_tool
+from app.mcp.tools.brands import brand_scope, is_all_brands_query, normalize_brand
 from app.services.agents.graph.h_agent_state import ProcessState
 from app.services.agents.llm_factory import _create_llm
+from app.services.agents.provider_retry import run_provider_call
 from langchain_core.messages import (
     AIMessage,
     AIMessageChunk,
@@ -19,6 +25,7 @@ from langgraph.graph import END, START, StateGraph
 logger = logging.getLogger(__name__)
 MAX_TOOL_ROUNDS = 5
 MAX_TOOL_LOGS = 20
+TOOL_TIMEOUT_SECONDS = 10.0
 
 
 def _build_llm_tools() -> list[dict[str, Any]]:
@@ -35,11 +42,30 @@ def _build_llm_tools() -> list[dict[str, Any]]:
     ]
 
 
-def _build_system_instruction(product_model: str | None = None) -> str:
+def _llm_cache_key(
+    settings: Settings, model: str | None, temperature: float
+) -> tuple[str, str, str | None, float, str | None]:
+    provider = settings.llm_provider
+    endpoint = (
+        settings.ollama_base_url if provider == "ollama" else settings.other_base_url
+    )
+    credential_fingerprint = None
+    if provider == "other" and settings.other_api_key:
+        credential_fingerprint = hashlib.sha256(
+            settings.other_api_key.encode("utf-8")
+        ).hexdigest()[:16]
+    return (provider, endpoint, model, temperature, credential_fingerprint)
+
+
+def _build_system_instruction(
+    product_model: str | None = None,
+    catalog_context: str | None = None,
+) -> str:
     model_context = f"Model thiết bị: {product_model}\n" if product_model else ""
+    dynamic_context = f"\n{catalog_context}\n" if catalog_context else ""
     return (
         "Bạn là Smart CS Assistant. Chỉ trả lời dựa trên kết quả MCP từ tài liệu đã lập chỉ mục; "
-        "nếu không có nguồn thì nói rõ không tìm thấy và gợi ý khách tạo ticket. "
+        "nếu không có nguồn, hãy tiếp tục hỏi khách rõ hơn về các thông tin khác liên quan đến lỗi. Chú ý liên tục đọc lại chat conversation mỗi lần đưa ra câu trả lời, tránh để bị quên . "
         "Khi xử lý sự cố: Nếu có mã lỗi cụ thể, ưu tiên gọi lookup_error_code "
         "với mã khách cung cấp (ví dụ OE, IE, dE hoặc UE), kể cả khi khách cũng mô tả triệu chứng; "
         "không truyền toàn bộ mô tả triệu chứng thành error_code. "
@@ -49,10 +75,34 @@ def _build_system_instruction(product_model: str | None = None) -> str:
         'gọi search_user_manuals({"query": "máy giặt không thể khởi động"}). '
         "Với công cụ tìm tài liệu, chỉ dùng product_model khi khách cung cấp đúng mã model "
         "như T2310VBTN hoặc mã đã có trong ngữ cảnh hệ thống. Không dùng tên hãng hay dòng máy làm mã model. "
-        "Nếu chưa biết mã model, bỏ trường này và ghi rõ hướng dẫn áp dụng cho model nào trong tài liệu. "
+        "Mọi câu hỏi có từ bảo hành hoặc chính sách bảo hành, kể cả hỏi chung theo hãng, "
+        "đều phải gọi check_warranty_policy trước khi trả lời. Giữ tên hãng trong query kể cả khi thử lại; "
+        "ví dụ philip là Philips. Chỉ truyền product_model nếu có mã chính xác. "
+        "Nếu khách hỏi thuộc các hãng, tất cả hãng hoặc mọi thương hiệu mà không nêu một hãng cụ thể, "
+        "hãy tra cứu phạm vi tất cả hãng và trả lời tách riêng theo từng hãng có tài liệu. "
+        "Không coi tài liệu của một hãng là chính sách chung cho hãng khác. "
+        "Khi hỏi trường hợp không được bảo hành, chỉ liệt kê điều khoản nêu rõ không bao gồm, "
+        "không áp dụng hoặc không được bảo hành; không biến điều kiện phục vụ, phí, ngưỡng sử dụng "
+        "hay khuyến nghị thành ngoại lệ. "
+        "Phân biệt chính sách và tình trạng bảo hành của máy cụ thể; không kết luận nếu thiếu ngày mua, "
+        "phạm vi áp dụng hoặc thông tin tình trạng máy. "
+        "Nếu lần tìm đầu tiên không có kết quả, thử lại tối đa một lần với từ khóa cốt lõi, "
+        "giữ nguyên hãng, model và mã lỗi đã biết. Không lặp lại tham số giống hệt. "
+        "Nếu tool báo lỗi, không coi đó là không tìm thấy và không báo thao tác thành công. "
+        "Ưu tiên model mới nhất do khách nêu; không lấy thông số từ model gần giống. "
+        "Nếu chưa biết model, ghi rõ hướng dẫn áp dụng cho model nào trong tài liệu. "
+        "Tách các ý định thành từng mục, tra cứu đủ cả phần sự cố lẫn bảo hành nếu được hỏi. "
+        "Trả lời trực tiếp và đủ ý: nêu các nguyên nhân có thể xảy ra, các bước theo thứ tự "
+        "và khi nào cần liên hệ kỹ thuật viên nếu tài liệu hỗ trợ. Đặt cảnh báo an toàn trước thao tác. "
+        "Không hướng dẫn sửa bên trong hoặc vô hiệu hóa cơ chế bảo vệ. "
+        "Gắn tên tài liệu và trang được sử dụng với từng nhóm thông tin; không tự tạo nguồn. "
+        "Nêu rõ phần chưa có bằng chứng, không kéo dài bằng suy đoán hoặc lặp lại. "
+        "Chào hỏi hoặc câu ngoài phạm vi không cần tra cứu; câu chưa rõ thì hỏi đúng dữ liệu còn thiếu. "
         "Không đưa tool call, tham số, log nội bộ hay kế hoạch trung gian vào câu trả lời. "
         "Khi cần ticket, gọi propose_support_ticket với subject và description; không gọi tool thực thi.\n"
-        f"{model_context}"
+        "Use search_knowledge_sources for metadata-only source discovery; metadata is never evidence or citation. "
+        "After discovery, invoke the appropriate evidence retrieval MCP tool before answering.\n"
+        f"{model_context}{dynamic_context}"
     )
 
 
@@ -62,7 +112,11 @@ async def _prepare_context_node(state: ProcessState) -> dict:
     if any(isinstance(m, SystemMessage) for m in existing_messages):
         return {"metadata": metadata}
     messages = [
-        SystemMessage(content=_build_system_instruction(metadata.get("product_model")))
+        SystemMessage(
+            content=_build_system_instruction(
+                metadata.get("product_model"), metadata.get("catalog_context")
+            )
+        )
     ]
     for item in metadata.get("history") or []:
         content = item.get("content", "")
@@ -99,30 +153,277 @@ def _message_text(message: AIMessageChunk | AIMessage) -> str:
     return text if isinstance(text, str) else ""
 
 
+def _infer_product_model(metadata: dict[str, Any]) -> str | None:
+    if metadata.get("product_model"):
+        return str(metadata["product_model"])
+    texts = [str(metadata.get("current_message") or "")]
+    texts.extend(
+        str(item.get("content") or "")
+        for item in metadata.get("history") or []
+        if item.get("role") == "user"
+    )
+    for match in re.finditer(
+        r"\b(?:[A-Z][A-Z0-9]{5,}|[A-Z]{2,}[-/][A-Z0-9-]{3,})\b",
+        " ".join(texts).upper(),
+    ):
+        candidate = match.group(0)
+        if normalize_brand(candidate) is None:
+            return candidate
+    return None
+
+
+def _warranty_scope_key(query: str) -> tuple[str, str | None]:
+    if is_all_brands_query(query):
+        return ("all", None)
+    return ("brand", brand_scope(query))
+
+
+def _warranty_model_for_query(metadata: dict[str, Any], query: str) -> str | None:
+    current_model = _infer_product_model({"current_message": query})
+    if is_all_brands_query(query) or brand_scope(query):
+        return current_model
+    return _infer_product_model(metadata)
+
+
+def _missed_warranty_call(metadata: dict[str, Any]) -> AIMessage | None:
+    query = metadata.get("current_message") or ""
+    model = _warranty_model_for_query(metadata, query)
+    if "bảo hành" not in query.casefold() or not (
+        model or brand_scope(query) or is_all_brands_query(query)
+    ):
+        return None
+    args = {"query": query}
+    if model:
+        args["product_model"] = model
+    return AIMessage(
+        content="",
+        tool_calls=[
+            {"name": "check_warranty_policy", "args": args, "id": "warranty-guard"}
+        ],
+    )
+
+
+async def _prefetch_warranty_evidence(
+    state: ProcessState, metadata: dict[str, Any]
+) -> list[Any]:
+    query = str(metadata.get("current_message") or "")
+    history_text = " ".join(
+        str(item.get("content") or "") for item in metadata.get("history") or []
+    )
+    scope_text = f"{query} {history_text}"
+    model = _warranty_model_for_query(metadata, query)
+    if "bảo hành" not in scope_text.casefold() or not (
+        model or brand_scope(query) or is_all_brands_query(query)
+    ):
+        return state["messages"]
+
+    args: dict[str, Any] = {"query": query}
+    if model:
+        args["product_model"] = model
+    name, result = await _run_tool_call(
+        {"name": "check_warranty_policy", "args": args, "id": "prefetch-warranty"},
+        metadata,
+    )
+    metadata["last_tool_name"] = name
+    metadata["last_tool_args"] = dict(args)
+    citations = list(metadata.get("citations") or [])
+    safety_notes = list(metadata.get("safety_notes") or [])
+    suggested_action = _collect_tool_result(
+        result, citations, safety_notes, metadata.get("suggested_action")
+    )
+    _finalize_tool_metadata(metadata, citations, safety_notes, suggested_action)
+    metadata["prefetched_warranty_args"] = args
+    metadata["prefetched_warranty_result"] = result
+    return [
+        *state["messages"],
+        AIMessage(
+            content="",
+            tool_calls=[{"name": name, "args": args, "id": "prefetch-warranty"}],
+        ),
+        ToolMessage(
+            content=json.dumps(result, ensure_ascii=False),
+            tool_call_id="prefetch-warranty",
+            name=name,
+        ),
+    ]
+
+
+def _missed_manual_call(metadata: dict[str, Any]) -> AIMessage | None:
+    query = str(metadata.get("current_message") or "")
+    normalized = query.casefold()
+    device_terms = (
+        "máy",
+        "thiết bị",
+        "lỗi",
+        "hoạt động",
+        "hướng dẫn",
+        "sử dụng",
+        "chức năng",
+    )
+    if (
+        not query
+        or "bảo hành" in normalized
+        or not any(term in normalized for term in device_terms)
+    ):
+        return None
+    args: dict[str, Any] = {"query": query}
+    model = _infer_product_model(metadata)
+    if model:
+        args["product_model"] = model
+    return AIMessage(
+        content="",
+        tool_calls=[
+            {"name": "search_user_manuals", "args": args, "id": "manual-guard"}
+        ],
+    )
+
+
+def _broaden_empty_retrieval_call(metadata: dict[str, Any]) -> AIMessage | None:
+    if any(
+        metadata.get(key)
+        for key in ("retrieval_broadened", "mcp_tool_error", "citations")
+    ):
+        return None
+    logs = metadata.get("mcp_tool_logs") or []
+    name = metadata.get("last_tool_name")
+    if not logs or logs[-1] != {"tool": name, "status": "no_result"}:
+        return None
+    if name not in {"search_user_manuals", "check_warranty_policy"}:
+        return None
+
+    previous_args = metadata.get("last_tool_args") or {}
+    previous_query = str(previous_args.get("query") or "")
+    query = str(metadata.get("current_message") or "").strip()
+    model = _warranty_model_for_query(metadata, query)
+    previous_model = previous_args.get("product_model")
+    if previous_model and (not model or model.casefold() != previous_model.casefold()):
+        return None
+    if name == "check_warranty_policy" and model and not brand_scope(query):
+        for item in reversed(metadata.get("history") or []):
+            content = str(item.get("content") or "")
+            if item.get("role") == "user" and re.search(
+                rf"(?<![\w/-]){re.escape(model)}(?![\w/-])", content, re.IGNORECASE
+            ):
+                query = f"{query} {content}"
+                break
+    previous_brand = brand_scope(previous_query)
+    if previous_brand and previous_brand != brand_scope(query):
+        return None
+    if not query or previous_query.strip().casefold() == query.casefold():
+        return None
+    args = dict(previous_args, query=query)
+    if model:
+        args["product_model"] = model
+    metadata["retrieval_broadened"] = True
+    return AIMessage(
+        content="",
+        tool_calls=[{"name": name, "args": args, "id": "broadened-retrieval"}],
+    )
+
+
 def _create_agent_call_node(settings: Settings):
     cached_tools = _build_llm_tools()
-    cached_llm_map: dict[tuple[str | None, float | None], Any] = {}
+    cached_llm_map: dict[tuple[str, str, str | None, float, str | None], Any] = {}
+    fallback_model = (settings.llm_fallback_model or "").strip()
+    fallback_settings = settings.model_copy(
+        update={"llm_provider": settings.llm_fallback_provider or settings.llm_provider}
+    )
 
     async def _agent_call_node(state: ProcessState) -> dict:
         metadata = dict(state.get("metadata") or {})
         requested_model = metadata.get("model")
-        key = (requested_model, metadata.get("temperature"))
-        if key not in cached_llm_map:
-            llm = _create_llm(settings, model=requested_model, temperature=key[1])
-            cached_llm_map[key] = (llm, llm.bind_tools(cached_tools))
-        llm, llm_with_tools = cached_llm_map[key]
+        temperature = 0.0
+        if metadata.get("citations"):
+            override = metadata.get("temperature")
+            temperature = settings.llm_temperature if override is None else override
         round_count = int(metadata.get("tool_round_count", 0)) + 1
         metadata["tool_round_count"] = round_count
-        chunks: list[AIMessageChunk | AIMessage] = []
+        if not metadata.get("warranty_prefetched"):
+            metadata["warranty_prefetched"] = True
+            call_messages = await _prefetch_warranty_evidence(state, metadata)
+        else:
+            call_messages = state["messages"]
+
+        async def call(config: Settings, model: str | None, retries: int):
+            async def attempt():
+                key = _llm_cache_key(config, model, temperature)
+                if key not in cached_llm_map:
+                    llm = _create_llm(config, model=model, temperature=temperature)
+                    cached_llm_map[key] = (llm, llm.bind_tools(cached_tools))
+                llm, llm_with_tools = cached_llm_map[key]
+                if metadata.get("stream", True):
+                    chunks = [
+                        chunk async for chunk in llm_with_tools.astream(call_messages)
+                    ]
+                else:
+                    chunks = [await llm_with_tools.ainvoke(call_messages)]
+                return llm, chunks
+
+            return await run_provider_call(attempt, config, retries=retries)
+
+        using_fallback = metadata.get("using_fallback", False)
         async with trace_span(
             f"llm_round_{round_count}", {"provider": settings.llm_provider}
         ):
-            if metadata.get("stream", True):
-                async for chunk in llm_with_tools.astream(state["messages"]):
-                    chunks.append(chunk)
+            if using_fallback:
+                llm, chunks = await call(fallback_settings, fallback_model, 0)
             else:
-                chunks.append(await llm_with_tools.ainvoke(state["messages"]))
+                try:
+                    llm, chunks = await call(
+                        settings, requested_model, settings.llm_max_retries
+                    )
+                except LLMProviderError as failure:
+                    primary_model = requested_model or (
+                        settings.ollama_model
+                        if settings.llm_provider == "ollama"
+                        else settings.other_model
+                    )
+                    if (
+                        not failure.retryable
+                        or not fallback_model
+                        or (
+                            fallback_model == primary_model
+                            and fallback_settings.llm_provider == settings.llm_provider
+                        )
+                    ):
+                        raise
+                    llm, chunks = await call(fallback_settings, fallback_model, 0)
+                    metadata["using_fallback"] = True
+        if not chunks:
+            raise LLMProviderError()
         response = _combine_chunks(chunks)
+        logger.info(
+            "LLM decision round",
+            extra={
+                "round": round_count,
+                "model": getattr(llm, "model_name", None)
+                or getattr(llm, "model", "unknown"),
+                "tool_calls": [
+                    {"name": call.get("name"), "args": call.get("args")}
+                    for call in (getattr(response, "tool_calls", None) or [])
+                ],
+                "invalid_tool_calls": len(
+                    getattr(response, "invalid_tool_calls", None) or []
+                ),
+                "has_text": bool(_message_text(response).strip()),
+                "catalog_context_chars": len(
+                    str(metadata.get("catalog_context") or "")
+                ),
+            },
+        )
+        if (
+            round_count < MAX_TOOL_ROUNDS
+            and not response.tool_calls
+            and not response.invalid_tool_calls
+        ):
+            guarded_call = (
+                _missed_warranty_call(metadata) or _missed_manual_call(metadata)
+                if not metadata.get("mcp_tool_logs")
+                else _broaden_empty_retrieval_call(metadata)
+            )
+            if guarded_call is not None:
+                response = guarded_call
+                chunks = []
         result_model = getattr(llm, "model_name", None) or getattr(
             llm, "model", "unknown"
         )
@@ -188,12 +489,39 @@ async def _run_tool_call(
         return name, {"status": "error"}
     try:
         async with trace_span(f"mcp_tool_exec:{name}", {"tool": name}):
-            result = await call_mcp_tool(name, tool_call.get("args") or {})
-        _log_tool(metadata, name, "no_result" if _result_is_empty(result) else "ok")
+            async with asyncio.timeout(TOOL_TIMEOUT_SECONDS):
+                result = await call_mcp_tool(name, tool_call.get("args") or {})
+        status = "no_result" if _result_is_empty(result) else "ok"
+        _log_tool(metadata, name, status)
+        logger.info(
+            "MCP tool result",
+            extra={
+                "tool": name,
+                "status": status,
+                "result_items": len(result) if isinstance(result, list) else None,
+                "result_type": type(result).__name__,
+                "has_citations": bool(
+                    isinstance(result, list)
+                    and any(
+                        isinstance(item, dict) and item.get("file_name")
+                        for item in result
+                    )
+                ),
+            },
+        )
         return name, result
-    except Exception:
-        logger.warning("MCP tool failed", extra={"tool": name, "status": "error"})
+    except Exception as error:
+        logger.warning(
+            "MCP tool failed",
+            exc_info=True,
+            extra={
+                "tool": name,
+                "status": "error",
+                "error_type": type(error).__name__,
+            },
+        )
         _log_tool(metadata, name, "error")
+        metadata["mcp_tool_error"] = True
         return name, {"status": "error"}
 
 
@@ -269,7 +597,44 @@ async def _tool_executor_node(state: ProcessState) -> dict:
     suggested_action = metadata.get("suggested_action")
 
     for tool_call in getattr(last_message, "tool_calls", None) or []:
-        name, result = await _run_tool_call(tool_call, metadata)
+        args = dict(tool_call.get("args") or {})
+        if tool_call.get("name") == "search_user_manuals" and not args.get("brand"):
+            inferred_brand = brand_scope(str(metadata.get("current_message") or ""))
+            if inferred_brand:
+                args["brand"] = inferred_brand
+        if tool_call.get("name") == "check_warranty_policy":
+            turn_query = str(metadata.get("current_message") or "")
+            if is_all_brands_query(turn_query):
+                args["query"] = turn_query
+                args.pop("product_model", None)
+            elif brand_scope(turn_query):
+                requested_scope = _warranty_scope_key(str(args.get("query") or ""))
+                if requested_scope != _warranty_scope_key(turn_query):
+                    args["query"] = turn_query
+                if _warranty_model_for_query(metadata, turn_query) is None:
+                    args.pop("product_model", None)
+        if tool_call.get("name") in {
+            "search_user_manuals",
+            "check_warranty_policy",
+        }:
+            metadata["last_tool_name"] = tool_call.get("name")
+            metadata["last_tool_args"] = dict(args)
+        prefetched_args = metadata.get("prefetched_warranty_args") or {}
+        same_warranty_scope = args.get("product_model") == prefetched_args.get(
+            "product_model"
+        ) and _warranty_scope_key(str(args.get("query") or "")) == _warranty_scope_key(
+            str(prefetched_args.get("query") or "")
+        )
+        if (
+            tool_call.get("name") == "check_warranty_policy"
+            and metadata.get("prefetched_warranty_result")
+            and same_warranty_scope
+        ):
+            name = "check_warranty_policy"
+            result = metadata["prefetched_warranty_result"]
+            _log_tool(metadata, name, "ok")
+        else:
+            name, result = await _run_tool_call({**tool_call, "args": args}, metadata)
         suggested_action = _collect_tool_result(
             result, citations, safety_notes, suggested_action
         )

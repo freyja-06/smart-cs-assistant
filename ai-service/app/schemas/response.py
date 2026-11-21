@@ -23,6 +23,8 @@ class ChatResponse(BaseModel):
     usage: dict | None = None
     latency_ms: float
     timing: dict[str, float] | None = None
+    citations: list[dict] | None = None
+    safety_warning: str | None = None
     timestamp: datetime = Field(default_factory=_utcnow)
 
 

@@ -15,6 +15,13 @@ from functools import lru_cache
 
 from app.config import get_settings
 from app.services.base import AgentService, BaseEmbeddingService
+from app.services.document_catalog import DocumentCatalogCache
+
+
+@lru_cache
+def get_document_catalog_cache() -> DocumentCatalogCache:
+    settings = get_settings()
+    return DocumentCatalogCache(settings.document_catalog_freshness_ttl_seconds)
 
 
 @lru_cache

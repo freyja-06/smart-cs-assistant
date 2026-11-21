@@ -11,6 +11,10 @@ class SearchUserManualsInput(BaseModel):
         default=None,
         description="Mã model chính xác (ví dụ T2310VBTN); bỏ qua nếu không biết mã model chính xác. Không dùng tên hãng hoặc dòng máy.",
     )
+    brand: str | None = Field(
+        default=None,
+        description="Tên hãng chính xác hoặc tên hãng đã chuẩn hóa từ catalog, ví dụ Panasonic hoặc Philips.",
+    )
     doc_type: Literal["manual"] = "manual"
     top_k: int = Field(default=5, ge=1, le=20)
 
@@ -33,6 +37,7 @@ async def search_user_manuals(
         query_text=params.query,
         doc_type=params.doc_type,
         product_model=params.product_model,
+        brand=params.brand,
         top_k=params.top_k,
         vector_weight=1.0,
         fts_weight=0.7,

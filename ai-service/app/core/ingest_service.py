@@ -185,14 +185,17 @@ async def _ensure_document_still_exists(
     xóa các chunks liên quan trong database. Luồng worker chỉ cần abort với DocumentDeletedError.
     """
     try:
-        check_stmt = text(
-            "SELECT 1 FROM knowledge_documents WHERE id = :doc_id LIMIT 1"
-        )
-        res = await db.execute(check_stmt, {"doc_id": doc_str})
-        if res.scalar() is None:
-            raise DocumentDeletedError(
-                f"Document {doc_str} was deleted during ingestion. Aborting."
+        # Isolate the optional-table probe so UndefinedTableError does not abort
+        # the caller's transaction when running without knowledge_documents.
+        async with db.begin_nested():
+            check_stmt = text(
+                "SELECT 1 FROM knowledge_documents WHERE id = :doc_id LIMIT 1"
             )
+            res = await db.execute(check_stmt, {"doc_id": doc_str})
+            if res.scalar() is None:
+                raise DocumentDeletedError(
+                    f"Document {doc_str} was deleted during ingestion. Aborting."
+                )
     except DocumentDeletedError:
         raise
     except Exception as exc:

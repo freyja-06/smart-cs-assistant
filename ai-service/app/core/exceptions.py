@@ -14,6 +14,7 @@ Status codes:
 import logging
 from asyncio import TimeoutError as AsyncTimeoutError
 
+from app.core.llm_errors import LLMProviderError
 from app.core.telemetry import format_server_timing, get_spans_summary
 from app.schemas.response import ErrorResponse
 from fastapi import Request
@@ -58,6 +59,18 @@ async def timeout_handler(request: Request, exc: AsyncTimeoutError) -> JSONRespo
         status_code=504,
         error="LLM_TIMEOUT",
         detail="AI model did not respond in time. Please try again.",
+    )
+
+
+async def llm_provider_error_handler(
+    request: Request, exc: LLMProviderError
+) -> JSONResponse:
+    logger.warning("LLM provider failure: code=%s status=%s", exc.code, exc.status_code)
+    return _build_error_response(
+        request,
+        status_code=exc.status_code,
+        error=exc.code,
+        detail=str(exc),
     )
 
 

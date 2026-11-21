@@ -96,7 +96,7 @@ export class TicketsService {
         current = await manager.findOneByOrFail(TicketConfirmation, where);
       }
       if (current.userId !== user.id) throw new ForbiddenException('Not your ticket proposal');
-      if (current.status === TicketConfirmationStatus.PENDING && current.payloadHash !== payloadHash) {
+      if (current.payloadHash !== payloadHash) {
         throw new ConflictException('Proposal already confirmed with different payload');
       }
       return current;

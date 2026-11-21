@@ -4,7 +4,7 @@
 -- 2. Backfill dữ liệu cho existing rows (subject, ticket_code).
 -- 3. Đặt NOT NULL cho ticket_code, subject và thêm UNIQUE constraint cho ticket_code.
 -- 4. Chuyển product_id thành nullable (DROP NOT NULL).
--- 5. Xóa cột steps_already_tried.
+-- 5. Gộp steps_already_tried cũ vào issue_description rồi mới xóa cột.
 
 BEGIN;
 
@@ -37,6 +37,22 @@ END $$;
 
 ALTER TABLE public.support_tickets
   ALTER COLUMN product_id DROP NOT NULL;
+
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'support_tickets'
+      AND column_name = 'steps_already_tried'
+  ) THEN
+    UPDATE public.support_tickets
+    SET issue_description = issue_description || E'\n\nCác bước đã thử:\n' || steps_already_tried
+    WHERE steps_already_tried IS NOT NULL
+      AND btrim(steps_already_tried) <> ''
+      AND position(steps_already_tried IN issue_description) = 0;
+  END IF;
+END $$;
 
 ALTER TABLE public.support_tickets
   DROP COLUMN IF EXISTS steps_already_tried;

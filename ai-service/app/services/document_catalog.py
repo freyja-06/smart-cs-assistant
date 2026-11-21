@@ -1,0 +1,264 @@
+import asyncio
+import json
+import logging
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from typing import Literal
+
+import httpx
+from app.config import Settings
+from app.core.service_auth import valid_service_secret
+from app.schemas.catalog import DocumentCatalogEntry, DocumentCatalogSnapshot
+
+logger = logging.getLogger(__name__)
+
+CatalogCacheState = Literal["unavailable", "empty", "fresh", "stale"]
+CatalogUpdateStatus = Literal["applied", "already_applied"]
+
+
+@dataclass(frozen=True)
+class CatalogCacheUpdate:
+    status: CatalogUpdateStatus
+    version: str
+
+
+class CatalogSnapshotStaleError(ValueError):
+    pass
+
+
+class CatalogSnapshotCollisionError(ValueError):
+    pass
+
+
+class CatalogSnapshotUnavailableError(RuntimeError):
+    pass
+
+
+class DocumentCatalogCache:
+    def __init__(self, freshness_ttl_seconds: float = 3600):
+        self._snapshot: DocumentCatalogSnapshot | None = None
+        self._lock = asyncio.Lock()
+        self._freshness_ttl = timedelta(seconds=freshness_ttl_seconds)
+
+    async def accept(self, snapshot: DocumentCatalogSnapshot) -> CatalogCacheUpdate:
+        async with self._lock:
+            if self._snapshot is None:
+                self._snapshot = snapshot.model_copy(deep=True)
+                return CatalogCacheUpdate("applied", snapshot.version)
+
+            current = self._snapshot
+            current_order = self._version_order(current.version)
+            incoming_order = self._version_order(snapshot.version)
+            if incoming_order < current_order:
+                raise CatalogSnapshotStaleError(
+                    f"Catalog version {snapshot.version} is older than {current.version}"
+                )
+            if incoming_order == current_order:
+                if self._canonical(current) == self._canonical(snapshot):
+                    return CatalogCacheUpdate("already_applied", snapshot.version)
+                raise CatalogSnapshotCollisionError(
+                    f"Catalog version {snapshot.version} has different content"
+                )
+
+            self._snapshot = snapshot.model_copy(deep=True)
+            return CatalogCacheUpdate("applied", snapshot.version)
+
+    async def synchronize_from_backend(self, settings: Settings) -> bool:
+        base_url = settings.backend_internal_url.rstrip("/")
+        secret = settings.ticket_dispatch_secret.get_secret_value()
+        if not base_url or not valid_service_secret(secret):
+            logger.warning("Document catalog startup sync is not configured")
+            return False
+
+        url = f"{base_url}/api/v1/internal/document-catalog"
+        for attempt in range(3):
+            try:
+                async with httpx.AsyncClient(
+                    timeout=5.0, follow_redirects=False
+                ) as client:
+                    response = await client.get(
+                        url,
+                        headers={"Authorization": f"Bearer {secret}"},
+                    )
+                if response.status_code == 200:
+                    snapshot = DocumentCatalogSnapshot.model_validate(response.json())
+                    await self.accept(snapshot)
+                    return True
+                if response.status_code in {401, 403, 404, 422}:
+                    logger.warning(
+                        "Document catalog startup sync rejected",
+                        extra={"status": response.status_code},
+                    )
+                    return False
+            except (httpx.HTTPError, ValueError, CatalogSnapshotStaleError):
+                pass
+            if attempt < 2:
+                await asyncio.sleep(0.2 * (2**attempt))
+        logger.warning("Document catalog startup sync failed after bounded retries")
+        return False
+
+    async def get_catalog(self) -> DocumentCatalogSnapshot | None:
+        async with self._lock:
+            return self._snapshot.model_copy(deep=True) if self._snapshot else None
+
+    async def get_catalog_state(self) -> CatalogCacheState:
+        return await self.get_state()
+
+    async def get_catalog_version(self) -> str | None:
+        return await self.get_version()
+
+    async def get_state(self) -> CatalogCacheState:
+        async with self._lock:
+            if self._snapshot is None:
+                return "unavailable"
+            if self._is_stale(self._snapshot):
+                return "stale"
+            if not self._snapshot.entries:
+                return "empty"
+            return "fresh"
+
+    async def get_version(self) -> str | None:
+        async with self._lock:
+            return self._snapshot.version if self._snapshot else None
+
+    async def get_full_context(self) -> str:
+        async with self._lock:
+            snapshot = self._snapshot
+            if snapshot is None:
+                return (
+                    "<document_catalog_context>\n"
+                    "Catalog state: unavailable. No valid catalog snapshot has been synchronized.\n"
+                    "Do not claim that the knowledge corpus is empty.\n"
+                    "</document_catalog_context>"
+                )
+
+            state = (
+                "stale"
+                if self._is_stale(snapshot)
+                else ("empty" if not snapshot.entries else "fresh")
+            )
+            lines = [
+                "<document_catalog_context>",
+                "This is the complete metadata catalog for all synchronized documents.",
+                f"Catalog state: {state}",
+                f"Catalog version: {snapshot.version}",
+                f"Generated at: {snapshot.generated_at.isoformat()}",
+                f"Total documents: {snapshot.total_documents}",
+                f"Retrieval-ready documents: {snapshot.retrieval_ready_count}",
+                "This is metadata only: it is not technical or policy evidence and is never a citation.",
+                "Use it to identify the likely source, then call the appropriate MCP evidence tool.",
+            ]
+            for index, entry in enumerate(snapshot.entries, start=1):
+                lines.extend(
+                    [
+                        f"{index}. Document ID: {entry.document_id}",
+                        f"   Filename: {entry.file_name}",
+                        f"   Normalized filename: {entry.normalized_file_name}",
+                        f"   Type: {entry.doc_type}",
+                        f"   Manufacturer: {entry.manufacturer or 'Not specified'}",
+                        f"   Brand: {entry.brand or 'Not specified'}",
+                        f"   Model: {entry.product_model or 'Not specified'}",
+                        f"   Category: {entry.category or 'Not specified'}",
+                        f"   Sections: {', '.join(entry.section_titles) or 'Not specified'}",
+                        f"   Total chunks: {entry.total_chunks}",
+                        f"   Indexed chunks: {entry.indexed_chunks}",
+                        f"   Status: {entry.status}",
+                        f"   Retrieval ready: {str(entry.retrieval_ready).lower()}",
+                    ]
+                )
+            lines.append("</document_catalog_context>")
+            return "\n".join(lines)
+
+    async def get_compact_context(
+        self,
+        *,
+        query: str | None = None,
+        max_entries: int = 50,
+        max_chars: int = 12_000,
+    ) -> str:
+        async with self._lock:
+            snapshot = self._snapshot
+            if snapshot is None:
+                return (
+                    "<document_catalog_context>\n"
+                    "Catalog state: unavailable. No valid catalog snapshot has been synchronized.\n"
+                    "Do not claim that the knowledge corpus is empty.\n"
+                    "</document_catalog_context>"
+                )
+
+            state = (
+                "stale"
+                if self._is_stale(snapshot)
+                else ("empty" if not snapshot.entries else "fresh")
+            )
+            lines = [
+                "<document_catalog_context>",
+                f"Catalog state: {state}",
+                f"Catalog version: {snapshot.version}",
+                f"Generated at: {snapshot.generated_at.isoformat()}",
+                f"Total documents: {snapshot.total_documents}",
+                f"Retrieval-ready documents: {snapshot.retrieval_ready_count}",
+                "This is metadata only, not technical or policy evidence, and not a citation.",
+                "Use MCP evidence retrieval before answering technical or policy questions.",
+            ]
+            selected = self._select_entries(snapshot.entries, query, max_entries)
+            if len(selected) < len(snapshot.entries):
+                lines.append(
+                    f"Showing {len(selected)} metadata entries; the complete corpus is available through search_knowledge_sources."
+                )
+
+            closing = "</document_catalog_context>"
+            rendered = list(lines)
+            for index, entry in enumerate(selected, start=1):
+                entry_lines = [
+                    f"{index}. {entry.file_name}",
+                    f"   Document ID: {entry.document_id}",
+                    f"   Brand: {entry.brand or 'Not specified'}",
+                    f"   Model: {entry.product_model or 'Not specified'}",
+                    f"   Category: {entry.category or 'Not specified'}",
+                    f"   Type: {entry.doc_type}",
+                    f"   Sections: {', '.join(entry.section_titles) or 'Not specified'}",
+                    f"   Retrieval ready: {str(entry.retrieval_ready).lower()}",
+                ]
+                candidate = "\n".join(rendered + entry_lines + [closing])
+                if len(candidate) > max_chars:
+                    break
+                rendered.extend(entry_lines)
+
+            result = "\n".join(rendered + [closing])
+            if len(result) > max_chars:
+                result = result[: max(0, max_chars - len(closing))] + closing
+            return result
+
+    @staticmethod
+    def _version_order(version: str) -> int:
+        return int(version.removeprefix("txid:"))
+
+    @staticmethod
+    def _canonical(snapshot: DocumentCatalogSnapshot) -> str:
+        return json.dumps(
+            snapshot.model_dump(mode="json"), sort_keys=True, separators=(",", ":")
+        )
+
+    def _is_stale(self, snapshot: DocumentCatalogSnapshot) -> bool:
+        generated_at = snapshot.generated_at
+        if generated_at.tzinfo is None:
+            generated_at = generated_at.replace(tzinfo=timezone.utc)
+        return datetime.now(timezone.utc) - generated_at > self._freshness_ttl
+
+    @staticmethod
+    def _select_entries(
+        entries: list[DocumentCatalogEntry], query: str | None, max_entries: int
+    ) -> list[DocumentCatalogEntry]:
+        if not query:
+            return entries[:max_entries]
+        needle = query.casefold()
+        matching = [
+            entry
+            for entry in entries
+            if needle in entry.file_name.casefold()
+            or needle in (entry.brand or "").casefold()
+            or needle in (entry.category or "").casefold()
+            or any(needle in section.casefold() for section in entry.section_titles)
+        ]
+        return (matching or entries)[:max_entries]

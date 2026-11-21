@@ -29,9 +29,15 @@ class Settings(BaseSettings):
     other_model: str = "gpt-5.4-mini-2026-03-17"
 
     # ── Shared LLM settings ─────────────────────────────
-    llm_temperature: float = 0.7
+    llm_temperature: float = 0.3
     llm_max_tokens: int = 2048
-    llm_timeout: int = 30  # seconds
+    llm_timeout: float = Field(default=18.0, gt=0, le=60)  # seconds
+    other_supports_temperature: bool = True
+    llm_max_retries: int = Field(default=1, ge=0, le=3)
+    llm_retry_backoff: float = Field(default=0.2, ge=0, le=10)
+    llm_retry_max_delay: float = Field(default=2.0, ge=0, le=30)
+    llm_fallback_provider: Literal["ollama", "other"] | None = None
+    llm_fallback_model: str | None = None
 
     # ── Embedding & Ingestion ────────────────────────────
     embedding_provider: Literal["ollama", "shopaikey", "local"] = "shopaikey"
@@ -52,6 +58,11 @@ class Settings(BaseSettings):
     backend_internal_url: str = ""
     ticket_dispatch_secret: SecretStr = SecretStr("")
     ticket_callback_secret: SecretStr = SecretStr("")
+
+    # Document catalog snapshot cache
+    document_catalog_freshness_ttl_seconds: float = Field(default=3600, gt=0)
+    document_catalog_context_max_entries: int = Field(default=50, ge=1, le=500)
+    document_catalog_context_max_chars: int = Field(default=12000, ge=1000, le=100000)
 
     # ── Server ───────────────────────────────────────────
     host: str = "0.0.0.0"

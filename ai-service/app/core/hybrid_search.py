@@ -1,4 +1,5 @@
 # File: ai-service/app/core/hybrid_search.py
+import logging
 import re
 from typing import Any
 
@@ -11,7 +12,12 @@ from app.services.base import BaseEmbeddingService
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+logger = logging.getLogger(__name__)
+
 RRF_K = 60
+MIN_SIMILARITY = 0.65
+MODEL_SCOPED_MIN_SIMILARITY = 0.45
+BRAND_SCOPED_MIN_SIMILARITY = 0.50
 
 
 async def execute_hybrid_rrf_search(
@@ -19,6 +25,7 @@ async def execute_hybrid_rrf_search(
     *,
     doc_type: str | None = None,
     product_model: str | None = None,
+    brand: str | None = None,
     include_general_docs: bool = False,
     exact_keyword: str | None = None,
     top_k: int = 5,
@@ -46,28 +53,77 @@ async def execute_hybrid_rrf_search(
     # Số ứng viên lấy từ mỗi nhánh trước khi hợp nhất RRF
     candidate_pool = max(top_k * 4, 20)
 
-    sql = text("""
+    sql = text(
+        """
         WITH filtered_chunks AS (
             SELECT
-                id,
-                document_id,
-                chunk_index,
-                content,
-                metadata,
-                embedding,
-                coalesce(fts, to_tsvector('simple', coalesce(content, ''))) AS fts_vec
+                document_chunks.id,
+                document_chunks.document_id,
+                document_chunks.chunk_index,
+                document_chunks.content,
+                document_chunks.metadata,
+                document_chunks.embedding,
+                coalesce(document_chunks.fts, to_tsvector('simple', coalesce(document_chunks.content, ''))) AS fts_vec
             FROM document_chunks
-            WHERE embedding IS NOT NULL
+            JOIN knowledge_documents source_doc
+              ON source_doc.id = document_chunks.document_id
+            LEFT JOIN products source_product
+              ON source_product.id = source_doc.product_id
+            WHERE document_chunks.embedding IS NOT NULL
+              AND source_doc.status = 'completed'
               AND (
                   CAST(:doc_type AS text) IS NULL
-                  OR metadata->>'doc_type' = CAST(:doc_type AS text)
+                  OR document_chunks.metadata->>'doc_type' = CAST(:doc_type AS text)
               )
               AND (
                   CAST(:product_model AS text) IS NULL
-                  OR lower(coalesce(metadata->>'product_model', '')) = lower(CAST(:product_model AS text))
+                  OR lower(coalesce(document_chunks.metadata->>'product_model', '')) = lower(CAST(:product_model AS text))
+                  OR lower(coalesce(source_product.model_code, '')) = lower(CAST(:product_model AS text))
                   OR (
                       CAST(:include_general AS boolean) = TRUE
-                      AND (metadata->>'product_model' IS NULL OR metadata->>'product_model' = '')
+                      AND (document_chunks.metadata->>'product_model' IS NULL OR document_chunks.metadata->>'product_model' = '')
+                      AND EXISTS (
+                          SELECT 1
+                          FROM products requested_product
+                          JOIN knowledge_documents requested_doc
+                            ON requested_doc.product_id = requested_product.id
+                          JOIN knowledge_documents policy_doc
+                            ON policy_doc.id = document_chunks.document_id
+                          LEFT JOIN products policy_product
+                            ON policy_product.id = policy_doc.product_id
+                          WHERE lower(requested_product.model_code) = lower(CAST(:product_model AS text))
+                            AND (
+                                lower(coalesce(policy_product.manufacturer, ''))
+                                  = lower(coalesce(requested_product.manufacturer, ''))
+                                OR (
+                                    nullif(trim(policy_product.manufacturer), '') IS NULL
+                                    AND position(
+                                        lower(coalesce(requested_product.manufacturer, ''))
+                                        IN lower(policy_doc.file_name)
+                                    ) > 0
+                                )
+                            )
+                      )
+                  )
+              )
+              AND (
+                  CAST(:exact_pattern AS text) IS NULL
+                  OR content ~* CAST(:exact_pattern AS text)
+              )
+              AND (
+                  CAST(:brand AS text) IS NULL
+                  OR EXISTS (
+                      SELECT 1
+                      FROM knowledge_documents kd
+                      LEFT JOIN products p ON p.id = kd.product_id
+                      WHERE kd.id = document_chunks.document_id
+                        AND (
+                            lower(coalesce(p.manufacturer, '')) = lower(CAST(:brand AS text))
+                            OR (
+                                nullif(trim(p.manufacturer), '') IS NULL
+                                AND kd.file_name ~* CAST(:brand_pattern AS text)
+                            )
+                        )
                   )
               )
         ),
@@ -86,8 +142,8 @@ async def execute_hybrid_rrf_search(
                 (
                     ts_rank_cd(fts_vec, plainto_tsquery('simple', :query_text))
                     + CASE
-                        WHEN CAST(:exact_kw AS text) IS NOT NULL
-                             AND content ILIKE ('%' || CAST(:exact_kw AS text) || '%')
+                        WHEN CAST(:exact_pattern AS text) IS NOT NULL
+                             AND content ~* CAST(:exact_pattern AS text)
                         THEN 1.5
                         ELSE 0.0
                       END
@@ -96,8 +152,8 @@ async def execute_hybrid_rrf_search(
             WHERE
                 fts_vec @@ plainto_tsquery('simple', :query_text)
                 OR (
-                    CAST(:exact_kw AS text) IS NOT NULL
-                    AND content ILIKE ('%' || CAST(:exact_kw AS text) || '%')
+                    CAST(:exact_pattern AS text) IS NOT NULL
+                    AND content ~* CAST(:exact_pattern AS text)
                 )
         ),
         fts_ranked AS (
@@ -144,19 +200,21 @@ async def execute_hybrid_rrf_search(
         JOIN filtered_chunks fc ON fc.id = c.id
         ORDER BY c.rrf_score DESC, c.vector_sim DESC
         LIMIT :top_k;
-        """)
-
-    escaped_exact_kw = (
-        exact_keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        if exact_keyword
-        else None
+        """
     )
+
+    def token_pattern(value: str | None) -> str | None:
+        if not value:
+            return None
+        return rf"(^|[^[:alnum:]]){re.escape(value)}($|[^[:alnum:]])"
 
     params = {
         "doc_type": doc_type,
         "product_model": product_model,
+        "brand": brand,
+        "brand_pattern": token_pattern(brand),
+        "exact_pattern": token_pattern(exact_keyword),
         "include_general": include_general_docs,
-        "exact_kw": escaped_exact_kw,
         "query_vec": query_vec_str,
         "query_text": query_text,
         "candidate_pool": candidate_pool,
@@ -172,9 +230,18 @@ async def execute_hybrid_rrf_search(
         ):
             rows = (await session.execute(sql, params)).mappings().all()
         results: list[dict[str, Any]] = []
+        discarded_low_similarity = 0
         for row in rows:
             meta = dict(row["metadata"] or {})
             vec_sim = max(0.0, min(1.0, float(row["vector_sim"] or 0.0)))
+            minimum_similarity = (
+                MODEL_SCOPED_MIN_SIMILARITY
+                if product_model
+                else BRAND_SCOPED_MIN_SIMILARITY if brand else MIN_SIMILARITY
+            )
+            if vec_sim < minimum_similarity and not exact_keyword:
+                discarded_low_similarity += 1
+                continue
             results.append(
                 {
                     "chunk_id": str(row["id"]),
@@ -191,6 +258,18 @@ async def execute_hybrid_rrf_search(
                     "rrf_score": round(float(row["rrf_score"] or 0.0), 6),
                 }
             )
+        logger.info(
+            "Hybrid search candidate diagnostics",
+            extra={
+                "sql_rows": len(rows),
+                "discarded_low_similarity": discarded_low_similarity,
+                "returned_rows": len(results),
+                "product_model": product_model,
+                "doc_type": doc_type,
+                "query_text": query_text,
+                "exact_keyword": exact_keyword,
+            },
+        )
         return results
 
     if db is not None:

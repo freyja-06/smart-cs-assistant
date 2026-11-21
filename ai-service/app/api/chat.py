@@ -1,9 +1,11 @@
 import asyncio
 import json
+import logging
 import time
 
 from app.config import Settings, get_settings
 from app.core.dependencies import get_agent_service
+from app.core.llm_errors import LLMProviderError
 from app.core.metrics import metrics_collector
 from app.core.service_auth import matches_bearer
 from app.core.telemetry import (
@@ -17,6 +19,7 @@ from app.services.base import AgentService, AgentStreamMetadata
 from fastapi import APIRouter, Depends, Request, Response
 from sse_starlette.sse import EventSourceResponse
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/chat", tags=["Chat"])
 
 
@@ -127,7 +130,20 @@ async def chat_stream(
             yield {"event": "done", "data": json.dumps({"status": "completed"})}
         except asyncio.CancelledError:
             raise
+        except (LLMProviderError, TimeoutError) as exc:
+            failure = (
+                exc
+                if isinstance(exc, LLMProviderError)
+                else LLMProviderError("LLM_TIMEOUT")
+            )
+            yield {
+                "event": "error",
+                "data": json.dumps(
+                    {"message": str(failure), "code": failure.code}, ensure_ascii=False
+                ),
+            }
         except Exception:
+            logger.exception("Chat stream failed")
             yield {
                 "event": "error",
                 "data": json.dumps(

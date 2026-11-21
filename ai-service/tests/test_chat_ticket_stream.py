@@ -39,6 +39,7 @@ def fake_llm(monkeypatch, rounds):
                 MANUAL,
                 WARRANTY,
                 PROPOSE,
+                "search_knowledge_sources",
             }
             return self
 
@@ -98,6 +99,8 @@ def test_system_instruction_routes_symptoms_to_manual_search():
     assert "Nếu không có mã lỗi cụ thể, gọi search_user_manuals" in instruction
     assert "Không hỏi mã lỗi hoặc mã model trước khi tìm tài liệu" in instruction
     assert "chỉ dùng product_model khi khách cung cấp đúng mã model" in instruction
+    assert "Mọi câu hỏi có từ bảo hành hoặc chính sách bảo hành" in instruction
+    assert "không biến điều kiện phục vụ, phí" in instruction
     lookup = tools[LOOKUP]["function"]
     lookup_code = lookup["parameters"]["properties"]["error_code"]
     manual_model = tools[MANUAL]["function"]["parameters"]["properties"][
