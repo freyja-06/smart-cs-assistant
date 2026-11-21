@@ -6,6 +6,7 @@ import {
   Logger,
   OnApplicationBootstrap,
   MessageEvent,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
@@ -26,11 +27,19 @@ import type { JwtUser } from '../auth/auth.types.js';
 import { DocumentParserService } from './document-parser.service.js';
 import { ChunkingService } from './chunking.service.js';
 import { parseSseStream } from '../../common/sse.js';
+import { DocumentCatalogRefreshService } from './catalog/document-catalog-refresh.service.js';
 
 export const INTERRUPTED_BY_RESTART_MESSAGE =
   'Processing was interrupted by a server restart. Please upload the file again.';
 
 const RAW_CHUNK_SAVE_BATCH_SIZE = 100;
+
+class ProgressStreamDisconnectedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ProgressStreamDisconnectedError';
+  }
+}
 
 @Injectable()
 export class DocumentsService implements OnApplicationBootstrap {
@@ -46,6 +55,8 @@ export class DocumentsService implements OnApplicationBootstrap {
     private readonly documentParserService: DocumentParserService,
     private readonly chunkingService: ChunkingService,
     private readonly configService: ConfigService,
+    @Optional()
+    private readonly catalogRefreshService?: DocumentCatalogRefreshService,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -84,6 +95,8 @@ export class DocumentsService implements OnApplicationBootstrap {
         `Failed to clean up chunks of FAILED documents on startup: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
+
+    this.requestCatalogRefresh('backend-startup-reconciliation');
   }
 
   async upload(
@@ -247,10 +260,18 @@ export class DocumentsService implements OnApplicationBootstrap {
       const errorMessage = rawMessage.slice(0, 500);
 
       if (document) {
+        if (error instanceof ProgressStreamDisconnectedError) {
+          this.logger.warn(
+            `AI service progress stream disconnected for ${document.id}; preserving processing state and chunks: ${error.message}`,
+          );
+          return;
+        }
+
         try {
           document.status = DocumentStatus.FAILED;
           document.errorMessage = errorMessage;
           await this.documentRepository.save({ ...document });
+          this.requestCatalogRefresh('ingestion-failed');
         } catch (saveError) {
           this.logger.error(
             `Failed to save document error state for ${id}: ${saveError instanceof Error ? saveError.message : String(saveError)}`,
@@ -291,10 +312,22 @@ export class DocumentsService implements OnApplicationBootstrap {
       document.progress = 100;
       document.errorMessage = null;
       await this.documentRepository.save({ ...document });
+      this.requestCatalogRefresh('ingestion-completed');
       return;
     }
 
     throw new Error(reason);
+  }
+
+  private async reconcileProgressStreamFailure(
+    document: KnowledgeDocument,
+    reason: string,
+  ): Promise<void> {
+    try {
+      await this.finishFromChunkState(document, reason);
+    } catch {
+      throw new ProgressStreamDisconnectedError(reason);
+    }
   }
 
   /**
@@ -318,7 +351,7 @@ export class DocumentsService implements OnApplicationBootstrap {
     } catch (error) {
       const originalMessage =
         error instanceof Error ? error.message : String(error);
-      await this.finishFromChunkState(
+      await this.reconcileProgressStreamFailure(
         document,
         `Lost connection to ai-service progress stream: ${originalMessage}`,
       );
@@ -326,35 +359,50 @@ export class DocumentsService implements OnApplicationBootstrap {
     }
 
     if (!streamResp.ok || !streamResp.body) {
-      await this.finishFromChunkState(
+      await this.reconcileProgressStreamFailure(
         document,
         `ai-service progress stream unavailable (${streamResp.status})`,
       );
       return;
     }
 
-    for await (const sseEvent of parseSseStream(streamResp.body)) {
-      if (sseEvent.event === 'progress') {
-        const nextProgress = Number(sseEvent.data?.progress ?? document.progress);
-        if (Number.isFinite(nextProgress) && nextProgress > document.progress) {
-          document.progress = Math.min(99, nextProgress);
+    let workerReportedFailure = false;
+    try {
+      for await (const sseEvent of parseSseStream(streamResp.body)) {
+        if (sseEvent.event === 'progress') {
+          const nextProgress = Number(sseEvent.data?.progress ?? document.progress);
+          if (Number.isFinite(nextProgress) && nextProgress > document.progress) {
+            document.progress = Math.min(99, nextProgress);
+            await this.documentRepository.save({ ...document });
+          }
+        } else if (sseEvent.event === 'completed') {
+          document.status = DocumentStatus.COMPLETED;
+          document.progress = 100;
+          document.errorMessage = null;
           await this.documentRepository.save({ ...document });
+          this.requestCatalogRefresh('ingestion-completed');
+          return;
+        } else if (sseEvent.event === 'error') {
+          const errMsg = String(
+            sseEvent.data?.error || 'AI Service embedding failed',
+          );
+          workerReportedFailure = true;
+          throw new Error(errMsg);
         }
-      } else if (sseEvent.event === 'completed') {
-        document.status = DocumentStatus.COMPLETED;
-        document.progress = 100;
-        document.errorMessage = null;
-        await this.documentRepository.save({ ...document });
-        return;
-      } else if (sseEvent.event === 'error') {
-        const errMsg = String(
-          sseEvent.data?.error || 'AI Service embedding failed',
-        );
-        throw new Error(errMsg);
       }
+    } catch (error) {
+      if (workerReportedFailure) {
+        throw error;
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      await this.reconcileProgressStreamFailure(
+        document,
+        `Lost connection to ai-service progress stream: ${message}`,
+      );
+      return;
     }
 
-    await this.finishFromChunkState(
+    await this.reconcileProgressStreamFailure(
       document,
       'ai-service progress stream ended before ingestion completed',
     );
@@ -449,6 +497,7 @@ export class DocumentsService implements OnApplicationBootstrap {
                   errorMessage: null,
                 },
               );
+              this.requestCatalogRefresh('ingestion-completed');
             } else if (sseEvent.event === 'error') {
               const errText = String(
                 sseEvent.data?.error || 'Embedding provider error',
@@ -460,6 +509,7 @@ export class DocumentsService implements OnApplicationBootstrap {
                   errorMessage: errText,
                 },
               );
+              this.requestCatalogRefresh('ingestion-failed');
             } else if (
               sseEvent.event === 'progress' &&
               typeof sseEvent.data?.progress === 'number'
@@ -503,6 +553,10 @@ export class DocumentsService implements OnApplicationBootstrap {
         abortController.abort();
       };
     });
+  }
+
+  private requestCatalogRefresh(reason: string): void {
+    this.catalogRefreshService?.requestRefresh(reason);
   }
 
   private getAiServiceBaseUrl(): string {
@@ -562,6 +616,7 @@ export class DocumentsService implements OnApplicationBootstrap {
         await transactionalEntityManager.delete(KnowledgeDocument, { id });
       },
     );
+    this.requestCatalogRefresh('document-deleted');
 
     if (document.filePath) {
       try {

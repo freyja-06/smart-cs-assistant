@@ -25,5 +25,9 @@ export function normalizeToolLogs(input: unknown): McpToolLog[] {
   if (!input || typeof input !== 'object') return [];
   const logs = (input as Record<string, unknown>).logs;
   if (!Array.isArray(logs)) return [];
-  return logs.filter((e): e is McpToolLog => !!e && typeof e === 'object' && typeof (e as any).tool === 'string' && TOOLS.has((e as any).tool) && typeof (e as any).status === 'string' && STATUSES.has((e as any).status)).slice(0, 20);
+  return logs
+    .filter((e): e is Record<string, unknown> => !!e && typeof e === 'object')
+    .filter((e) => typeof e.tool === 'string' && TOOLS.has(e.tool) && typeof e.status === 'string' && STATUSES.has(e.status))
+    .slice(0, 20)
+    .map((e) => ({ tool: e.tool as string, status: e.status as string }));
 }

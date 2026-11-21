@@ -787,7 +787,7 @@ describe('DocumentsService', () => {
       expect(mockDocumentParserService.parse).not.toHaveBeenCalled();
     });
 
-    it('stream fetch rejects and chunks still have NULL embeddings -> FAILED, errorMessage starts with Lost connection to ai-service progress stream, chunks deleted', async () => {
+    it('stream fetch rejects and chunks still have NULL embeddings -> preserves processing state and chunks', async () => {
       const mockFetch = vi
         .fn()
         // 1. POST /api/v1/ingest/trigger
@@ -813,19 +813,48 @@ describe('DocumentsService', () => {
       await service.processDocumentAsync('doc-uuid-5678');
 
       expect(mockDocumentRepository.save).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          status: DocumentStatus.FAILED,
-          errorMessage: expect.stringMatching(
-            /^Lost connection to ai-service progress stream: connection timeout/,
-          ),
-        }),
+        expect.objectContaining({ status: DocumentStatus.PROCESSING }),
       );
-      expect(mockDocumentChunkRepository.delete).toHaveBeenCalledWith({
-        documentId: 'doc-uuid-5678',
-      });
+      expect(mockDocumentChunkRepository.delete).not.toHaveBeenCalled();
     });
 
-    it('stream returns 500 -> FAILED with ai-service progress stream unavailable (500)', async () => {
+    it('keeps processing and preserves chunks when SSE body disconnects after headers', async () => {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(
+            new TextEncoder().encode(
+              'event: progress\\ndata: {"document_id":"doc-uuid-5678","progress":50}\\n\\n',
+            ),
+          );
+          controller.error(new Error('connection reset while reading stream'));
+        },
+      });
+
+      const mockFetch = vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ status: 'accepted' }), {
+            status: 202,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        )
+        .mockResolvedValueOnce(
+          new Response(stream, {
+            status: 200,
+            headers: { 'Content-Type': 'text/event-stream' },
+          }),
+        );
+      vi.stubGlobal('fetch', mockFetch);
+
+      await service.processDocumentAsync('doc-uuid-5678');
+
+      expect(mockDocumentRepository.save).not.toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: DocumentStatus.FAILED }),
+      );
+      expect(mockDocumentChunkRepository.delete).not.toHaveBeenCalled();
+    });
+
+    it('stream returns 500 -> preserves processing state and chunks', async () => {
       const mockFetch = vi
         .fn()
         // 1. POST /api/v1/ingest/trigger
@@ -856,17 +885,12 @@ describe('DocumentsService', () => {
       await service.processDocumentAsync('doc-uuid-5678');
 
       expect(mockDocumentRepository.save).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          status: DocumentStatus.FAILED,
-          errorMessage: 'ai-service progress stream unavailable (500)',
-        }),
+        expect.objectContaining({ status: DocumentStatus.PROCESSING }),
       );
-      expect(mockDocumentChunkRepository.delete).toHaveBeenCalledWith({
-        documentId: 'doc-uuid-5678',
-      });
+      expect(mockDocumentChunkRepository.delete).not.toHaveBeenCalled();
     });
 
-    it('stream ends with only progress events, chunks not all embedded -> FAILED with ai-service progress stream ended before ingestion completed', async () => {
+    it('stream ends before completion with missing embeddings -> preserves processing state and chunks', async () => {
       const ssePayload =
         'event: progress\ndata: {"document_id":"doc-uuid-5678","processed_chunks":1,"total_chunks":2,"progress":50}\n\n';
 
@@ -900,15 +924,9 @@ describe('DocumentsService', () => {
       await service.processDocumentAsync('doc-uuid-5678');
 
       expect(mockDocumentRepository.save).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          status: DocumentStatus.FAILED,
-          errorMessage:
-            'ai-service progress stream ended before ingestion completed',
-        }),
+        expect.objectContaining({ status: DocumentStatus.PROCESSING }),
       );
-      expect(mockDocumentChunkRepository.delete).toHaveBeenCalledWith({
-        documentId: 'doc-uuid-5678',
-      });
+      expect(mockDocumentChunkRepository.delete).not.toHaveBeenCalled();
     });
 
     it('stream breaks but every chunk already has an embedding -> COMPLETED, progress 100, chunks NOT deleted', async () => {

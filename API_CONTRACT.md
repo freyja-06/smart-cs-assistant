@@ -65,7 +65,26 @@ Tất cả lỗi từ Backend hoặc AI Service tuân thủ cấu trúc envelope
 | `409 Conflict` | Xung đột dữ liệu | Trùng khóa duy nhất (unique constraint: email, model_code) |
 | `413 Payload Too Large` | Dung lượng vượt ngưỡng | File upload vượt quá 50MB |
 | `500 Internal Error` | Lỗi máy chủ | Lỗi nội bộ không mong muốn |
-| `502 Bad Gateway` | Lỗi dịch vụ ngoài | LLM provider timeout hoặc không phản hồi |
+| `502 Bad Gateway` | Lỗi dịch vụ ngoài | LLM provider hoặc MCP upstream thất bại |
+| `504 Gateway Timeout` | Quá thời gian | LLM provider không phản hồi trong deadline |
+
+**AI Service error envelope (`POST /api/v1/chat`):**
+```json
+{
+  "error": "LLM_ERROR",
+  "detail": "Hiện tại mình chưa thể hoàn thành yêu cầu tra cứu này. Bạn vui lòng thử lại sau.",
+  "retryable": true,
+  "request_id": "req-..."
+}
+```
+`error` có thể là `RATE_LIMITED`, `LLM_ERROR`, `LLM_TIMEOUT` hoặc `MCP_TOOL_ERROR`; `detail` không được chứa lỗi upstream/credential. `Retry-After` chỉ được chuyển tiếp khi provider trả về giá trị hợp lệ trong giới hạn cấu hình.
+
+**Backend SSE error event:**
+```sse
+event: error
+data: {"message":"Dịch vụ AI đang quá tải, vui lòng thử lại sau giây lát.","code":"LLM_ERROR","retryable":true,"request_id":"req-..."}
+```
+Một lượt stream chỉ phát đúng một terminal event: `done` hoặc `error`.
 
 ---
 

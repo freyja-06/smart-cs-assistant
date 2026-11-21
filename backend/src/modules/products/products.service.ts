@@ -2,10 +2,12 @@ import {
   Injectable,
   NotFoundException,
   ConflictException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Product } from '../../entities/product.entity.js';
+import { DocumentCatalogRefreshService } from '../documents/catalog/document-catalog-refresh.service.js';
 import { CreateProductDto, UpdateProductDto } from './dto/product.dto.js';
 import {
   uniqueViolationColumn,
@@ -17,12 +19,16 @@ export class ProductsService {
   constructor(
     @InjectRepository(Product)
     private productsRepository: Repository<Product>,
+    @Optional()
+    private readonly catalogRefreshService?: DocumentCatalogRefreshService,
   ) {}
 
   async create(createProductDto: CreateProductDto): Promise<Product> {
     const product = this.productsRepository.create(createProductDto);
     try {
-      return await this.productsRepository.save(product);
+      const saved = await this.productsRepository.save(product);
+      this.catalogRefreshService?.requestRefresh('product-created');
+      return saved;
     } catch (error) {
       if (
         uniqueViolationColumn(error, this.productsRepository.metadata) ===
@@ -56,7 +62,9 @@ export class ProductsService {
     const product = await this.findOne(id);
     Object.assign(product, updateProductDto);
     try {
-      return await this.productsRepository.save(product);
+      const saved = await this.productsRepository.save(product);
+      this.catalogRefreshService?.requestRefresh('product-updated');
+      return saved;
     } catch (error) {
       if (
         uniqueViolationColumn(error, this.productsRepository.metadata) ===
@@ -72,6 +80,7 @@ export class ProductsService {
     const product = await this.findOne(id);
     try {
       await this.productsRepository.remove(product);
+      this.catalogRefreshService?.requestRefresh('product-deleted');
     } catch (error) {
       if (isForeignKeyViolation(error)) {
         throw new ConflictException(
