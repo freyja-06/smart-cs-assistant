@@ -3,17 +3,23 @@ from app.core.hybrid_search import (
     extract_structured_error_guidance,
 )
 from app.mcp.tools.sources import indexed_source
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class LookupErrorCodeInput(BaseModel):
     error_code: str = Field(
         ...,
         min_length=1,
+        pattern=r"^[A-Za-z]{1,4}[0-9]{0,3}$",
         description="Mã lỗi cụ thể như OE, IE, dE hoặc UE; không truyền toàn bộ mô tả triệu chứng.",
     )
     product_model: str | None = None
     symptom_description: str | None = None
+
+    @field_validator("error_code", mode="before")
+    @classmethod
+    def strip_error_code(cls, value: str) -> str:
+        return value.strip() if isinstance(value, str) else value
 
 
 class ErrorCodeSource(BaseModel):

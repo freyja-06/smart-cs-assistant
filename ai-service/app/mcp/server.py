@@ -9,6 +9,9 @@ from app.mcp.tools import (
     LookupErrorCodeInput,
     ManualSearchResult,
     SearchUserManualsInput,
+    SearchKnowledgeSourcesInput,
+    KnowledgeSourceSearchResult,
+    search_knowledge_sources,
     WarrantyPolicyChunk,
     check_warranty_policy,
     lookup_error_code,
@@ -42,6 +45,13 @@ async def _propose_support_ticket(arguments: dict[str, Any]) -> dict[str, Any]:
 
 
 MCP_TOOLS_REGISTRY: dict[str, MCPToolSpec] = {
+    "search_knowledge_sources": MCPToolSpec(
+        name="search_knowledge_sources",
+        description="Tìm các nguồn tài liệu bằng metadata catalog; không trả về nội dung hoặc bằng chứng.",
+        input_model=SearchKnowledgeSourcesInput,
+        output_type=KnowledgeSourceSearchResult,
+        handler=search_knowledge_sources,
+    ),
     "search_user_manuals": MCPToolSpec(
         name="search_user_manuals",
         description="Tìm hướng dẫn sử dụng và cảnh báo an toàn trong tài liệu đã lập chỉ mục.",

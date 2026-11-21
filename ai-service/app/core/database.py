@@ -136,9 +136,19 @@ async def init_pgvector_and_tables() -> None:
                     JOIN information_schema.referential_constraints rc
                       ON tc.constraint_name = rc.constraint_name
                      AND tc.constraint_schema = rc.constraint_schema
+                    JOIN information_schema.key_column_usage kcu
+                      ON tc.constraint_name = kcu.constraint_name
+                     AND tc.constraint_schema = kcu.constraint_schema
+                    JOIN information_schema.constraint_column_usage ccu
+                      ON tc.constraint_name = ccu.constraint_name
+                     AND tc.constraint_schema = ccu.constraint_schema
                     WHERE tc.table_schema = 'public'
                       AND tc.table_name = 'document_chunks'
                       AND tc.constraint_type = 'FOREIGN KEY'
+                      AND kcu.column_name = 'document_id'
+                      AND ccu.table_schema = 'public'
+                      AND ccu.table_name = 'knowledge_documents'
+                      AND ccu.column_name = 'id'
                       AND rc.delete_rule = 'CASCADE'
                     """))).scalar()
 
@@ -163,6 +173,17 @@ async def init_pgvector_and_tables() -> None:
                             f'ALTER TABLE document_chunks DROP CONSTRAINT "{fk_name}";'
                         )
                     )
+
+                # Existing chunks may predate the FK; remove only rows that
+                # cannot be attached to a knowledge document before adding it.
+                await conn.execute(text("""
+                    DELETE FROM document_chunks chunks
+                    WHERE NOT EXISTS (
+                        SELECT 1
+                        FROM knowledge_documents documents
+                        WHERE documents.id = chunks.document_id
+                    );
+                    """))
 
                 await conn.execute(text("""
                     ALTER TABLE document_chunks

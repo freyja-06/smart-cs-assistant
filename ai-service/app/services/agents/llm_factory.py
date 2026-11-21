@@ -12,10 +12,12 @@ Google GenAI / Gemini is intentionally NOT supported: it requires a Google API
 key and has been removed from this service.
 """
 
+import hashlib
 import logging
 from typing import Any
 
 from app.config import Settings
+from app.core.llm_errors import LLMProviderError
 from langchain_ollama import ChatOllama
 from langchain_openai import ChatOpenAI
 
@@ -51,39 +53,30 @@ def _create_llm(
     provider = settings.llm_provider.lower()
     eff_temp = temperature if temperature is not None else settings.llm_temperature
 
-    # Create cache key based on provider, model, and temperature
-    is_custom_temp = temperature is not None and temperature != settings.llm_temperature
     if provider == "ollama":
         eff_model = model or settings.ollama_model
-        cache_key = (
-            f"ollama:{eff_model}:{eff_temp}"
-            if is_custom_temp
-            else f"ollama:{eff_model}"
-        )
-    elif provider == "other":
-        eff_model = model or settings.other_model
-        cache_key = (
-            f"other:{eff_model}:{settings.other_base_url}:{eff_temp}"
-            if is_custom_temp
-            else f"other:{eff_model}:{settings.other_base_url}"
-        )
+        endpoint = settings.ollama_base_url
+        credential = None
     else:
-        eff_model = model or "default"
-        cache_key = (
-            f"{provider}:{eff_model}:{eff_temp}"
-            if is_custom_temp
-            else f"{provider}:{eff_model}"
-        )
+        if not settings.other_api_key:
+            raise LLMProviderError()
+        eff_model = model or settings.other_model
+        endpoint = settings.other_base_url
+        credential = hashlib.sha256(
+            settings.other_api_key.encode("utf-8")
+        ).hexdigest()[:16]
+        if not settings.other_supports_temperature:
+            eff_temp = None
 
-    # Return cached instance if exists
+    cache_key = f"{provider}:{eff_model}:{endpoint}"
+    if credential:
+        cache_key += f":{credential}"
+    if temperature is not None and temperature != settings.llm_temperature:
+        cache_key += f":{eff_temp}"
     if cache_key in _llm_cache:
-        logger.debug("Returning cached LLM instance", extra={"cache_key": cache_key})
         return _llm_cache[cache_key]
 
-    # Create new instance
-    logger.info(
-        "Creating LLM instance", extra={"provider": provider, "cache_key": cache_key}
-    )
+    logger.info("Creating LLM instance", extra={"provider": provider})
 
     if provider == "ollama":
         llm = ChatOllama(
@@ -91,21 +84,10 @@ def _create_llm(
             model=eff_model,
             temperature=eff_temp,
             num_predict=settings.llm_max_tokens,
-            timeout=settings.llm_timeout,
+            client_kwargs={"timeout": settings.llm_timeout},
         )
 
     elif provider == "other":
-        if not settings.other_api_key:
-            raise ValueError("OTHER_API_KEY must be set when llm_provider=other")
-
-        logger.info(
-            "Creating OpenAI-compatible LLM",
-            extra={
-                "base_url": settings.other_base_url,
-                "model": eff_model,
-            },
-        )
-
         llm = ChatOpenAI(
             model=eff_model,
             api_key=settings.other_api_key,
@@ -113,6 +95,7 @@ def _create_llm(
             temperature=eff_temp,
             max_tokens=settings.llm_max_tokens,
             timeout=settings.llm_timeout,
+            max_retries=0,
         )
 
     else:
@@ -122,7 +105,6 @@ def _create_llm(
 
     # Cache the instance
     _llm_cache[cache_key] = llm
-    logger.info("LLM instance cached", extra={"cache_key": cache_key})
 
     return llm
 
@@ -149,5 +131,5 @@ def warmup_llm(settings: Settings) -> None:
     except Exception as exc:
         logger.warning(
             "Failed to pre-warm LLM instance at startup",
-            extra={"error": str(exc)},
+            extra={"error_type": type(exc).__name__},
         )
