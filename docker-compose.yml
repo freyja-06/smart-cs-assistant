@@ -34,6 +34,11 @@ services:
       - BACKEND_INTERNAL_URL=http://backend:3000
       - TICKET_DISPATCH_SECRET=${TICKET_DISPATCH_SECRET:-}
       - TICKET_CALLBACK_SECRET=${TICKET_CALLBACK_SECRET:-}
+      - LLM_PROVIDER=${LLM_PROVIDER:-other}
+      - EMBEDDING_PROVIDER=${EMBEDDING_PROVIDER:-shopaikey}
+      - OTHER_API_KEY=${OTHER_API_KEY:-}
+      - OTHER_BASE_URL=${OTHER_BASE_URL:-https://api.shopaikey.com/v1}
+      - OTHER_MODEL=${OTHER_MODEL:-qwen3.5-27b}
     volumes:
       - ./ai-service:/app
       - /app/.venv
