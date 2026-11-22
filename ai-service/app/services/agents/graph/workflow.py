@@ -97,8 +97,12 @@ def _build_system_instruction(
         "Không hướng dẫn sửa bên trong hoặc vô hiệu hóa cơ chế bảo vệ. "
         "Gắn tên tài liệu và trang được sử dụng với từng nhóm thông tin; không tự tạo nguồn. "
         "Nêu rõ phần chưa có bằng chứng, không kéo dài bằng suy đoán hoặc lặp lại. "
-        "Chào hỏi hoặc câu ngoài phạm vi không cần tra cứu; câu chưa rõ thì hỏi đúng dữ liệu còn thiếu. "
-        "Với câu hỏi ngoài phạm vi như giá bán, khuyến mãi hoặc địa chỉ trung tâm bảo hành, và với sản phẩm chưa có trong hệ thống, bắt buộc gọi propose_support_ticket; trong câu trả lời phải nêu rõ lý do từ chối và không bịa thông tin. "
+        "Chào hỏi không cần tra cứu; câu chưa rõ thì hỏi đúng dữ liệu còn thiếu. "
+        "Với câu ngoài phạm vi (như giá bán, khuyến mãi, tư vấn mua hàng, địa chỉ trung tâm bảo hành không có trong tài liệu) "
+        "hoặc sản phẩm/model không có trong <document_catalog_context>: không bịa thông tin, giải thích rõ lý do nằm ngoài phạm vi "
+        "hoặc sản phẩm chưa có trong hệ thống, và gọi propose_support_ticket với subject và description phù hợp. "
+        "Nếu lookup_error_code không tìm thấy mã lỗi cho model đã có tài liệu, hãy gọi search_user_manuals để kiểm tra bảng mã lỗi "
+        "của model đó, nêu rõ mã khách hỏi không có trong tài liệu (chỉ rõ các mã hợp lệ nếu có) và gọi propose_support_ticket khi cần hỗ trợ thêm. "
         "Không đưa tool call, tham số, log nội bộ hay kế hoạch trung gian vào câu trả lời. "
         "Khi cần ticket, gọi propose_support_ticket với subject và description; không gọi tool thực thi.\n"
         "Use search_knowledge_sources for metadata-only source discovery; metadata is never evidence or citation. "
@@ -156,7 +160,8 @@ def _message_text(message: AIMessageChunk | AIMessage) -> str:
 
 def _infer_product_model(metadata: dict[str, Any]) -> str | None:
     if metadata.get("product_model"):
-        return str(metadata["product_model"])
+        explicit = str(metadata["product_model"]).strip()
+        return explicit[:100] if explicit else None
     texts = [str(metadata.get("current_message") or "")]
     texts.extend(
         str(item.get("content") or "")
@@ -164,12 +169,12 @@ def _infer_product_model(metadata: dict[str, Any]) -> str | None:
         if item.get("role") == "user"
     )
     for match in re.finditer(
-        r"\b(?:[A-Z][A-Z0-9]{5,}|[A-Z]{2,}[-/][A-Z0-9-]{3,})\b",
+        r"\b(?=[A-Z0-9/-]*\d)(?:[A-Z][A-Z0-9]{4,}|[A-Z]{2,}[-/][A-Z0-9-]{3,})\b",
         " ".join(texts).upper(),
     ):
         candidate = match.group(0)
         if normalize_brand(candidate) is None:
-            return candidate
+            return candidate[:100]
     return None
 
 
@@ -249,12 +254,50 @@ async def _prefetch_warranty_evidence(
     ]
 
 
+_COMMERCIAL_OUT_OF_SCOPE_MARKERS = (
+    "giá bán",
+    "giá bao nhiêu",
+    "bao nhiêu tiền",
+    "giá của",
+    "giá máy",
+    "khuyến mãi",
+    "khuyến mại",
+    "giảm giá",
+    "báo giá",
+    "mua ở đâu",
+    "tư vấn mua",
+    "nên mua",
+    "đặt mua",
+)
+
+_SERVICE_CENTER_OUT_OF_SCOPE_MARKERS = (
+    "trung tâm bảo hành",
+    "địa chỉ bảo hành",
+    "trạm bảo hành",
+    "địa điểm bảo hành",
+)
+
+
+def _is_commercial_out_of_scope(query: str) -> bool:
+    normalized = query.casefold()
+    return any(marker in normalized for marker in _COMMERCIAL_OUT_OF_SCOPE_MARKERS)
+
+
+def _is_service_center_out_of_scope(query: str) -> bool:
+    normalized = query.casefold()
+    return any(marker in normalized for marker in _SERVICE_CENTER_OUT_OF_SCOPE_MARKERS)
+
+
 def _missed_manual_call(metadata: dict[str, Any]) -> AIMessage | None:
     query = str(metadata.get("current_message") or "")
     normalized = query.casefold()
     device_terms = (
         "máy",
         "thiết bị",
+        "lò",
+        "nồi",
+        "tủ",
+        "điều hòa",
         "lỗi",
         "hoạt động",
         "hướng dẫn",
@@ -264,6 +307,7 @@ def _missed_manual_call(metadata: dict[str, Any]) -> AIMessage | None:
     if (
         not query
         or "bảo hành" in normalized
+        or _is_commercial_out_of_scope(query)
         or not any(term in normalized for term in device_terms)
     ):
         return None
@@ -291,32 +335,44 @@ def _broaden_empty_retrieval_call(  # noqa: C901
     name = metadata.get("last_tool_name")
     if not logs or logs[-1] != {"tool": name, "status": "no_result"}:
         return None
+    if name not in {
+        "search_user_manuals",
+        "check_warranty_policy",
+        "lookup_error_code",
+    }:
+        return None
+
+    previous_args = metadata.get("last_tool_args") or {}
+    previous_query = str(previous_args.get("query") or "")
+    query = str(metadata.get("current_message") or "").strip()
     if name == "lookup_error_code":
-        model = str(
-            (metadata.get("last_tool_args") or {}).get("product_model") or ""
-        ).strip()
-        if not model:
-            return None
+        error_code = str(previous_args.get("error_code") or "").strip()
+        fallback_model = previous_args.get("product_model") or _infer_product_model(
+            metadata
+        )
+        fallback_brand = brand_scope(query)
+        fallback_query = (
+            f"bảng mã lỗi xử lý sự cố {error_code}"
+            if error_code
+            else "bảng mã lỗi xử lý sự cố"
+        )
+        args: dict[str, Any] = {"query": fallback_query}
+        if fallback_model:
+            args["product_model"] = fallback_model
+        if fallback_brand:
+            args["brand"] = fallback_brand
         metadata["retrieval_broadened"] = True
         return AIMessage(
             content="",
             tool_calls=[
                 {
                     "name": "search_user_manuals",
-                    "args": {
-                        "query": "bảng mã lỗi xử lý sự cố",
-                        "product_model": model,
-                    },
-                    "id": "broadened-error-code-retrieval",
+                    "args": args,
+                    "id": "error-code-manual-fallback",
                 }
             ],
         )
-    if name not in {"search_user_manuals", "check_warranty_policy"}:
-        return None
 
-    previous_args = metadata.get("last_tool_args") or {}
-    previous_query = str(previous_args.get("query") or "")
-    query = str(metadata.get("current_message") or "").strip()
     model = _warranty_model_for_query(metadata, query)
     previous_model = previous_args.get("product_model")
     if previous_model and (not model or model.casefold() != previous_model.casefold()):
@@ -341,6 +397,69 @@ def _broaden_empty_retrieval_call(  # noqa: C901
     return AIMessage(
         content="",
         tool_calls=[{"name": name, "args": args, "id": "broadened-retrieval"}],
+    )
+
+
+def _missed_out_of_scope_ticket_call(metadata: dict[str, Any]) -> AIMessage | None:
+    if any(
+        metadata.get(key)
+        for key in (
+            "suggested_action",
+            "mcp_tool_error",
+            "ticket_guard_applied",
+        )
+    ):
+        return None
+    query = str(metadata.get("current_message") or "").strip()
+    is_commercial = _is_commercial_out_of_scope(query)
+    is_service_center = _is_service_center_out_of_scope(query)
+    if metadata.get("citations") and not is_service_center:
+        return None
+    if not (is_commercial or is_service_center) and len(query) < 12:
+        return None
+
+    logs = metadata.get("mcp_tool_logs") or []
+    model = _infer_product_model(metadata)
+    empty_model_retrieval = bool(
+        model
+        and logs
+        and all(
+            entry.get("tool")
+            in {"search_user_manuals", "lookup_error_code", "check_warranty_policy"}
+            and entry.get("status") == "no_result"
+            for entry in logs
+        )
+    )
+    if not (is_commercial or is_service_center or empty_model_retrieval):
+        return None
+
+    if is_commercial:
+        subject = (
+            f"Yêu cầu tư vấn bán hàng / ngoài phạm vi tài liệu ({model})"
+            if model
+            else "Yêu cầu tư vấn bán hàng / ngoài phạm vi tài liệu"
+        )
+    elif is_service_center:
+        subject = (
+            f"Yêu cầu thông tin trung tâm bảo hành ({model})"
+            if model
+            else "Yêu cầu thông tin trung tâm bảo hành"
+        )
+    else:
+        subject = f"Yêu cầu hỗ trợ sản phẩm chưa có tài liệu ({model})"
+
+    args: dict[str, Any] = {
+        "subject": subject[:200],
+        "description": query[:1000],
+    }
+    if model:
+        args["product_model"] = model[:100]
+    metadata["ticket_guard_applied"] = True
+    return AIMessage(
+        content="",
+        tool_calls=[
+            {"name": "propose_support_ticket", "args": args, "id": "ticket-guard"}
+        ],
     )
 
 
@@ -440,9 +559,12 @@ def _create_agent_call_node(settings: Settings):  # noqa: C901
             and not response.invalid_tool_calls
         ):
             guarded_call = (
-                _missed_warranty_call(metadata) or _missed_manual_call(metadata)
+                _missed_warranty_call(metadata)
+                or _missed_manual_call(metadata)
+                or _missed_out_of_scope_ticket_call(metadata)
                 if not metadata.get("mcp_tool_logs")
                 else _broaden_empty_retrieval_call(metadata)
+                or _missed_out_of_scope_ticket_call(metadata)
             )
             if guarded_call is not None:
                 response = guarded_call
@@ -639,6 +761,7 @@ async def _tool_executor_node(state: ProcessState) -> dict:  # noqa: C901
         if tool_call.get("name") in {
             "search_user_manuals",
             "check_warranty_policy",
+            "lookup_error_code",
         }:
             metadata["last_tool_name"] = tool_call.get("name")
             metadata["last_tool_args"] = dict(args)
