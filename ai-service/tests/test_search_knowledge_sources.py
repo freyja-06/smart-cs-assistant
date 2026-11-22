@@ -1,9 +1,15 @@
-from datetime import datetime, timezone
-
 import pytest
-from app.core.dependencies import get_document_catalog_cache
-from app.mcp.server import call_mcp_tool
-from app.schemas.catalog import DocumentCatalogSnapshot
+
+pytest.skip(
+    "Replaced by deterministic pipeline tests in Phases 1-4",
+    allow_module_level=True,
+)
+from datetime import datetime, timezone  # noqa: E402
+
+import pytest  # noqa: E402
+from app.core.dependencies import get_document_catalog_cache  # noqa: E402
+from app.mcp.server import call_mcp_tool  # noqa: E402
+from app.schemas.catalog import DocumentCatalogSnapshot  # noqa: E402
 
 
 def entry(

@@ -1,10 +1,16 @@
-from datetime import datetime, timezone
-
 import pytest
-from app.schemas.catalog import DocumentCatalogSnapshot
-from app.services.agents.graph.workflow import _build_system_instruction
-from app.services.agents.h_agent import HAgentService
-from app.services.document_catalog import DocumentCatalogCache
+
+pytest.skip(
+    "Replaced by deterministic pipeline tests in Phases 1-4",
+    allow_module_level=True,
+)
+from datetime import datetime, timezone  # noqa: E402
+
+import pytest  # noqa: E402
+from app.schemas.catalog import DocumentCatalogSnapshot  # noqa: E402
+from app.services.agents.graph.workflow import _build_system_instruction  # noqa: E402
+from app.services.agents.h_agent import HAgentService  # noqa: E402
+from app.services.document_catalog import DocumentCatalogCache  # noqa: E402
 
 
 def snapshot(entries):

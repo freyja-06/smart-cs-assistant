@@ -1,33 +1,39 @@
+import pytest
+
+pytest.skip(
+    "Replaced by deterministic pipeline tests in Phases 1-4",
+    allow_module_level=True,
+)
 """Offline contract tests for indexed retrieval and model-safe MCP tools."""
 
-import json
-from dataclasses import replace
-from importlib import import_module
-from unittest.mock import AsyncMock
+import json  # noqa: E402
+from dataclasses import replace  # noqa: E402
+from importlib import import_module  # noqa: E402
+from unittest.mock import AsyncMock  # noqa: E402
 
-import pytest
-from app.mcp.server import (
+import pytest  # noqa: E402
+from app.mcp.server import (  # noqa: E402
     MCP_TOOLS_REGISTRY,
     call_mcp_tool,
     get_mcp_tool_schemas,
     list_mcp_tool_names,
 )
-from app.mcp.tools.check_warranty_policy import (
+from app.mcp.tools.check_warranty_policy import (  # noqa: E402
     CheckWarrantyPolicyInput,
     WarrantyPolicyChunk,
     check_warranty_policy,
 )
-from app.mcp.tools.lookup_error_code import (
+from app.mcp.tools.lookup_error_code import (  # noqa: E402
     ErrorCodeLookupResult,
     LookupErrorCodeInput,
     lookup_error_code,
 )
-from app.mcp.tools.search_user_manuals import (
+from app.mcp.tools.search_user_manuals import (  # noqa: E402
     ManualSearchResult,
     SearchUserManualsInput,
     search_user_manuals,
 )
-from pydantic import TypeAdapter, ValidationError
+from pydantic import TypeAdapter, ValidationError  # noqa: E402
 
 SOURCE = {
     "file_name": "Official.pdf",

@@ -204,7 +204,7 @@ class DocumentCatalogCache:
             selected = self._select_entries(snapshot.entries, query, max_entries)
             if len(selected) < len(snapshot.entries):
                 lines.append(
-                    f"Showing {len(selected)} metadata entries; the complete corpus is available through search_knowledge_sources."
+                    f"Showing {len(selected)} metadata entries; the complete corpus is available in the in-memory document catalog."
                 )
 
             closing = "</document_catalog_context>"

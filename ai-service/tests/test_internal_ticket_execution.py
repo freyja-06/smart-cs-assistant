@@ -4,7 +4,6 @@ import httpx
 import pytest
 from app.config import Settings, get_settings
 from app.main import app
-from app.mcp.server import call_mcp_tool
 
 CONFIRMATION_ID = "d42c33ca-3444-44d2-904b-67438868a425"
 DISPATCH = "synthetic-dispatch"
@@ -21,7 +20,9 @@ TICKET = {
 @pytest.fixture
 def configure(monkeypatch):
     def configure_backend(handler, **overrides):
-        from app.mcp.tools import execute_support_ticket
+        from importlib import import_module
+
+        execute_support_ticket = import_module("app.mcp.tools.execute_support_ticket")
 
         async_client = httpx.AsyncClient
 
@@ -144,15 +145,9 @@ async def test_callback_failures_do_not_expose_details(
     assert "private-text" not in response.text
 
 
-@pytest.mark.anyio
-async def test_llm_dispatch_cannot_execute_using_boolean_confirmation():
-    with pytest.raises(PermissionError):
-        await call_mcp_tool(
-            "create_support_ticket", {"confirmation_id": CONFIRMATION_ID}
-        )
-    with pytest.raises(TypeError):
-        await call_mcp_tool(
-            "create_support_ticket",
-            {"confirmation_id": CONFIRMATION_ID},
-            user_confirmed=True,
-        )
+def test_mcp_server_exposes_no_llm_tool_dispatch():
+    from app.mcp import server as mcp_server
+
+    assert not hasattr(mcp_server, "call_mcp_tool")
+    assert not hasattr(mcp_server, "MCP_TOOLS_REGISTRY")
+    assert hasattr(mcp_server, "call_ticket_execution_tool")

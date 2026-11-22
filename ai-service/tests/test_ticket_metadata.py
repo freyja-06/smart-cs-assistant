@@ -17,9 +17,8 @@ def test_shared_metadata_fixtures_agree_with_ai_validator():
         ), case["name"]
 
 
-@pytest.mark.anyio
-async def test_proposal_tool_rejects_forged_ids_and_requires_nonblank_draft():
-    from app.mcp.server import call_mcp_tool
+def test_proposal_helper_rejects_forged_ids_and_requires_nonblank_draft():
+    from app.schemas.ticket_metadata import propose_support_ticket
 
     for payload in (
         {"subject": " ", "description": "No lights"},
@@ -27,15 +26,14 @@ async def test_proposal_tool_rejects_forged_ids_and_requires_nonblank_draft():
         {"subject": "No power", "description": "No lights", "mcp_tool_logs": []},
     ):
         with pytest.raises(ValueError):
-            await call_mcp_tool("propose_support_ticket", payload)
+            propose_support_ticket(payload)
 
 
-@pytest.mark.anyio
-async def test_proposal_tool_returns_valid_draft_without_public_id():
-    from app.mcp.server import call_mcp_tool
+def test_proposal_helper_returns_valid_draft_without_public_id():
+    from app.schemas.ticket_metadata import propose_support_ticket
 
     payload = {"subject": "No power", "description": "No lights"}
-    assert await call_mcp_tool("propose_support_ticket", payload) == {
+    assert propose_support_ticket(payload) == {
         "action": "create_ticket",
         "payload": payload,
     }

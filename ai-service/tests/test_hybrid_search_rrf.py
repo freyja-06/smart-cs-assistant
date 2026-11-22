@@ -6,10 +6,6 @@ from app.core.hybrid_search import (
     execute_hybrid_rrf_search,
     extract_structured_error_guidance,
 )
-from app.mcp.tools.lookup_error_code import (
-    LookupErrorCodeInput,
-    lookup_error_code,
-)
 
 
 @pytest.mark.anyio
@@ -214,42 +210,3 @@ async def test_hybrid_search_discards_low_relevance_rows():
     )
 
     assert results == []
-
-
-@pytest.mark.anyio
-async def test_mcp_tools_with_db_mock(monkeypatch):
-    mock_results = [
-        {
-            "chunk_id": "11111111-1111-1111-1111-111111111111",
-            "document_id": "22222222-2222-2222-2222-222222222222",
-            "chunk_index": 0,
-            "content": "Bảng mã lỗi OE: Ống xả nước bị nghẽn.\nBước 1: Kiểm tra ống xả.\nCảnh báo: Rút điện trước khi kiểm tra.",
-            "metadata": {
-                "file_name": "Manual_OE.pdf",
-                "page_number": 15,
-                "doc_type": "manual",
-            },
-            "file_name": "Manual_OE.pdf",
-            "page_number": 15,
-            "section_title": "Bảng mã lỗi",
-            "similarity_score": 0.88,
-            "rrf_score": 0.029,
-        }
-    ]
-
-    async def _mock_rrf(*args, **kwargs):
-        return mock_results
-
-    import sys
-
-    monkeypatch.setattr(
-        sys.modules["app.mcp.tools.lookup_error_code"],
-        "execute_hybrid_rrf_search",
-        _mock_rrf,
-    )
-    res = await lookup_error_code(
-        LookupErrorCodeInput(error_code="OE", product_model="T2310VBTN")
-    )
-    assert res.source.file_name == "Manual_OE.pdf"
-    assert res.source.page_number == 15
-    assert len(res.steps) >= 1

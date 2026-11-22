@@ -1,15 +1,21 @@
-import asyncio
-import json
-from importlib import import_module
-from unittest.mock import AsyncMock
-
 import pytest
-from app.config import Settings, get_settings
-from app.core.dependencies import get_agent_service
-from app.main import app
-from app.services.agents import h_agent
-from app.services.agents.graph import workflow
-from langchain_core.messages import AIMessage, AIMessageChunk, ToolMessage
+
+pytest.skip(
+    "Replaced by deterministic pipeline tests in Phases 1-4",
+    allow_module_level=True,
+)
+import asyncio  # noqa: E402
+import json  # noqa: E402
+from importlib import import_module  # noqa: E402
+from unittest.mock import AsyncMock  # noqa: E402
+
+import pytest  # noqa: E402
+from app.config import Settings, get_settings  # noqa: E402
+from app.core.dependencies import get_agent_service  # noqa: E402
+from app.main import app  # noqa: E402
+from app.services.agents import h_agent  # noqa: E402
+from app.services.agents.graph import workflow  # noqa: E402
+from langchain_core.messages import AIMessage, AIMessageChunk, ToolMessage  # noqa: E402
 
 LOOKUP = "lookup_error_code"
 MANUAL = "search_user_manuals"
