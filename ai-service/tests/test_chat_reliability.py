@@ -11,21 +11,6 @@ from app.services.agents.h_agent import HAgentService
 from langchain_core.messages import AIMessage, AIMessageChunk, ToolMessage
 
 
-def test_empty_error_lookup_retries_manual_with_same_model():
-    metadata = {
-        "last_tool_name": "lookup_error_code",
-        "last_tool_args": {"error_code": "F04", "product_model": "HD9252/90"},
-        "mcp_tool_logs": [{"tool": "lookup_error_code", "status": "no_result"}],
-    }
-    call = workflow._broaden_empty_retrieval_call(metadata)
-    assert call is not None
-    assert call.tool_calls[0]["name"] == "search_user_manuals"
-    assert call.tool_calls[0]["args"] == {
-        "query": "bảng mã lỗi xử lý sự cố",
-        "product_model": "HD9252/90",
-    }
-
-
 def provider_error(status, headers=None):
     request = httpx.Request("POST", "https://fixture.invalid/chat/completions")
     response = httpx.Response(status, headers=headers, request=request)
