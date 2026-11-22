@@ -29,16 +29,14 @@ services:
     container_name: smart-cs-ai-service
     ports:
       - "127.0.0.1:8000:8000"
+    env_file:
+      - ./ai-service/.env
     environment:
+      # Runtime/container settings intentionally override values from ai-service/.env.
       - DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/smart_cs_db
       - BACKEND_INTERNAL_URL=http://backend:3000
       - TICKET_DISPATCH_SECRET=${TICKET_DISPATCH_SECRET:-}
       - TICKET_CALLBACK_SECRET=${TICKET_CALLBACK_SECRET:-}
-      - LLM_PROVIDER=${LLM_PROVIDER:-other}
-      - EMBEDDING_PROVIDER=${EMBEDDING_PROVIDER:-shopaikey}
-      - OTHER_API_KEY=${OTHER_API_KEY:-}
-      - OTHER_BASE_URL=${OTHER_BASE_URL:-https://api.shopaikey.com/v1}
-      - OTHER_MODEL=${OTHER_MODEL:-qwen3.5-27b}
     volumes:
       - ./ai-service:/app
       - /app/.venv
