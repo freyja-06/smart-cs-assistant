@@ -39,6 +39,10 @@ class PipelineTuningSettings(BaseModel):
     max_chunks_per_subquery: int = Field(default=5, ge=1, le=20)
     max_total_context_chunks: int = Field(default=8, ge=1, le=30)
     conflict_detection_enabled: bool = True
+    max_selected_sources: int = Field(default=10, ge=1, le=50)
+    max_concurrent_retrievals: int = Field(default=4, ge=1, le=16)
+    retrieval_timeout_seconds: float = Field(default=8.0, gt=0.1, le=60.0)
+    allowed_tenant_scopes: list[str] = Field(default_factory=lambda: ["default"])
 
 
 class Settings(BaseSettings):

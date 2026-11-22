@@ -1,0 +1,162 @@
+"""Deterministic 9-tier Decision Engine routing QueryState without LLM planning."""
+
+from app.config import PipelineTuningSettings
+from app.services.entity_resolution.alias_matcher import is_all_brands_query
+from app.services.orchestration.state import IntentType, QueryState, QueryStrategy
+from pydantic import BaseModel
+
+_MANUAL_DOC_INTENTS = {
+    IntentType.ERROR_CODE_LOOKUP,
+    IntentType.TROUBLESHOOTING,
+    IntentType.MANUAL_USAGE,
+    IntentType.SPECIFICATION,
+}
+
+
+class DecisionResult(BaseModel):
+    strategy: QueryStrategy
+    requires_retrieval: bool
+    has_multiple_sub_queries: bool
+    reason: str
+
+
+def _confirmed_entities(state: QueryState, entity_type: str) -> list[str]:
+    return [
+        e.canonical_value
+        for e in state.resolved_entities
+        if e.entity_type == entity_type and e.is_confirmed and e.canonical_value
+    ]
+
+
+def _has_cross_doc_type_intents(state: QueryState) -> bool:
+    intents = {state.intent, *state.secondary_intents}
+    return IntentType.WARRANTY in intents and bool(intents & _MANUAL_DOC_INTENTS)
+
+
+def _is_multi_product_comparison(state: QueryState) -> bool:
+    models = _confirmed_entities(state, "product_model")
+    brands = _confirmed_entities(state, "brand")
+    if state.intent == IntentType.COMPARISON:
+        return len(models) >= 2 or len(brands) >= 2
+    return len(models) >= 2 and state.intent != IntentType.WARRANTY
+
+
+def decide_strategy(  # noqa: C901
+    state: QueryState,
+    tuning: PipelineTuningSettings | None = None,
+) -> DecisionResult:
+    """Evaluate strict precedence tiers to pick a QueryStrategy deterministically."""
+    _ = tuning
+    if state.input_status != "valid":
+        return DecisionResult(
+            strategy=QueryStrategy.REJECT_INVALID_INPUT,
+            requires_retrieval=False,
+            has_multiple_sub_queries=False,
+            reason=f"input_status={state.input_status}",
+        )
+    if state.is_prompt_injection:
+        return DecisionResult(
+            strategy=QueryStrategy.SAFE_RESPONSE,
+            requires_retrieval=False,
+            has_multiple_sub_queries=False,
+            reason="prompt_injection_detected",
+        )
+
+    brands = _confirmed_entities(state, "brand")
+    models = _confirmed_entities(state, "product_model")
+    errors = _confirmed_entities(state, "error_code")
+    has_entity = bool(
+        brands
+        or models
+        or errors
+        or state.extracted_brands
+        or state.extracted_models
+        or state.extracted_error_codes
+    )
+
+    if state.intent == IntentType.GREETING and not has_entity:
+        return DecisionResult(
+            strategy=QueryStrategy.DIRECT_RESPONSE,
+            requires_retrieval=False,
+            has_multiple_sub_queries=False,
+            reason="general_chat_greeting",
+        )
+    if (
+        state.intent == IntentType.OUT_OF_DOMAIN
+        and not brands
+        and not models
+        and not errors
+    ):
+        return DecisionResult(
+            strategy=QueryStrategy.OUT_OF_DOMAIN_RESPONSE,
+            requires_retrieval=False,
+            has_multiple_sub_queries=False,
+            reason="out_of_domain_query",
+        )
+    if state.intent == IntentType.ACTION_REQUEST:
+        if state.requires_clarification or state.history_ambiguity_flag:
+            return DecisionResult(
+                strategy=QueryStrategy.CLARIFICATION,
+                requires_retrieval=False,
+                has_multiple_sub_queries=False,
+                reason=state.clarification_reason or "action_requires_clarification",
+            )
+        if not (
+            models
+            or brands
+            or errors
+            or len(state.normalized_query.split()) >= 5
+            or state.history
+        ):
+            return DecisionResult(
+                strategy=QueryStrategy.CLARIFICATION,
+                requires_retrieval=False,
+                has_multiple_sub_queries=False,
+                reason="action_request_missing_details",
+            )
+        return DecisionResult(
+            strategy=QueryStrategy.ACTION_WORKFLOW,
+            requires_retrieval=False,
+            has_multiple_sub_queries=False,
+            reason="action_request_confirmed",
+        )
+    if state.requires_clarification or state.history_ambiguity_flag:
+        return DecisionResult(
+            strategy=QueryStrategy.CLARIFICATION,
+            requires_retrieval=False,
+            has_multiple_sub_queries=False,
+            reason=state.clarification_reason or "entity_or_history_ambiguity",
+        )
+    if (
+        state.intent == IntentType.WARRANTY
+        and not brands
+        and not models
+        and not state.extracted_brands
+        and not is_all_brands_query(state.normalized_query)
+    ):
+        return DecisionResult(
+            strategy=QueryStrategy.CLARIFICATION,
+            requires_retrieval=False,
+            has_multiple_sub_queries=False,
+            reason="unscoped_warranty_query",
+        )
+    if _has_cross_doc_type_intents(state) or _is_multi_product_comparison(state):
+        return DecisionResult(
+            strategy=QueryStrategy.MULTI_SOURCE,
+            requires_retrieval=True,
+            has_multiple_sub_queries=True,
+            reason="multi_source_required",
+        )
+    if state.intent != IntentType.UNKNOWN or has_entity:
+        return DecisionResult(
+            strategy=QueryStrategy.SINGLE_SOURCE,
+            requires_retrieval=True,
+            has_multiple_sub_queries=False,
+            reason="single_source_retrieval",
+        )
+    return DecisionResult(
+        strategy=QueryStrategy.FALLBACK,
+        requires_retrieval=False,
+        has_multiple_sub_queries=False,
+        reason="fallback_default",
+    )

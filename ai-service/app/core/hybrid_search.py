@@ -1,7 +1,8 @@
 # File: ai-service/app/core/hybrid_search.py
 import logging
 import re
-from typing import Any
+import uuid
+from typing import Any, Literal
 
 from app.config import FIXED_EMBEDDING_DIMENSION
 from app.core.database import AsyncSessionLocal
@@ -9,15 +10,91 @@ from app.core.dependencies import get_embedding_service
 from app.core.ingest_service import _validate_batch_vectors
 from app.core.telemetry import trace_span
 from app.services.base import BaseEmbeddingService
-from sqlalchemy import text
+from sqlalchemy import Boolean, Text, bindparam, text
+from sqlalchemy.dialects.postgresql import ARRAY as PG_ARRAY
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
-
 RRF_K = 60
 MIN_SIMILARITY = 0.65
 MODEL_SCOPED_MIN_SIMILARITY = 0.45
 BRAND_SCOPED_MIN_SIMILARITY = 0.50
+
+_VIETNAMESE_STOPWORDS = frozenset(
+    {
+        "l\u00e0",
+        "g\u00ec",
+        "b\u1ecb",
+        "th\u1ebf",
+        "n\u00e0o",
+        "nh\u01b0",
+        "v\u1eady",
+        "th\u00ec",
+        "sao",
+        "c\u1ee7a",
+        "cho",
+        "t\u00f4i",
+        "m\u00ecnh",
+        "b\u1ea1n",
+        "c\u00f3",
+        "kh\u00f4ng",
+        "\u0111\u01b0\u1ee3c",
+        "khi",
+        "v\u00e0",
+        "ho\u1eb7c",
+        "hay",
+        "\u1edf",
+        "t\u1ea1i",
+        "v\u1edbi",
+        "c\u1ea7n",
+        "ph\u1ea3i",
+        "l\u00e0m",
+        "h\u1ecfi",
+        "bi\u1ebft",
+        "xem",
+        "v\u1ec1",
+        "n\u00e0y",
+        "\u0111\u00f3",
+        "kia",
+        "nh\u00e9",
+        "\u1ea1",
+        "\u01a1i",
+    }
+)
+
+
+def _parse_valid_uuids(raw_ids: list[str] | None) -> list[uuid.UUID]:
+    if not raw_ids:
+        return []
+    return [uuid.UUID(str(item)) for item in raw_ids]
+
+
+def build_lexical_tsquery(
+    query_text: str, exact_keyword: str | None = None
+) -> str | None:
+    tokens = re.findall(r"[^\W_]+", query_text.casefold(), flags=re.UNICODE)
+    content = list(
+        dict.fromkeys(
+            t for t in tokens if len(t) >= 2 and t not in _VIETNAMESE_STOPWORDS
+        )
+    )
+    exact = (
+        list(
+            dict.fromkeys(
+                re.findall(r"[^\W_]+", exact_keyword.casefold(), flags=re.UNICODE)
+            )
+        )
+        if exact_keyword
+        else []
+    )
+    parts = []
+    if exact:
+        parts.append("(" + " & ".join(exact) + ")")
+    remaining = [t for t in content if t not in exact][:12]
+    if remaining:
+        parts.append("(" + " | ".join(remaining) + ")")
+    return " & ".join(parts) or None
 
 
 async def execute_hybrid_rrf_search(
@@ -33,179 +110,63 @@ async def execute_hybrid_rrf_search(
     fts_weight: float = 0.8,
     db: AsyncSession | None = None,
     embedding_service: BaseEmbeddingService | None = None,
+    query_embedding: list[float] | None = None,
+    document_ids: list[str] | None = None,
+    doc_types: list[str] | None = None,
+    rrf_k: int = RRF_K,
+    exact_keyword_boost: float = 1.5,
+    min_similarity: float | None = None,
+    iterative_scan_mode: Literal["off", "relaxed_order", "strict_order"] = "off",
+    max_scan_tuples: int = 20_000,
 ) -> list[dict[str, Any]]:
-    """
-    Thực hiện Hybrid Search (pgvector HNSW + PostgreSQL tsvector GIN) hợp nhất bằng RRF.
-    Chỉ truy vấn các chunks đã nhúng xong vector (embedding IS NOT NULL).
-    """
+    parsed_doc_ids = _parse_valid_uuids(document_ids)
     svc = embedding_service or get_embedding_service()
-    async with trace_span("query_embedding", {"query_text_len": len(query_text)}):
-        embed_res = await svc.embed(query_text)
-    raw_vecs = embed_res.get("embedding") if isinstance(embed_res, dict) else None
+    if query_embedding is None:
+        async with trace_span("query_embedding", {"query_text_len": len(query_text)}):
+            response = await svc.embed(query_text)
+        raw = response.get("embedding") if isinstance(response, dict) else None
+    else:
+        raw = [query_embedding]
     validated = _validate_batch_vectors(
-        batch_vectors=raw_vecs,
-        expected_count=1,
-        batch_index=0,
-        expected_dim=FIXED_EMBEDDING_DIMENSION,
+        raw, expected_count=1, batch_index=0, expected_dim=FIXED_EMBEDDING_DIMENSION
     )
-    query_vec_str = "[" + ",".join(f"{float(v):.8f}" for v in validated[0]) + "]"
-
-    # Số ứng viên lấy từ mỗi nhánh trước khi hợp nhất RRF
+    query_vec = "[" + ",".join(f"{float(v):.8f}" for v in validated[0]) + "]"
     candidate_pool = max(top_k * 4, 20)
 
-    sql = text("""
-        WITH filtered_chunks AS (
-            SELECT
-                document_chunks.id,
-                document_chunks.document_id,
-                document_chunks.chunk_index,
-                document_chunks.content,
-                document_chunks.metadata,
-                document_chunks.embedding,
-                coalesce(document_chunks.fts, to_tsvector('simple', coalesce(document_chunks.content, ''))) AS fts_vec
-            FROM document_chunks
-            JOIN knowledge_documents source_doc
-              ON source_doc.id = document_chunks.document_id
-            LEFT JOIN products source_product
-              ON source_product.id = source_doc.product_id
-            WHERE document_chunks.embedding IS NOT NULL
-              AND source_doc.status = 'completed'
-              AND (
-                  CAST(:doc_type AS text) IS NULL
-                  OR document_chunks.metadata->>'doc_type' = CAST(:doc_type AS text)
-              )
-              AND (
-                  CAST(:product_model AS text) IS NULL
-                  OR lower(coalesce(document_chunks.metadata->>'product_model', '')) = lower(CAST(:product_model AS text))
-                  OR lower(coalesce(source_product.model_code, '')) = lower(CAST(:product_model AS text))
-                  OR (
-                      CAST(:include_general AS boolean) = TRUE
-                      AND (document_chunks.metadata->>'product_model' IS NULL OR document_chunks.metadata->>'product_model' = '')
-                      AND EXISTS (
-                          SELECT 1
-                          FROM products requested_product
-                          JOIN knowledge_documents requested_doc
-                            ON requested_doc.product_id = requested_product.id
-                          JOIN knowledge_documents policy_doc
-                            ON policy_doc.id = document_chunks.document_id
-                          LEFT JOIN products policy_product
-                            ON policy_product.id = policy_doc.product_id
-                          WHERE lower(requested_product.model_code) = lower(CAST(:product_model AS text))
-                            AND (
-                                lower(coalesce(policy_product.manufacturer, ''))
-                                  = lower(coalesce(requested_product.manufacturer, ''))
-                                OR (
-                                    nullif(trim(policy_product.manufacturer), '') IS NULL
-                                    AND position(
-                                        lower(coalesce(requested_product.manufacturer, ''))
-                                        IN lower(policy_doc.file_name)
-                                    ) > 0
-                                )
-                            )
-                      )
-                  )
-              )
-              AND (
-                  CAST(:exact_pattern AS text) IS NULL
-                  OR content ~* CAST(:exact_pattern AS text)
-              )
-              AND (
-                  CAST(:brand AS text) IS NULL
-                  OR EXISTS (
-                      SELECT 1
-                      FROM knowledge_documents kd
-                      LEFT JOIN products p ON p.id = kd.product_id
-                      WHERE kd.id = document_chunks.document_id
-                        AND (
-                            lower(coalesce(p.manufacturer, '')) = lower(CAST(:brand AS text))
-                            OR (
-                                nullif(trim(p.manufacturer), '') IS NULL
-                                AND kd.file_name ~* CAST(:brand_pattern AS text)
-                            )
-                        )
-                  )
-              )
-        ),
-        vector_ranked AS (
-            SELECT
-                id,
-                (1.0 - (embedding <=> CAST(:query_vec AS vector))) AS vector_sim,
-                ROW_NUMBER() OVER (ORDER BY embedding <=> CAST(:query_vec AS vector) ASC) AS vec_rank
-            FROM filtered_chunks
-            ORDER BY embedding <=> CAST(:query_vec AS vector) ASC
-            LIMIT :candidate_pool
-        ),
-        fts_candidates AS (
-            SELECT
-                id,
-                (
-                    ts_rank_cd(fts_vec, plainto_tsquery('simple', :query_text))
-                    + CASE
-                        WHEN CAST(:exact_pattern AS text) IS NOT NULL
-                             AND content ~* CAST(:exact_pattern AS text)
-                        THEN 1.5
-                        ELSE 0.0
-                      END
-                ) AS fts_score
-            FROM filtered_chunks
-            WHERE
-                fts_vec @@ plainto_tsquery('simple', :query_text)
-                OR (
-                    CAST(:exact_pattern AS text) IS NOT NULL
-                    AND content ~* CAST(:exact_pattern AS text)
-                )
-        ),
-        fts_ranked AS (
-            SELECT
-                id,
-                fts_score,
-                ROW_NUMBER() OVER (ORDER BY fts_score DESC) AS fts_rank
-            FROM fts_candidates
-            WHERE fts_score > 0
-            ORDER BY fts_score DESC
-            LIMIT :candidate_pool
-        ),
-        rrf_combined AS (
-            SELECT
-                coalesce(v.id, f.id) AS id,
-                coalesce(v.vector_sim, 0.0) AS vector_sim,
-                coalesce(f.fts_score, 0.0) AS fts_score,
-                v.vec_rank,
-                f.fts_rank,
-                (
-                    CASE WHEN v.vec_rank IS NOT NULL
-                         THEN CAST(:vec_weight AS float) / (CAST(:rrf_k AS float) + v.vec_rank)
-                         ELSE 0.0
-                    END
-                    +
-                    CASE WHEN f.fts_rank IS NOT NULL
-                         THEN CAST(:fts_weight AS float) / (CAST(:rrf_k AS float) + f.fts_rank)
-                         ELSE 0.0
-                    END
-                ) AS rrf_score
-            FROM vector_ranked v
-            FULL OUTER JOIN fts_ranked f ON v.id = f.id
-        )
-        SELECT
-            fc.id,
-            fc.document_id,
-            fc.chunk_index,
-            fc.content,
-            fc.metadata,
-            c.vector_sim,
-            c.fts_score,
-            c.rrf_score
-        FROM rrf_combined c
-        JOIN filtered_chunks fc ON fc.id = c.id
-        ORDER BY c.rrf_score DESC, c.vector_sim DESC
-        LIMIT :top_k;
-        """)
-
     def token_pattern(value: str | None) -> str | None:
-        if not value:
-            return None
-        return rf"(^|[^[:alnum:]]){re.escape(value)}($|[^[:alnum:]])"
+        return rf"(^|[^[:alnum:]]){re.escape(value)}($|[^[:alnum:]])" if value else None
 
+    raw_sql = """
+    WITH filtered_chunks AS (
+      SELECT dc.id, dc.document_id, dc.chunk_index, dc.content, dc.metadata, dc.embedding,
+             coalesce(dc.fts, to_tsvector('simple', coalesce(dc.content, ''))) AS fts_vec,
+             source_doc.status AS source_status
+      FROM document_chunks dc JOIN knowledge_documents source_doc ON source_doc.id = dc.document_id
+      LEFT JOIN products source_product ON source_product.id = source_doc.product_id
+      WHERE dc.embedding IS NOT NULL AND source_doc.status = 'completed'
+        AND (:doc_type IS NULL OR dc.metadata->>'doc_type' = :doc_type)
+        AND (:product_model IS NULL OR lower(coalesce(dc.metadata->>'product_model','')) = lower(:product_model) OR lower(coalesce(source_product.model_code,'')) = lower(:product_model))
+        AND (:brand IS NULL OR lower(coalesce(source_product.manufacturer,'')) = lower(:brand) OR source_doc.file_name ~* :brand_pattern)
+        AND (:has_document_ids = FALSE OR dc.document_id = ANY(:document_ids))
+        AND (:has_doc_types = FALSE OR dc.metadata->>'doc_type' = ANY(:doc_types))
+    ), vector_ranked AS (
+      SELECT id, (1.0 - (embedding <=> CAST(:query_vec AS vector))) AS vector_sim,
+             row_number() OVER (ORDER BY embedding <=> CAST(:query_vec AS vector)) AS vec_rank
+      FROM filtered_chunks ORDER BY embedding <=> CAST(:query_vec AS vector) LIMIT :candidate_pool
+    ), fts_candidates AS (
+      SELECT id, CASE WHEN CAST(:fts_query AS text) IS NOT NULL THEN ts_rank_cd(fts_vec, to_tsquery('simple', CAST(:fts_query AS text))) ELSE 0.0 END + CASE WHEN CAST(:exact_pattern AS text) IS NOT NULL AND content ~* CAST(:exact_pattern AS text) THEN CAST(:exact_keyword_boost AS float) ELSE 0.0 END AS fts_score,
+             (CAST(:exact_pattern AS text) IS NOT NULL AND content ~* CAST(:exact_pattern AS text)) AS exact_match_hit
+      FROM filtered_chunks WHERE (CAST(:fts_query AS text) IS NOT NULL AND fts_vec @@ to_tsquery('simple', CAST(:fts_query AS text))) OR (CAST(:exact_pattern AS text) IS NOT NULL AND content ~* CAST(:exact_pattern AS text))
+    ), fts_ranked AS (SELECT id, fts_score, exact_match_hit, row_number() OVER (ORDER BY fts_score DESC) AS fts_rank FROM fts_candidates WHERE fts_score > 0 ORDER BY fts_score DESC LIMIT :candidate_pool),
+    combined AS (SELECT coalesce(v.id,f.id) AS id, coalesce(v.vector_sim,0.0) AS vector_sim, coalesce(f.fts_score,0.0) AS fts_score, coalesce(f.exact_match_hit,FALSE) AS exact_match_hit, v.vec_rank, f.fts_rank, CASE WHEN v.vec_rank IS NOT NULL THEN :vec_weight/(:rrf_k+v.vec_rank) ELSE 0 END + CASE WHEN f.fts_rank IS NOT NULL THEN :fts_weight/(:rrf_k+f.fts_rank) ELSE 0 END AS rrf_score FROM vector_ranked v FULL OUTER JOIN fts_ranked f ON v.id=f.id)
+    SELECT fc.id, fc.document_id, fc.chunk_index, fc.content, fc.metadata, fc.source_status, c.vector_sim, c.fts_score, c.exact_match_hit, c.rrf_score FROM combined c JOIN filtered_chunks fc ON fc.id=c.id ORDER BY c.rrf_score DESC, c.vector_sim DESC LIMIT :top_k
+    """
+    sql = text(raw_sql).bindparams(
+        bindparam("has_document_ids", type_=Boolean),
+        bindparam("document_ids", type_=PG_ARRAY(PG_UUID(as_uuid=True))),
+        bindparam("has_doc_types", type_=Boolean),
+        bindparam("doc_types", type_=PG_ARRAY(Text)),
+    )
     params = {
         "doc_type": doc_type,
         "product_model": product_model,
@@ -213,34 +174,51 @@ async def execute_hybrid_rrf_search(
         "brand_pattern": token_pattern(brand),
         "exact_pattern": token_pattern(exact_keyword),
         "include_general": include_general_docs,
-        "query_vec": query_vec_str,
+        "query_vec": query_vec,
         "query_text": query_text,
+        "fts_query": build_lexical_tsquery(query_text, exact_keyword),
+        "exact_keyword_boost": exact_keyword_boost,
         "candidate_pool": candidate_pool,
         "vec_weight": vector_weight,
         "fts_weight": fts_weight,
-        "rrf_k": RRF_K,
+        "rrf_k": rrf_k,
         "top_k": top_k,
+        "has_document_ids": bool(parsed_doc_ids),
+        "document_ids": parsed_doc_ids,
+        "has_doc_types": bool(doc_types),
+        "doc_types": list(doc_types or []),
     }
 
-    async def _run_query(session: AsyncSession) -> list[dict[str, Any]]:
+    async def _run_query(session: AsyncSession):
+        if iterative_scan_mode != "off":
+            await session.execute(
+                text("SELECT set_config('hnsw.iterative_scan', :mode, true)"),
+                {"mode": iterative_scan_mode},
+            )
+            await session.execute(
+                text("SELECT set_config('hnsw.max_scan_tuples', :cap, true)"),
+                {"cap": str(max_scan_tuples)},
+            )
         async with trace_span(
             "postgres_rrf_query", {"candidate_pool": candidate_pool, "top_k": top_k}
         ):
             rows = (await session.execute(sql, params)).mappings().all()
-        results: list[dict[str, Any]] = []
-        discarded_low_similarity = 0
-        for row in rows:
-            meta = dict(row["metadata"] or {})
-            vec_sim = max(0.0, min(1.0, float(row["vector_sim"] or 0.0)))
-            minimum_similarity = (
+        threshold = (
+            min_similarity
+            if min_similarity is not None
+            else (
                 MODEL_SCOPED_MIN_SIMILARITY
-                if product_model
+                if (product_model or parsed_doc_ids)
                 else BRAND_SCOPED_MIN_SIMILARITY if brand else MIN_SIMILARITY
             )
-            if vec_sim < minimum_similarity and not exact_keyword:
-                discarded_low_similarity += 1
+        )
+        result = []
+        for row in rows:
+            meta = dict(row["metadata"] or {})
+            vec = max(0.0, min(1.0, float(row["vector_sim"] or 0.0)))
+            if vec < threshold and not exact_keyword:
                 continue
-            results.append(
+            result.append(
                 {
                     "chunk_id": str(row["id"]),
                     "document_id": (
@@ -252,29 +230,37 @@ async def execute_hybrid_rrf_search(
                     "file_name": str(meta.get("file_name") or "Unknown_Document.pdf"),
                     "page_number": max(1, int(meta.get("page_number") or 1)),
                     "section_title": str(meta.get("section_title") or "General"),
-                    "similarity_score": round(vec_sim, 4),
+                    "similarity_score": round(vec, 4),
                     "rrf_score": round(float(row["rrf_score"] or 0.0), 6),
+                    "vector_score": round(vec, 4),
+                    "lexical_score": round(float(row.get("fts_score") or 0.0), 4),
+                    "exact_match_hit": bool(row.get("exact_match_hit", False)),
+                    "doc_type": str(meta.get("doc_type") or "other"),
+                    "product_model": meta.get("product_model"),
+                    "source_status": str(row.get("source_status") or "completed"),
                 }
             )
         logger.info(
             "Hybrid search candidate diagnostics",
             extra={
                 "sql_rows": len(rows),
-                "discarded_low_similarity": discarded_low_similarity,
-                "returned_rows": len(results),
+                "discarded_low_similarity": sum(
+                    1
+                    for row in rows
+                    if float(row.get("vector_sim") or 0.0) < threshold
+                    and not exact_keyword
+                ),
+                "returned_rows": len(result),
                 "product_model": product_model,
                 "doc_type": doc_type,
-                "query_text": query_text,
-                "exact_keyword": exact_keyword,
             },
         )
-        return results
+        return result
 
     if db is not None:
         return await _run_query(db)
-
-    async with AsyncSessionLocal() as own_session:
-        return await _run_query(own_session)
+    async with AsyncSessionLocal() as session:
+        return await _run_query(session)
 
 
 def extract_structured_error_guidance(
