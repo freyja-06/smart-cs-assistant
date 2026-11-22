@@ -33,9 +33,11 @@ ALL_BRANDS_TOP_K = 1000
 
 def _exclusion_keywords(query: str) -> tuple[str, ...]:
     normalized = query.casefold()
-    return _EXCLUSION_KEYWORDS if any(
-        phrase in normalized for phrase in _EXCLUSION_KEYWORDS
-    ) else ()
+    return (
+        _EXCLUSION_KEYWORDS
+        if any(phrase in normalized for phrase in _EXCLUSION_KEYWORDS)
+        else ()
+    )
 
 
 def _focus_exclusion_content(content: str) -> str:

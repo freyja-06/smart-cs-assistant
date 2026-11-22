@@ -2,7 +2,15 @@
 Central router — collects all sub-routers in one place.
 """
 
-from app.api import chat, embedding, health, ingest, internal_catalog, internal_tickets, metrics
+from app.api import (
+    chat,
+    embedding,
+    health,
+    ingest,
+    internal_catalog,
+    internal_tickets,
+    metrics,
+)
 from fastapi import APIRouter
 
 api_router = APIRouter()

@@ -3,13 +3,12 @@ from unittest.mock import AsyncMock, Mock
 
 import httpx
 import pytest
-from langchain_core.messages import AIMessage, AIMessageChunk, ToolMessage
-
 from app.config import Settings
 from app.core.dependencies import get_agent_service
 from app.main import app
 from app.services.agents.graph import workflow
 from app.services.agents.h_agent import HAgentService
+from langchain_core.messages import AIMessage, AIMessageChunk, ToolMessage
 
 
 def provider_error(status, headers=None):
@@ -65,7 +64,9 @@ def test_workflow_llm_cache_key_separates_provider_endpoints_and_credentials():
         other_base_url="https://primary.example/v1",
     )
     rotated = primary.model_copy(update={"other_api_key": "rotated-key"})
-    fallback = rotated.model_copy(update={"other_base_url": "https://fallback.example/v1"})
+    fallback = rotated.model_copy(
+        update={"other_base_url": "https://fallback.example/v1"}
+    )
 
     assert workflow._llm_cache_key(primary, None, 0.0) != workflow._llm_cache_key(
         rotated, None, 0.0
@@ -135,7 +136,9 @@ async def test_provider_failure_contract(
 
 
 @pytest.mark.anyio
-async def test_scoped_warranty_prefetches_evidence_before_generation(client, monkeypatch):
+async def test_scoped_warranty_prefetches_evidence_before_generation(
+    client, monkeypatch
+):
     provider = Provider([AIMessage(content="Chính sách được nêu trong tài liệu.")])
     source = {
         "content": "Philips warranty policy.",
@@ -247,7 +250,9 @@ async def test_explicit_brand_scope_rejects_conflicting_followup_tool_call(
 
 
 @pytest.mark.anyio
-async def test_all_brands_scope_is_preserved_for_followup_tool_call(client, monkeypatch):
+async def test_all_brands_scope_is_preserved_for_followup_tool_call(
+    client, monkeypatch
+):
     original = "Những trường hợp không được bảo hành của các hãng"
     provider = Provider(
         [
@@ -358,7 +363,9 @@ async def test_all_brands_warranty_prefetch_ignores_recent_model_context(
 
 @pytest.mark.anyio
 async def test_warranty_prefetch_uses_recent_model_context(client, monkeypatch):
-    provider = Provider([AIMessage(content="Cần thêm ngày mua và tình trạng máy để đánh giá.")])
+    provider = Provider(
+        [AIMessage(content="Cần thêm ngày mua và tình trạng máy để đánh giá.")]
+    )
     tool = AsyncMock(
         return_value=[
             {
@@ -441,7 +448,9 @@ async def test_empty_warranty_result_uses_recent_context_for_one_broader_query(
 
 
 @pytest.mark.anyio
-async def test_unrequested_manual_retrieval_precedes_no_source_fallback(client, monkeypatch):
+async def test_unrequested_manual_retrieval_precedes_no_source_fallback(
+    client, monkeypatch
+):
     provider = Provider(
         [
             AIMessage(content="Không có nguồn trong lượt đầu."),
@@ -538,9 +547,7 @@ async def test_retry_discards_partial_attempt_and_pins_fallback(client, monkeypa
 def test_warranty_retry_does_not_reintroduce_history_model_for_explicit_brand():
     metadata = {
         "current_message": "Sony bảo hành thế nào?",
-        "history": [
-            {"role": "user", "content": "Máy giặt LG T2310VBTN."}
-        ],
+        "history": [{"role": "user", "content": "Máy giặt LG T2310VBTN."}],
         "last_tool_name": "check_warranty_policy",
         "last_tool_args": {"query": "Sony bảo hành"},
         "mcp_tool_logs": [{"tool": "check_warranty_policy", "status": "no_result"}],

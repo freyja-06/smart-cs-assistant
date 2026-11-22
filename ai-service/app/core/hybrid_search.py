@@ -53,8 +53,7 @@ async def execute_hybrid_rrf_search(
     # Số ứng viên lấy từ mỗi nhánh trước khi hợp nhất RRF
     candidate_pool = max(top_k * 4, 20)
 
-    sql = text(
-        """
+    sql = text("""
         WITH filtered_chunks AS (
             SELECT
                 document_chunks.id,
@@ -200,8 +199,7 @@ async def execute_hybrid_rrf_search(
         JOIN filtered_chunks fc ON fc.id = c.id
         ORDER BY c.rrf_score DESC, c.vector_sim DESC
         LIMIT :top_k;
-        """
-    )
+        """)
 
     def token_pattern(value: str | None) -> str | None:
         if not value:

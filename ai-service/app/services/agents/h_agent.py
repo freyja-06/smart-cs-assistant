@@ -7,11 +7,11 @@ from contextlib import aclosing
 from typing import Any, AsyncIterator
 
 from app.config import Settings
+from app.core.dependencies import get_document_catalog_cache
+from app.core.llm_errors import LLMProviderError
 from app.schemas.ticket_metadata import EVENT_DEFINITIONS, valid_ticket_metadata
 from app.services.agents.graph.h_agent_state import HAgentState, ProcessState
 from app.services.agents.graph.workflow import build_process_graph
-from app.core.llm_errors import LLMProviderError
-from app.core.dependencies import get_document_catalog_cache
 from app.services.agents.preflight import preflight_answer
 from app.services.base import AgentService, AgentStreamMetadata
 from langgraph.graph import END, START, StateGraph

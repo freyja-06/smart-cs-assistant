@@ -62,9 +62,9 @@ def _create_llm(
             raise LLMProviderError()
         eff_model = model or settings.other_model
         endpoint = settings.other_base_url
-        credential = hashlib.sha256(
-            settings.other_api_key.encode("utf-8")
-        ).hexdigest()[:16]
+        credential = hashlib.sha256(settings.other_api_key.encode("utf-8")).hexdigest()[
+            :16
+        ]
         if not settings.other_supports_temperature:
             eff_temp = None
 

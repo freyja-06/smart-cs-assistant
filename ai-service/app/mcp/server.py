@@ -6,15 +6,15 @@ from typing import Any, Awaitable, Callable
 from app.mcp.tools import (
     CheckWarrantyPolicyInput,
     ErrorCodeLookupResult,
+    KnowledgeSourceSearchResult,
     LookupErrorCodeInput,
     ManualSearchResult,
-    SearchUserManualsInput,
     SearchKnowledgeSourcesInput,
-    KnowledgeSourceSearchResult,
-    search_knowledge_sources,
+    SearchUserManualsInput,
     WarrantyPolicyChunk,
     check_warranty_policy,
     lookup_error_code,
+    search_knowledge_sources,
     search_user_manuals,
 )
 from app.mcp.tools.execute_support_ticket import (

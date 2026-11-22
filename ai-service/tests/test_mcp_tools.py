@@ -6,8 +6,6 @@ from importlib import import_module
 from unittest.mock import AsyncMock
 
 import pytest
-from pydantic import TypeAdapter, ValidationError
-
 from app.mcp.server import (
     MCP_TOOLS_REGISTRY,
     call_mcp_tool,
@@ -29,6 +27,7 @@ from app.mcp.tools.search_user_manuals import (
     SearchUserManualsInput,
     search_user_manuals,
 )
+from pydantic import TypeAdapter, ValidationError
 
 SOURCE = {
     "file_name": "Official.pdf",
@@ -251,24 +250,24 @@ async def test_all_brands_warranty_query_searches_all_policies(monkeypatch):
     search = AsyncMock(return_value=[])
     monkeypatch.setattr(module, "execute_hybrid_rrf_search", search)
 
-    assert await check_warranty_policy(
-        CheckWarrantyPolicyInput(
-            query="Những trường hợp không được bảo hành của các thiết bị thuộc các hãng"
+    assert (
+        await check_warranty_policy(
+            CheckWarrantyPolicyInput(
+                query="Những trường hợp không được bảo hành của các thiết bị thuộc các hãng"
+            )
         )
-    ) == []
+        == []
+    )
     assert {call.kwargs["brand"] for call in search.await_args_list} == {None}
     assert {call.kwargs["product_model"] for call in search.await_args_list} == {None}
-    assert {
-        call.kwargs["exact_keyword"] for call in search.await_args_list
-    } == {
+    assert {call.kwargs["exact_keyword"] for call in search.await_args_list} == {
         "không thuộc điều kiện bảo hành",
         "không bao gồm",
         "không áp dụng",
         "không được bảo hành",
     }
     assert all(
-        call.kwargs["include_general_docs"] is True
-        for call in search.await_args_list
+        call.kwargs["include_general_docs"] is True for call in search.await_args_list
     )
     assert all(call.kwargs["top_k"] == 1000 for call in search.await_args_list)
 
@@ -304,8 +303,7 @@ async def test_exclusion_query_drops_usage_recommendations_from_mixed_chunk(
     )
 
     assert (
-        "không áp dụng cho khách hàng mua sản phẩm đã qua sử dụng"
-        in result[0].content
+        "không áp dụng cho khách hàng mua sản phẩm đã qua sử dụng" in result[0].content
     )
     assert "OLED" not in result[0].content
 
@@ -404,9 +402,7 @@ async def test_warranty_chunk_preserves_citation_context(monkeypatch):
 
     assert result[0].section_title == "Những trường hợp không được bảo hành"
     assert result[0].snippet == "Sản phẩm không thuộc điều kiện bảo hành."
-    assert {
-        call.kwargs["exact_keyword"] for call in search.await_args_list
-    } == {
+    assert {call.kwargs["exact_keyword"] for call in search.await_args_list} == {
         "không thuộc điều kiện bảo hành",
         "không bao gồm",
         "không áp dụng",
