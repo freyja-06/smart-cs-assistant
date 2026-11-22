@@ -27,7 +27,7 @@ _INTENT_RULES: dict[IntentType, tuple[tuple[re.Pattern[str], float], ...]] = {
         (
             re.compile(
                 r"\b(?:tạo\s+(?:phiếu|ticket)|gửi\s+yêu\s+cầu\s+hỗ\s+trợ|"
-                r"chuyển\s+nhân\s+viên|gặp\s+nhân\s+viên|liên\s+hệ\s+kỹ\s+thuật\s+viên|"
+                r"chuyển\s+nhân\s+viên|gặp\s+nhân\s+viên|nhân\s+viên\s+hỗ\s+trợ|liên\s+hệ\s+kỹ\s+thuật\s+viên|"
                 r"create\s+ticket)\b",
                 re.IGNORECASE | re.UNICODE,
             ),
