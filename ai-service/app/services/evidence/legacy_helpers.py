@@ -1,30 +1,8 @@
 """Temporary bridge helpers preserved from legacy tools for Phases 1-3."""
 
-import re
 from typing import Any
 
 from app.schemas.ticket_metadata import valid_ticket_metadata
-
-DEFAULT_BRAND_ALIASES: dict[str, str] = {
-    "asus": "ASUS",
-    "lg": "LG",
-    "panasonic": "Panasonic",
-    "philips": "Philips",
-    "philip": "Philips",
-    "phillips": "Philips",
-    "samsung": "Samsung",
-}
-
-ALL_BRANDS_MARKERS: tuple[str, ...] = (
-    "các hãng",
-    "các thương hiệu",
-    "tất cả hãng",
-    "tất cả các hãng",
-    "tất cả thương hiệu",
-    "tất cả các thương hiệu",
-    "mọi hãng",
-    "mọi thương hiệu",
-)
 
 EXCLUSION_KEYWORDS: tuple[str, ...] = (
     "không thuộc điều kiện bảo hành",
@@ -32,40 +10,6 @@ EXCLUSION_KEYWORDS: tuple[str, ...] = (
     "không áp dụng",
     "không được bảo hành",
 )
-
-
-def normalize_brand(query: str) -> str | None:
-    for token in re.findall(r"[^\W_]+", query.casefold(), flags=re.UNICODE):
-        if token in DEFAULT_BRAND_ALIASES:
-            return DEFAULT_BRAND_ALIASES[token]
-    return None
-
-
-def brand_scope(query: str) -> str | None:
-    known = normalize_brand(query)
-    if known:
-        return known
-
-    patterns = (
-        r"\b(?:hãng|thương hiệu)\s+([\w.-]+)",
-        r"^\s*([A-Za-z][\w.-]{1,})\s*[,;:!-]?\s+(?:có|bảo hành|chính sách)\b",
-    )
-    for pattern in patterns:
-        match = re.search(pattern, query, flags=re.IGNORECASE | re.UNICODE)
-        if match:
-            return match.group(1)
-    return None
-
-
-def is_all_brands_query(query: str) -> bool:
-    normalized = " ".join(query.casefold().split())
-    if not any(marker in normalized for marker in ALL_BRANDS_MARKERS):
-        return False
-    if normalize_brand(query) and not any(
-        marker in normalized for marker in ("tất cả", "mọi")
-    ):
-        return False
-    return True
 
 
 def indexed_source(row: dict[str, Any]) -> dict[str, Any] | None:

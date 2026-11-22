@@ -1,7 +1,8 @@
 import asyncio
 import json
 import logging
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
@@ -34,9 +35,107 @@ class CatalogSnapshotUnavailableError(RuntimeError):
     pass
 
 
+_PREFIX_SLASH_MODEL_RE = re.compile(
+    r"^([A-Za-z]{2,4})/([A-Za-z]{2,4})(-[A-Za-z0-9-]+)$"
+)
+_SUFFIX_SLASH_MODEL_RE = re.compile(
+    r"^([A-Za-z]{1,5}\d{2,}[A-Za-z0-9-]*)/([A-Za-z0-9]{1,4})$"
+)
+
+
+def extract_model_subcodes(model_code: str) -> list[str]:
+    """Extract unambiguous lowercased sub-codes from slash-delimited models."""
+    cleaned = model_code.strip()
+    if not cleaned or "/" not in cleaned:
+        return []
+
+    subcodes: list[str] = []
+    prefix_match = _PREFIX_SLASH_MODEL_RE.match(cleaned)
+    if prefix_match:
+        p1, p2, body = prefix_match.groups()
+        subcodes.append(f"{p2}{body}".casefold())
+        subcodes.append(f"{p1}{body}".casefold())
+        return list(dict.fromkeys(subcodes))
+
+    suffix_match = _SUFFIX_SLASH_MODEL_RE.match(cleaned)
+    if suffix_match:
+        base_code = suffix_match.group(1)
+        subcodes.append(base_code.casefold())
+    return list(dict.fromkeys(subcodes))
+
+
+@dataclass(frozen=True)
+class CatalogMemoryIndex:
+    """Immutable RAM lookup index rebuilt atomically on catalog snapshot updates."""
+
+    version: str | None = None
+    brands_set: frozenset[str] = field(default_factory=frozenset)
+    brands_casefold_map: dict[str, str] = field(default_factory=dict)
+    models_set: frozenset[str] = field(default_factory=frozenset)
+    models_casefold_map: dict[str, str] = field(default_factory=dict)
+    model_subcodes_map: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    entries_by_brand: dict[str, tuple[DocumentCatalogEntry, ...]] = field(
+        default_factory=dict
+    )
+    entries_by_model: dict[str, tuple[DocumentCatalogEntry, ...]] = field(
+        default_factory=dict
+    )
+    entries_by_id: dict[str, DocumentCatalogEntry] = field(default_factory=dict)
+
+    @classmethod
+    def empty(cls) -> "CatalogMemoryIndex":
+        return cls()
+
+    @classmethod
+    def from_snapshot(
+        cls, snapshot: DocumentCatalogSnapshot | None
+    ) -> "CatalogMemoryIndex":
+        if snapshot is None:
+            return cls.empty()
+
+        brands_casefold: dict[str, str] = {}
+        models_casefold: dict[str, str] = {}
+        subcodes_bucket: dict[str, list[str]] = {}
+        by_brand: dict[str, list[DocumentCatalogEntry]] = {}
+        by_model: dict[str, list[DocumentCatalogEntry]] = {}
+        by_id: dict[str, DocumentCatalogEntry] = {}
+
+        for entry in snapshot.entries:
+            by_id[entry.document_id] = entry
+
+            brand = (entry.brand or entry.manufacturer or "").strip()
+            if brand:
+                brand_key = brand.casefold()
+                canonical_brand = brands_casefold.setdefault(brand_key, brand)
+                by_brand.setdefault(canonical_brand.casefold(), []).append(entry)
+
+            model = (entry.product_model or "").strip()
+            if model:
+                model_key = model.casefold()
+                canonical_model = models_casefold.setdefault(model_key, model)
+                by_model.setdefault(canonical_model.casefold(), []).append(entry)
+                for sub in extract_model_subcodes(canonical_model):
+                    bucket = subcodes_bucket.setdefault(sub, [])
+                    if canonical_model not in bucket:
+                        bucket.append(canonical_model)
+
+        return cls(
+            version=snapshot.version,
+            brands_set=frozenset(brands_casefold.values()),
+            brands_casefold_map=brands_casefold,
+            models_set=frozenset(models_casefold.values()),
+            models_casefold_map=models_casefold,
+            model_subcodes_map={k: tuple(v) for k, v in subcodes_bucket.items()},
+            entries_by_brand={k: tuple(v) for k, v in by_brand.items()},
+            entries_by_model={k: tuple(v) for k, v in by_model.items()},
+            entries_by_id=by_id,
+        )
+
+
 class DocumentCatalogCache:
     def __init__(self, freshness_ttl_seconds: float = 3600):
         self._snapshot: DocumentCatalogSnapshot | None = None
+        self._index: CatalogMemoryIndex = CatalogMemoryIndex.empty()
         self._lock = asyncio.Lock()
         self._freshness_ttl = timedelta(seconds=freshness_ttl_seconds)
 
@@ -44,6 +143,7 @@ class DocumentCatalogCache:
         async with self._lock:
             if self._snapshot is None:
                 self._snapshot = snapshot.model_copy(deep=True)
+                self._index = CatalogMemoryIndex.from_snapshot(self._snapshot)
                 return CatalogCacheUpdate("applied", snapshot.version)
 
             current = self._snapshot
@@ -61,7 +161,12 @@ class DocumentCatalogCache:
                 )
 
             self._snapshot = snapshot.model_copy(deep=True)
+            self._index = CatalogMemoryIndex.from_snapshot(self._snapshot)
             return CatalogCacheUpdate("applied", snapshot.version)
+
+    def get_memory_index(self) -> CatalogMemoryIndex:
+        """Return the latest immutable RAM lookup index."""
+        return self._index
 
     async def synchronize_from_backend(self, settings: Settings) -> bool:
         base_url = settings.backend_internal_url.rstrip("/")
