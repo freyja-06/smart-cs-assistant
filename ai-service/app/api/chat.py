@@ -136,6 +136,14 @@ async def chat_stream(  # noqa: C901
                 if isinstance(exc, LLMProviderError)
                 else LLMProviderError("LLM_TIMEOUT")
             )
+            logger.error(
+                "Chat stream provider failure",
+                extra={
+                    "error_code": failure.code,
+                    "exception_type": type(failure).__name__,
+                    "retryable": failure.retryable,
+                },
+            )
             yield {
                 "event": "error",
                 "data": json.dumps(

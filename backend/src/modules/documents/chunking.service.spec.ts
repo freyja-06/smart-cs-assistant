@@ -18,6 +18,17 @@ describe('ChunkingService', () => {
     fileName: 'LG_T2310VBTN_Manual.pdf',
   };
 
+  it('keeps a standalone error code with the following error heading', () => {
+    const chunks = service.chunk(
+      [{ pageNumber: 1, text: 'LỖI VẬT LẠ\nKiểm tra vật lạ.\nOE\nLỖI ĐẦU XẢ NƯỚC\nKiểm tra ống xả.' }],
+      defaultContext,
+    );
+    const drain = chunks.find((chunk) => chunk.content.includes('LỖI ĐẦU XẢ NƯỚC'));
+    const previous = chunks.find((chunk) => chunk.content.includes('Kiểm tra vật lạ.'));
+    expect(drain?.content).toContain('OE\nLỖI ĐẦU XẢ NƯỚC');
+    expect(previous?.content).not.toContain('OE');
+  });
+
   it('should include exactly the 6 required metadata keys with expected values', () => {
     const pages: ParsedPage[] = [
       {

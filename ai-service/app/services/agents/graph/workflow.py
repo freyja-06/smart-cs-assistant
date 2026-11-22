@@ -98,6 +98,7 @@ def _build_system_instruction(
         "Gắn tên tài liệu và trang được sử dụng với từng nhóm thông tin; không tự tạo nguồn. "
         "Nêu rõ phần chưa có bằng chứng, không kéo dài bằng suy đoán hoặc lặp lại. "
         "Chào hỏi hoặc câu ngoài phạm vi không cần tra cứu; câu chưa rõ thì hỏi đúng dữ liệu còn thiếu. "
+        "Với câu hỏi ngoài phạm vi như giá bán, khuyến mãi hoặc địa chỉ trung tâm bảo hành, và với sản phẩm chưa có trong hệ thống, bắt buộc gọi propose_support_ticket; trong câu trả lời phải nêu rõ lý do từ chối và không bịa thông tin. "
         "Không đưa tool call, tham số, log nội bộ hay kế hoạch trung gian vào câu trả lời. "
         "Khi cần ticket, gọi propose_support_ticket với subject và description; không gọi tool thực thi.\n"
         "Use search_knowledge_sources for metadata-only source discovery; metadata is never evidence or citation. "
@@ -290,6 +291,26 @@ def _broaden_empty_retrieval_call(  # noqa: C901
     name = metadata.get("last_tool_name")
     if not logs or logs[-1] != {"tool": name, "status": "no_result"}:
         return None
+    if name == "lookup_error_code":
+        model = str(
+            (metadata.get("last_tool_args") or {}).get("product_model") or ""
+        ).strip()
+        if not model:
+            return None
+        metadata["retrieval_broadened"] = True
+        return AIMessage(
+            content="",
+            tool_calls=[
+                {
+                    "name": "search_user_manuals",
+                    "args": {
+                        "query": "bảng mã lỗi xử lý sự cố",
+                        "product_model": model,
+                    },
+                    "id": "broadened-error-code-retrieval",
+                }
+            ],
+        )
     if name not in {"search_user_manuals", "check_warranty_policy"}:
         return None
 

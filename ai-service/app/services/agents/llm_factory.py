@@ -74,9 +74,28 @@ def _create_llm(
     if temperature is not None and temperature != settings.llm_temperature:
         cache_key += f":{eff_temp}"
     if cache_key in _llm_cache:
+        logger.info(
+            "Reusing cached LLM instance",
+            extra={
+                "provider": provider,
+                "model": eff_model,
+                "endpoint": endpoint,
+                "temperature": eff_temp,
+            },
+        )
         return _llm_cache[cache_key]
 
-    logger.info("Creating LLM instance", extra={"provider": provider})
+    logger.info(
+        "Creating LLM instance",
+        extra={
+            "provider": provider,
+            "model": eff_model,
+            "endpoint": endpoint,
+            "temperature": eff_temp,
+            "timeout_seconds": settings.llm_timeout,
+            "max_tokens": settings.llm_max_tokens,
+        },
+    )
 
     if provider == "ollama":
         llm = ChatOllama(

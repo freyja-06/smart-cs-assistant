@@ -115,7 +115,7 @@ async def test_fixed_responses_skip_model_and_tools(
     ],
 )
 async def test_provider_failure_contract(
-    client, monkeypatch, error, http_status, code, attempts
+    client, monkeypatch, caplog, error, http_status, code, attempts
 ):
     provider = Provider([error() for _ in range(2 * attempts)])
     monkeypatch.setattr(workflow, "_create_llm", lambda *a, **kw: provider)
@@ -133,6 +133,12 @@ async def test_provider_failure_contract(
     assert events[0][1]["code"] == code
     assert "private upstream detail" not in stream.text
     assert provider.call.await_count == 2 * attempts
+    assert any(
+        record.message == "Chat stream provider failure"
+        and getattr(record, "error_code", None) == code
+        and getattr(record, "exception_type", None) == "LLMProviderError"
+        for record in caplog.records
+    )
 
 
 @pytest.mark.anyio
