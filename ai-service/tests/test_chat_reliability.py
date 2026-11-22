@@ -48,6 +48,62 @@ def parse_events(response):
     ]
 
 
+def test_infer_product_model_rejects_words_and_truncates_explicit_values():
+    assert (
+        workflow._infer_product_model({"current_message": "lò MICROWAVE SERVICE"})
+        is None
+    )
+    assert (
+        workflow._infer_product_model({"product_model": "  HD9252/90 "}) == "HD9252/90"
+    )
+    long_model = "X" * 120
+    assert workflow._infer_product_model({"product_model": long_model}) == "X" * 100
+
+
+def test_missed_manual_call_recognizes_vietnamese_device_terms():
+    result = workflow._missed_manual_call(
+        {"current_message": "Lò vi sóng Panasonic không hoạt động"}
+    )
+    assert result is not None
+    assert result.tool_calls[0]["name"] == "search_user_manuals"
+
+
+def test_broaden_empty_error_lookup_preserves_code_brand_and_model():
+    metadata = {
+        "current_message": "Nồi chiên Philips HD9252/90 báo F04",
+        "mcp_tool_logs": [{"tool": "lookup_error_code", "status": "no_result"}],
+        "last_tool_name": "lookup_error_code",
+        "last_tool_args": {
+            "error_code": "F04",
+            "product_model": "HD9252/90",
+        },
+    }
+    result = workflow._broaden_empty_retrieval_call(metadata)
+    assert result is not None
+    assert result.tool_calls[0]["name"] == "search_user_manuals"
+    assert result.tool_calls[0]["args"] == {
+        "query": "bảng mã lỗi xử lý sự cố F04",
+        "product_model": "HD9252/90",
+        "brand": "Philips",
+    }
+
+
+def test_missed_out_of_scope_ticket_call_handles_commercial_and_unknown_products():
+    commercial = workflow._missed_out_of_scope_ticket_call(
+        {"current_message": "Nồi Philips hiện giá bao nhiêu và có khuyến mãi gì?"}
+    )
+    unknown = workflow._missed_out_of_scope_ticket_call(
+        {
+            "current_message": "Lò vi sóng Panasonic NN-ST34H có dung tích bao nhiêu lít?",
+            "mcp_tool_logs": [{"tool": "search_user_manuals", "status": "no_result"}],
+        }
+    )
+    assert commercial is not None
+    assert unknown is not None
+    assert commercial.tool_calls[0]["name"] == "propose_support_ticket"
+    assert unknown.tool_calls[0]["name"] == "propose_support_ticket"
+
+
 def test_warranty_scope_key_distinguishes_unlisted_and_all_brand_queries():
     assert workflow._warranty_scope_key("Sony có chính sách bảo hành thế nào?") != (
         workflow._warranty_scope_key("Xiaomi có chính sách bảo hành thế nào?")
