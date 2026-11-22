@@ -63,7 +63,7 @@ async def chat(
 
 
 @router.post("/stream", summary="Chat with AI (streaming)")
-async def chat_stream(
+async def chat_stream(  # noqa: C901
     request: ChatRequest,
     http_request: Request,
     agent: AgentService = Depends(get_agent_service),

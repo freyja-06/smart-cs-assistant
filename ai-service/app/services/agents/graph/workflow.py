@@ -279,7 +279,9 @@ def _missed_manual_call(metadata: dict[str, Any]) -> AIMessage | None:
     )
 
 
-def _broaden_empty_retrieval_call(metadata: dict[str, Any]) -> AIMessage | None:
+def _broaden_empty_retrieval_call(  # noqa: C901
+    metadata: dict[str, Any],
+) -> AIMessage | None:
     if any(
         metadata.get(key)
         for key in ("retrieval_broadened", "mcp_tool_error", "citations")
@@ -342,7 +344,7 @@ def _broaden_empty_retrieval_call(metadata: dict[str, Any]) -> AIMessage | None:
     )
 
 
-def _create_agent_call_node(settings: Settings):
+def _create_agent_call_node(settings: Settings):  # noqa: C901
     cached_tools = _build_llm_tools()
     cached_llm_map: dict[tuple[str, str, str | None, float, str | None], Any] = {}
     fallback_model = (settings.llm_fallback_model or "").strip()
@@ -609,7 +611,7 @@ def _finalize_tool_metadata(
         metadata["suggested_action"] = suggested_action
 
 
-async def _tool_executor_node(state: ProcessState) -> dict:
+async def _tool_executor_node(state: ProcessState) -> dict:  # noqa: C901
     last_message = (state.get("messages") or [])[-1]
     metadata = dict(state.get("metadata") or {})
     tool_messages = []
