@@ -447,14 +447,16 @@ async def run_background_ingestion_job(
             # Đồng bộ trạng thái hoàn tất vào bảng knowledge_documents (phòng trường hợp SSE proxy ngắt)
             try:
                 await db.execute(
-                    text("""
+                    text(
+                        """
                         UPDATE knowledge_documents
                         SET status = 'completed',
                             progress = 100,
                             error_message = NULL,
                             updated_at = NOW()
                         WHERE id = :doc_id
-                        """),
+                        """
+                    ),
                     {"doc_id": doc_str},
                 )
                 await db.commit()
@@ -496,13 +498,15 @@ async def run_background_ingestion_job(
             )
             try:
                 await db.execute(
-                    text("""
+                    text(
+                        """
                         UPDATE knowledge_documents
                         SET status = 'failed',
                             error_message = :err_msg,
                             updated_at = NOW()
                         WHERE id = :doc_id
-                        """),
+                        """
+                    ),
                     {"doc_id": doc_str, "err_msg": err_msg},
                 )
                 await db.commit()

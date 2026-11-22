@@ -12,9 +12,6 @@ import logging
 from asyncio import TimeoutError as AsyncTimeoutError
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
-
 from app.api.router import api_router
 from app.config import get_settings
 from app.core.database import init_pgvector_and_tables
@@ -30,6 +27,8 @@ from app.core.exceptions import (
 from app.core.middleware import RequestLoggingMiddleware
 from app.services.agents.llm_factory import warmup_llm
 from app.utils.logger import setup_logging
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 logger = logging.getLogger(__name__)
 

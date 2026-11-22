@@ -35,8 +35,7 @@ def brand_scope(query: str) -> str | None:
 
     patterns = (
         r"\b(?:hãng|thương hiệu)\s+([\w.-]+)",
-        r"^\s*([A-Za-z][\w.-]{1,})\s*[,;:!-]?\s+"
-        r"(?:có|bảo hành|chính sách)\b",
+        r"^\s*([A-Za-z][\w.-]{1,})\s*[,;:!-]?\s+" r"(?:có|bảo hành|chính sách)\b",
     )
     for pattern in patterns:
         match = re.search(pattern, query, flags=re.IGNORECASE | re.UNICODE)
