@@ -38,19 +38,13 @@ async def init_pgvector_and_tables() -> None:
         await conn.run_sync(Base.metadata.create_all)
 
         # 1. Đảm bảo cột chunk_index tồn tại
-        has_chunk_index = (
-            await conn.execute(
-                text(
-                    """
+        has_chunk_index = (await conn.execute(text("""
                     SELECT 1
                     FROM information_schema.columns
                     WHERE table_schema = 'public'
                       AND table_name = 'document_chunks'
                       AND column_name = 'chunk_index'
-                    """
-                )
-            )
-        ).scalar()
+                    """))).scalar()
 
         if not has_chunk_index:
             await conn.execute(
@@ -71,18 +65,12 @@ async def init_pgvector_and_tables() -> None:
                 "ALTER TABLE document_chunks " "ADD COLUMN IF NOT EXISTS fts tsvector;"
             )
         )
-        await conn.execute(
-            text(
-                """
+        await conn.execute(text("""
                 UPDATE document_chunks
                 SET fts = to_tsvector('simple', coalesce(content, ''))
                 WHERE fts IS NULL;
-                """
-            )
-        )
-        await conn.execute(
-            text(
-                """
+                """))
+        await conn.execute(text("""
                 CREATE OR REPLACE FUNCTION public.document_chunks_fts_trigger_fn()
                 RETURNS trigger AS $$
                 BEGIN
@@ -90,26 +78,20 @@ async def init_pgvector_and_tables() -> None:
                   RETURN NEW;
                 END
                 $$ LANGUAGE plpgsql;
-                """
-            )
-        )
+                """))
         # asyncpg chỉ hỗ trợ 1 statement per prepared statement → phải tách riêng
         await conn.execute(
             text(
                 "DROP TRIGGER IF EXISTS trg_document_chunks_fts ON public.document_chunks;"
             )
         )
-        await conn.execute(
-            text(
-                """
+        await conn.execute(text("""
                 CREATE TRIGGER trg_document_chunks_fts
                 BEFORE INSERT OR UPDATE OF content
                 ON public.document_chunks
                 FOR EACH ROW
                 EXECUTE FUNCTION public.document_chunks_fts_trigger_fn();
-                """
-            )
-        )
+                """))
 
         # 4. Tạo các chỉ mục GIN, HNSW và Partial Index
         await conn.execute(
@@ -140,24 +122,15 @@ async def init_pgvector_and_tables() -> None:
         )
 
         # 5. Đảm bảo ràng buộc Foreign Key ON DELETE CASCADE tới knowledge_documents
-        has_knowledge_docs = (
-            await conn.execute(
-                text(
-                    """
+        has_knowledge_docs = (await conn.execute(text("""
                 SELECT 1
                 FROM information_schema.tables
                 WHERE table_schema = 'public'
                   AND table_name = 'knowledge_documents'
-                """
-                )
-            )
-        ).scalar()
+                """))).scalar()
 
         if has_knowledge_docs:
-            has_fk = (
-                await conn.execute(
-                    text(
-                        """
+            has_fk = (await conn.execute(text("""
                     SELECT 1
                     FROM information_schema.table_constraints tc
                     JOIN information_schema.referential_constraints rc
@@ -177,17 +150,11 @@ async def init_pgvector_and_tables() -> None:
                       AND ccu.table_name = 'knowledge_documents'
                       AND ccu.column_name = 'id'
                       AND rc.delete_rule = 'CASCADE'
-                    """
-                    )
-                )
-            ).scalar()
+                    """))).scalar()
 
             if not has_fk:
                 # Tìm FK hiện tại trên cột document_id nếu có mà chưa phải CASCADE
-                fk_name = (
-                    await conn.execute(
-                        text(
-                            """
+                fk_name = (await conn.execute(text("""
                         SELECT tc.constraint_name
                         FROM information_schema.table_constraints tc
                         JOIN information_schema.key_column_usage kcu
@@ -198,10 +165,7 @@ async def init_pgvector_and_tables() -> None:
                           AND tc.constraint_type = 'FOREIGN KEY'
                           AND kcu.column_name = 'document_id'
                         LIMIT 1
-                        """
-                        )
-                    )
-                ).scalar()
+                        """))).scalar()
 
                 if fk_name:
                     await conn.execute(
@@ -212,30 +176,22 @@ async def init_pgvector_and_tables() -> None:
 
                 # Existing chunks may predate the FK; remove only rows that
                 # cannot be attached to a knowledge document before adding it.
-                await conn.execute(
-                    text(
-                        """
+                await conn.execute(text("""
                     DELETE FROM document_chunks chunks
                     WHERE NOT EXISTS (
                         SELECT 1
                         FROM knowledge_documents documents
                         WHERE documents.id = chunks.document_id
                     );
-                    """
-                    )
-                )
+                    """))
 
-                await conn.execute(
-                    text(
-                        """
+                await conn.execute(text("""
                     ALTER TABLE document_chunks
                     ADD CONSTRAINT "fk_document_chunks_knowledge_documents_cascade"
                     FOREIGN KEY (document_id)
                     REFERENCES knowledge_documents(id)
                     ON DELETE CASCADE;
-                    """
-                    )
-                )
+                    """))
 
 
 async def get_db_session():
