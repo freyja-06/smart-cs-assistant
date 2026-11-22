@@ -52,11 +52,11 @@ _COMMON_LOWER_STOPWORDS: frozenset[str] = frozenset(
 _ERROR_ANCHOR_RE = re.compile(
     r"(?:mã\s+lỗi|báo\s+lỗi|hiển\s+thị\s+(?:mã\s+)?lỗi|"
     r"hiện\s+(?:mã\s+)?lỗi|lỗi|error\s+code|error|mã)\s*[:\"'“”()]*\s*"
-    r"([A-Za-z]{1,3}\d{0,3}(?:(?:\s*(?:,|/|và|hoặc|hay|and|or)\s*)"
-    r"[A-Za-z]{1,3}\d{0,3})*)",
+    r"([A-Za-z]{1,3}[A-Za-z0-9]{0,3}(?:(?:\s*(?:,|/|và|hoặc|hay|and|or)\s*)"
+    r"[A-Za-z]{1,3}[A-Za-z0-9]{0,3})*)",
     re.IGNORECASE | re.UNICODE,
 )
-_SINGLE_ERROR_TOKEN_RE = re.compile(r"\b([A-Za-z]{1,3}\d{0,3})\b")
+_SINGLE_ERROR_TOKEN_RE = re.compile(r"\b([A-Za-z]{1,3}[A-Za-z0-9]{0,3})\b")
 _MODEL_CANDIDATE_RE = re.compile(
     r"\b([A-Za-z0-9]{2,}(?:[-/][A-Za-z0-9]+)+|"
     r"[A-Za-z]{1,4}\d{3,}[A-Za-z0-9]*|"
