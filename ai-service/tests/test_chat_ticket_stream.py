@@ -211,6 +211,7 @@ async def test_sse_runs_real_graph_and_mcp_without_leaking_intermediate_text(
             {"tool": PROPOSE, "status": "ok"},
         ]
     }
+    assert "Tôi không tìm thấy thông tin phù hợp" not in response.text
     assert all(
         raw not in response.text
         for raw in (
@@ -221,6 +222,30 @@ async def test_sse_runs_real_graph_and_mcp_without_leaking_intermediate_text(
             "STUB",
         )
     )
+
+
+@pytest.mark.anyio
+async def test_ticket_proposal_does_not_get_replaced_by_no_source_fallback():
+    service = h_agent.HAgentService(Settings())
+    result = await service._respond_node(
+        {
+            "metadata": {
+                "response_content": "Đã chuẩn bị đề xuất hỗ trợ kỹ thuật.",
+                "stream_chunks": ["Đã chuẩn bị đề xuất hỗ trợ kỹ thuật."],
+                "result_model": "test",
+                "suggested_action": {"action": "create_ticket", "payload": DRAFT},
+                "citations": [],
+                "safety_notes": [],
+            }
+        }
+    )
+
+    assert result["response"] == "Đã chuẩn bị đề xuất hỗ trợ kỹ thuật."
+    assert "Tôi không tìm thấy thông tin phù hợp" not in result["response"]
+    assert result["metadata"]["events"]["suggested_action"] == {
+        "action": "create_ticket",
+        "payload": DRAFT,
+    }
 
 
 @pytest.mark.anyio

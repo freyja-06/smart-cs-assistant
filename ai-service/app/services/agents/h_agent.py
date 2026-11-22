@@ -7,11 +7,11 @@ from contextlib import aclosing
 from typing import Any, AsyncIterator
 
 from app.config import Settings
+from app.core.dependencies import get_document_catalog_cache
+from app.core.llm_errors import LLMProviderError
 from app.schemas.ticket_metadata import EVENT_DEFINITIONS, valid_ticket_metadata
 from app.services.agents.graph.h_agent_state import HAgentState, ProcessState
 from app.services.agents.graph.workflow import build_process_graph
-from app.core.llm_errors import LLMProviderError
-from app.core.dependencies import get_document_catalog_cache
 from app.services.agents.preflight import preflight_answer
 from app.services.base import AgentService, AgentStreamMetadata
 from langgraph.graph import END, START, StateGraph
@@ -104,17 +104,17 @@ class HAgentService(AgentService):
                 events[event] = data
 
         chunks = metadata.get("stream_chunks") or [response]
-        if "citation" not in events:
+        if "citation" not in events and "suggested_action" not in events:
             logger.warning(
                 "Answer fallback: no evidence citation",
                 extra={
                     "mcp_tool_error": bool(metadata.get("mcp_tool_error")),
                     "mcp_tool_logs": metadata.get("mcp_tool_logs") or [],
-                    "suggested_action": bool("suggested_action" in events),
+                    "suggested_action": False,
                     "response_chars": len(response),
                 },
             )
-            if metadata.get("mcp_tool_error") and "suggested_action" not in events:
+            if metadata.get("mcp_tool_error"):
                 raise LLMProviderError("MCP_TOOL_ERROR")
             response = NO_SOURCE_RESPONSE
             chunks = [response]

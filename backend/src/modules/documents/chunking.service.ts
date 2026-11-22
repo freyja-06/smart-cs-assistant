@@ -270,6 +270,11 @@ export class ChunkingService {
         const heading = this.detectHeading(line);
 
         if (heading.isHeading) {
+          const lastLine = currentSegmentLines.at(-1)?.trim() ?? '';
+          const standaloneErrorCode = /^(?:[A-Za-z]{1,3}\d{0,2}|dE|IE|OE|UE|CL|AE|E3)$/.test(lastLine);
+          if (standaloneErrorCode) {
+            currentSegmentLines.pop();
+          }
           const currentText = currentSegmentLines.join('\n').trim();
           if (currentText.length > 0) {
             segments.push({
@@ -279,7 +284,7 @@ export class ChunkingService {
             });
           }
           currentSectionTitle = heading.title;
-          currentSegmentLines = [rawLine];
+          currentSegmentLines = standaloneErrorCode ? [lastLine, rawLine] : [rawLine];
         } else {
           currentSegmentLines.push(rawLine);
         }
