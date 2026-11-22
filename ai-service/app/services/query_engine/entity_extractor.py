@@ -59,7 +59,8 @@ _ERROR_ANCHOR_RE = re.compile(
 _SINGLE_ERROR_TOKEN_RE = re.compile(r"\b([A-Za-z]{1,3}\d{0,3})\b")
 _MODEL_CANDIDATE_RE = re.compile(
     r"\b([A-Za-z0-9]{2,}(?:[-/][A-Za-z0-9]+)+|"
-    r"[A-Za-z]{1,4}\d{3,}[A-Za-z0-9]*|\d+[A-Za-z]{2,}[A-Za-z0-9]*)\b"
+    r"[A-Za-z]{1,4}\d{3,}[A-Za-z0-9]*|"
+    r"[A-Za-z]{2,4}\d{2,}[A-Za-z0-9]*|\d+[A-Za-z]{2,}[A-Za-z0-9]*)\b"
 )
 _EXPLICIT_BRAND_PATTERN_RE = re.compile(
     r"(?:\b(?:hãng|thương\s+hiệu)\s+([A-Za-z][\w.-]{1,24}))",
@@ -174,7 +175,7 @@ def extract_entities(  # noqa: C901
             continue
         if not any(ch.isdigit() for ch in candidate):
             continue
-        if len(candidate) <= 4 and "-" not in candidate and "/" not in candidate:
+        if len(candidate) < 4 and "-" not in candidate and "/" not in candidate:
             continue
         if candidate.isdigit():
             continue
