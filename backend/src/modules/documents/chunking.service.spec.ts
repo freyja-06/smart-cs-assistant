@@ -29,6 +29,41 @@ describe('ChunkingService', () => {
     expect(previous?.content).not.toContain('OE');
   });
 
+  it('keeps multi-code rows and lowercase codes with Vietnamese error headings', () => {
+    const chunks = service.chunk(
+      [
+        {
+          pageNumber: 36,
+          text: [
+            'LỖI VẬT LẠ',
+            'Kiểm tra vật lạ trong lồng giặt.',
+            'dE dE1 dEz dE4',
+            'RÒ RỈ NƯỚC',
+            'Kiểm tra đường ống nước.',
+            'vs',
+            'MẤT ĐIỆN',
+            'Kiểm tra nguồn điện.',
+            'Note Auto Menu Wash',
+          ].join('\n'),
+        },
+      ],
+      defaultContext,
+    );
+
+    const water = chunks.find((chunk) => chunk.content.includes('RÒ RỈ NƯỚC'));
+    const power = chunks.find((chunk) => chunk.content.includes('MẤT ĐIỆN'));
+    expect(water?.content).toContain('dE dE1 dEz dE4\nRÒ RỈ NƯỚC');
+    expect(power?.content).toContain('vs\nMẤT ĐIỆN');
+    expect(power?.content).toContain('Note Auto Menu Wash');
+  });
+
+  it('does not treat ordinary TitleCase words as error-code rows', () => {
+    expect(
+      (service as unknown as { isStandaloneErrorCodeLine: (line: string) => boolean })
+        .isStandaloneErrorCodeLine('Note Auto Menu Wash'),
+    ).toBe(false);
+  });
+
   it('should include exactly the 6 required metadata keys with expected values', () => {
     const pages: ParsedPage[] = [
       {

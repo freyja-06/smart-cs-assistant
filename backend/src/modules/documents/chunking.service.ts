@@ -70,6 +70,16 @@ export const CALLOUT_STOP_LIST: readonly string[] = [
   'notice',
 ];
 
+const ERROR_CODE_STOP_WORDS = new Set<string>([
+  'on', 'off', 'or', 'in', 'to', 'of', 'if', 'is', 'at', 'by', 'as', 'no',
+  'up', 'it', 'be', 'do', 'go', 'so', 'we', 'he', 'me', 'my', 'an', 'and',
+  'the', 'for', 'are', 'but', 'not', 'you', 'all', 'can', 'was', 'one',
+  'our', 'out', 'end', 'yes', 'ok', 'em', 'max', 'min', 'led', 'lcd',
+  'usb', 'lan', 'eco', 'app', 'faq',
+]);
+
+const LOWERCASE_ERROR_CODES = new Set<string>(['dr', 'vs']);
+
 export const LANGUAGE_STOP_LIST: readonly string[] = [
   'tiếng việt',
   'english',
@@ -232,6 +242,41 @@ export class ChunkingService {
     return openCount !== 0;
   }
 
+  private isErrorTableHeading(title: string): boolean {
+    const norm = title.trim().normalize('NFC');
+    if (!norm || /\p{Ll}/u.test(norm)) {
+      return false;
+    }
+    return /^(?:LỖI|TÍNH NĂNG|CHỨC NĂNG|CẢNH BÁO|RÒ RỈ|MẤT ĐIỆN|ERROR|FAULT|WARNING)(?:\s|$)/u.test(
+      norm,
+    );
+  }
+
+  private isSingleErrorCodeToken(token: string): boolean {
+    if (!/^(?=[A-Za-z0-9]{2,4}$)(?=.*[A-Za-z])[A-Za-z0-9]+$/.test(token)) {
+      return false;
+    }
+    const lower = token.toLowerCase();
+    if (ERROR_CODE_STOP_WORDS.has(lower)) {
+      return false;
+    }
+    if (/^[A-Z][a-z]{2,3}$/.test(token)) {
+      return false;
+    }
+    return /[A-Z0-9]/.test(token) || LOWERCASE_ERROR_CODES.has(token);
+  }
+
+  private isStandaloneErrorCodeLine(trimmed: string): boolean {
+    if (!trimmed) {
+      return false;
+    }
+    const tokens = trimmed.split(/\s+/);
+    if (tokens.length < 1 || tokens.length > 5) {
+      return false;
+    }
+    return tokens.every((token) => this.isSingleErrorCodeToken(token));
+  }
+
   private isTocLine(line: string): boolean {
     if (/(?:\.{3,}|…)/.test(line)) {
       return true;
@@ -270,11 +315,26 @@ export class ChunkingService {
         const heading = this.detectHeading(line);
 
         if (heading.isHeading) {
-          const lastLine = currentSegmentLines.at(-1)?.trim() ?? '';
-          const standaloneErrorCode = /^(?:[A-Za-z]{1,3}\d{0,2}|dE|IE|OE|UE|CL|AE|E3)$/.test(lastLine);
-          if (standaloneErrorCode) {
-            currentSegmentLines.pop();
+          let carriedCodeLine: string | null = null;
+          if (this.isErrorTableHeading(heading.title)) {
+            let lastNonEmptyIdx = currentSegmentLines.length - 1;
+            while (
+              lastNonEmptyIdx >= 0 &&
+              currentSegmentLines[lastNonEmptyIdx].trim().length === 0
+            ) {
+              lastNonEmptyIdx--;
+            }
+            if (
+              lastNonEmptyIdx >= 0 &&
+              this.isStandaloneErrorCodeLine(
+                currentSegmentLines[lastNonEmptyIdx].trim(),
+              )
+            ) {
+              carriedCodeLine = currentSegmentLines[lastNonEmptyIdx];
+              currentSegmentLines = currentSegmentLines.slice(0, lastNonEmptyIdx);
+            }
           }
+
           const currentText = currentSegmentLines.join('\n').trim();
           if (currentText.length > 0) {
             segments.push({
@@ -284,7 +344,9 @@ export class ChunkingService {
             });
           }
           currentSectionTitle = heading.title;
-          currentSegmentLines = standaloneErrorCode ? [lastLine, rawLine] : [rawLine];
+          currentSegmentLines = carriedCodeLine
+            ? [carriedCodeLine, rawLine]
+            : [rawLine];
         } else {
           currentSegmentLines.push(rawLine);
         }
