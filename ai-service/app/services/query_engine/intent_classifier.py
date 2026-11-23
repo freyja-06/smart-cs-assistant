@@ -31,29 +31,75 @@ _DOC_ABOUT_ACTION_RE = re.compile(
 )
 _NEGATED_ACTION_RE = re.compile(
     r"\b(?:không\s+muốn\s+(?:gặp\s+nhân\s+viên|tạo\s+ticket|gọi\s+kỹ\s+thuật)|"
+    r"không\s+cần\s+chuyển|giải\s+thích\s+cụm\s+từ|đang\s+viết\s+tài\s+liệu|"
+    r"có\s+cần\s+gọi\s+kỹ\s+thuật\s+không|"
     r"trong\s+ví\s+dụ\s+thôi|chỉ\s+là\s+ví\s+dụ)\b",
+    re.IGNORECASE | re.UNICODE,
+)
+_ACTION_NON_REQUEST_GUARD_RE = re.compile(
+    r"\b(?:"
+    r"(?:không\s+cần|không\s+muốn|chưa\s+cần|không\s+yêu\s+cầu|"
+    r"không\s+thực\s+hiện|đừng)\s+(?:tạo|mở|gửi|chuyển|đặt\s+lịch|"
+    r"gọi\s+lại|gọi\s+kỹ\s+thuật|gặp\s+nhân\s+viên)|"
+    r"không\s+mở\s+phiếu|(?:đã\s+tạo\s+ticket|đã\s+mở\s+phiếu|"
+    r"đã\s+gọi\s+lại|đã\s+đặt\s+lịch)|nếu\s+cần\s+thì\s+có\s+thể\s+gọi|"
+    r"khi\s+nào\s+nên\s+chuyển|có\s+(?:nên|cần)\s+(?:tạo\s+ticket|"
+    r"gọi\s+kỹ\s+thuật)|trong\s+ví\s+dụ|chỉ\s+là\s+ví\s+dụ|"
+    r"trong\s+hướng\s+dẫn\s+có\s+câu|giải\s+thích\s+cụm\s+từ|"
+    r"đang\s+viết\s+tài\s+liệu)\b",
+    re.IGNORECASE | re.UNICODE,
+)
+_META_WRITING_OUT_OF_DOMAIN_RE = re.compile(
+    r"\b(?:viết\s+email|sửa\s+câu\s+văn|phân\s+tích\s+câu|"
+    r"về\s+mặt\s+ngữ\s+pháp|soạn\s+giúp\s+tôi\s+tin\s+nhắn)\b",
     re.IGNORECASE | re.UNICODE,
 )
 _NEGATED_ERROR_RE = re.compile(
     r"\b(?:không\s+báo\s+lỗi|đừng\s+tra\s+mã\s+lỗi)\b",
     re.IGNORECASE | re.UNICODE,
 )
-_QUOTED_TEXT_RE = re.compile(r"(['\"]).*?\1")
+_QUOTED_TEXT_RE = re.compile(
+    r"(?:“[^”]*”|‘[^’]*’|\"[^\"]*\"|'[^']*')",
+    re.UNICODE,
+)
 
 _INTENT_RULES: dict[IntentType, tuple[tuple[re.Pattern[str], float], ...]] = {
     IntentType.ACTION_REQUEST: (
         (
             re.compile(
-                r"\b(?:tạo\s+(?:phiếu|ticket|yêu\s+cầu\s+hỗ\s+trợ|yêu\s+cầu\s+bảo\s+hành)|"
+                r"\b(?:tạo\s+(?:giúp\s+tôi\s+)?(?:một\s+)?(?:ticket|phiếu|yêu\s+cầu)|"
+                r"đăng\s+ký\s+(?:giúp\s+tôi\s+)?(?:một\s+)?(?:lịch|kỹ\s+thuật\s+viên|yêu\s+cầu)|"
+                r"nhờ\s+(?:kỹ\s+thuật|trung\s+tâm|nhân\s+viên|chuyển)|"
+                r"chuyển\s+(?:bộ\s+phận|trường\s+hợp|yêu\s+cầu|cuộc\s+trò\s+chuyện|tôi)|"
+                r"báo\s+sự\s+cố\s+với\s+trung\s+tâm|yêu\s+cầu\s+hỗ\s+trợ\s+tại\s+nhà|"
+                r"hỗ\s+trợ\s+trực\s+tiếp\s+từ\s+nhân\s+viên|kỹ\s+thuật\s+đến\s+kiểm\s+tra|"
+                r"người\s+thật\s+tư\s+vấn|sắp\s+xếp\s+người\s+đến\s+kiểm\s+tra|"
+                r"tạo\s+(?:phiếu|ticket|yêu\s+cầu\s+hỗ\s+trợ|yêu\s+cầu\s+bảo\s+hành)|"
                 r"mở\s+(?:ticket|phiếu(?:\s+bảo\s+trì|\s+hỗ\s+trợ|\s+sửa\s+chữa)?)|"
+                r"mở\s+(?:một\s+)?ticket|mở\s+phiếu\s+tiếp\s+nhận|"
+                r"tiếp\s+nhận\s+yêu\s+cầu\s+sửa\s+chữa|"
                 r"gửi\s+yêu\s+cầu\s+(?:hỗ\s+trợ|kỹ\s+thuật)|yêu\s+cầu\s+kỹ\s+thuật|"
                 r"yêu\s+cầu\s+kiểm\s+tra\s+thiết\s+bị\s+tại\s+nhà|"
+                r"yêu\s+cầu\s+hỗ\s+trợ\s+trực\s+tiếp|xin\s+nhân\s+viên\s+phụ\s+trách|đổi\s+lịch|"
                 r"báo\s+sự\s+cố\s+thiết\s+bị|phiếu\s+bảo\s+trì|"
-                r"(?:đăng\s+ký|đặt|xin)\s+lịch(?:\s+hẹn|\s+bảo\s+trì|\s+bảo\s+hành|"
+                r"(?:đăng\s+ký|đặt|xin|tạo)\s+(?:lịch(?:\s+hẹn|\s+bảo\s+trì|\s+bảo\s+hành|"
                 r"\s+kỹ\s+thuật|\s+để\s+kỹ\s+thuật\s+viên)?|"
-                r"khiếu\s+nại(?:\s+về)?\s+dịch\s+vụ|"
-                r"chuyển\s+(?:nhân\s+viên|(?:yêu\s+cầu|trường\s+hợp)?(?:\s+này)?\s*"
+                r"một\s+yêu\s+cầu\s+dịch\s+vụ|"
+                r"yêu\s+cầu\s+(?:bảo\s+hành|hỗ\s+trợ|dịch\s+vụ))|"
+                r"muốn\s+yêu\s+cầu\s+(?:bảo\s+hành|hỗ\s+trợ|dịch\s+vụ)|"
+                r"khiếu\s+nại(?:\s+về)?\s+(?:dịch\s+vụ)?|"
+                r"nói\s+chuyện\s+với\s+nhân\s+viên|"
+                r"chuyển\s+(?:tôi|cuộc\s+trò\s+chuyện|trường\s+hợp|yêu\s+cầu|sang|cho|"
+                r"nhân\s+viên|(?:yêu\s+cầu|trường\s+hợp)?(?:\s+này)?\s*"
                 r"(?:cho|đến)\s+(?:bộ\s+phận(?:\s+(?:kỹ\s+thuật|bảo\s+hành))?|nhân\s+viên))|"
+                r"kết\s+nối\s+(?:tôi\s+)?với\s+(?:tổng\s+đài\s+viên|nhân\s+viên|kỹ\s+thuật)|"
+                r"gặp\s+(?:nhân\s+viên|kỹ\s+thuật|người\s+thật)|"
+                r"(?:được\s+)?gọi\s+lại|"
+                r"(?:nhờ\s+)?(?:người\s+phụ\s+trách|"
+                r"bộ\s+phận\s+(?:bảo\s+hành|kỹ\s+thuật)|"
+                r"nhân\s+viên(?:\s+bảo\s+hành|\s+kỹ\s+thuật)?|kỹ\s+thuật\s+viên)"
+                r"\s+(?:liên\s+hệ|gọi\s+lại|hỗ\s+trợ)|"
+                r"sắp\s+xếp\s+người\s+đến\s+nhà|nhân\s+viên\s+đến\s+kiểm\s+tra|"
                 r"(?:gặp|cần)\s+(?:nhân\s+viên|người\s+thật)|"
                 r"không\s+muốn\s+trao\s+đổi\s+với\s+chatbot|"
                 r"(?:nhân\s+viên|kỹ\s+thuật\s+viên|bên\s+kỹ\s+thuật|"
@@ -64,7 +110,7 @@ _INTENT_RULES: dict[IntentType, tuple[tuple[re.Pattern[str], float], ...]] = {
                 r"create\s+ticket)\b",
                 re.IGNORECASE | re.UNICODE,
             ),
-            0.96,
+            0.97,
         ),
     ),
     IntentType.OUT_OF_DOMAIN: (
@@ -111,7 +157,18 @@ _INTENT_RULES: dict[IntentType, tuple[tuple[re.Pattern[str], float], ...]] = {
     IntentType.TROUBLESHOOTING: (
         (
             re.compile(
-                r"\b(?:không\s+chạy|không\s+hoạt\s+động|không\s+xả|không\s+lạnh|"
+                r"\b(?:chạy\s+liên\s+tực\s+không\s+ngắt|màn\s+hình\s+không\s+hiển\s+thị|"
+                r"phát\s+ra\s+khói|bốc\s+khói|không\s+cấp\s+nước|"
+                r"không\s+chạy|không\s+hoạt\s+động|không\s+xả|không\s+lạnh|"
+                r"không\s+lên\s+nguồn|mất\s+nguồn|không\s+nóng|không\s+làm\s+mát|"
+                r"làm\s+lạnh\s+yếu|không\s+vắt|không\s+nhận\s+điều\s+khiển|"
+                r"mùi\s+khét|nóng\s+bất\s+thường|tiếng\s+bíp|lạch\s+cạch|rung\s+mạnh|"
+                r"dừng\s+đột\s+ngột|chạy\s+yếu|tái\s+diễn|vẫn\s+còn|vẫn\s+vậy|"
+                r"lại\s+xuất\s+hiện|tình\s+trạng\s+(?:cũ|này)|như\s+lần\s+trước|"
+                r"cách\s+cũ|xử\s+lý\s+(?:tiếp|sao|thế\s+nào)|"
+                r"kiểm\s+tra\s+(?:gì\s+trước|bộ\s+phận\s+nào)|bước\s+tiếp\s+theo|"
+                r"hoạt\s+động\s+lại|mã\s+đó\s+có\s+nghiêm\s+trọng|"
+                r"có\s+cần\s+gọi\s+kỹ\s+thuật\s+không|"
                 r"rò\s+nước|chảy\s+nước|kêu\s+to|rung\s+lắc|tiếng\s+ồn|tiếng\s+nước|"
                 r"phun\s+sương|quạt\s+dừng|xử\s+lý\s+sự\s+cố|khắc\s+phục|sự\s+cố|"
                 r"bị\s+gì|nguyên\s+nhân|tự\s+ngắt|tự\s+tắt|lúc\s+chạy\s+lúc\s+không|"
@@ -187,6 +244,12 @@ def classify_intent(  # noqa: C901
             scores[IntentType.MANUAL_USAGE] = max(
                 scores.get(IntentType.MANUAL_USAGE, 0.0), 0.90
             )
+
+    if _ACTION_NON_REQUEST_GUARD_RE.search(normalized_query):
+        scores.pop(IntentType.ACTION_REQUEST, None)
+    if _META_WRITING_OUT_OF_DOMAIN_RE.search(normalized_query):
+        scores.pop(IntentType.ACTION_REQUEST, None)
+        scores[IntentType.OUT_OF_DOMAIN] = 0.95
 
     if (
         _NEGATED_ERROR_RE.search(normalized_query)

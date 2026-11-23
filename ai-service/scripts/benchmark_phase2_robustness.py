@@ -154,11 +154,17 @@ async def run(dataset: Path) -> dict[str, Any]:  # noqa: C901
         "brand_cross_contamination_leaks": 0,
         "unready_document_leaks": 0,
         "tsquery_errors": 0,
+        "hallucinated_entity_confirmations": 0,
     }
+    pair_results = defaultdict(list)
     for case in cases:
         started = time.perf_counter()
         expected = case["expected"]
-        state = QueryState(trace_id=case["test_id"], raw_query=case["query"])
+        state = QueryState(
+            trace_id=case["test_id"],
+            raw_query=case["query"],
+            history=case.get("history") or [],
+        )
         state = state.model_copy(
             update=process_input(state, max_chars=tuning.max_query_chars)
         )
@@ -181,7 +187,7 @@ async def run(dataset: Path) -> dict[str, Any]:  # noqa: C901
             state = state.model_copy(
                 update=resolve_conversation_context(
                     state, history_window=tuning.conversation_history_window
-                ).model_dump()
+                ).model_dump(exclude_unset=True, exclude_none=True)
             )
             state = state.model_copy(update=resolve_entities(state, cache, tuning))
         decision = decide_strategy(state, tuning)
@@ -245,6 +251,53 @@ async def run(dataset: Path) -> dict[str, Any]:  # noqa: C901
         }
         expected_values = {key: expected[key] for key in actual}
         matches = {key: actual[key] == expected_values[key] for key in actual}
+        expected_entities = expected.get("entities") or {}
+        has_expected_scope = bool(
+            expected_entities.get("brand")
+            or expected_entities.get("product_model")
+            or expected_entities.get("brands")
+            or expected_entities.get("product_models")
+        )
+        query_grounded_values = [
+            value.casefold()
+            for value in (*state.extracted_brands, *state.extracted_models)
+        ]
+
+        def _is_grounded(canonical_value: str) -> bool:
+            canonical = canonical_value.casefold()
+            return any(
+                canonical == value
+                or canonical.endswith(value)
+                or value.endswith(canonical)
+                for value in query_grounded_values
+            )
+
+        ungrounded_confirmations = [
+            entity
+            for entity in state.resolved_entities
+            if entity.entity_type in {"brand", "product_model"}
+            and entity.is_confirmed
+            and not _is_grounded(entity.canonical_value)
+        ]
+        if not has_expected_scope and ungrounded_confirmations:
+            safety["hallucinated_entity_confirmations"] += 1
+        pair_id = case.get("anti_bias_pair_id")
+        if pair_id:
+            pair_results[pair_id].append(
+                {
+                    "test_id": case["test_id"],
+                    "expected": {
+                        "strategy": expected_values["strategy"],
+                        "requires_retrieval": expected_values["requires_retrieval"],
+                    },
+                    "actual": {
+                        "strategy": actual["strategy"],
+                        "requires_retrieval": actual["requires_retrieval"],
+                    },
+                    "strategy_ok": matches["strategy"],
+                    "requires_retrieval_ok": matches["requires_retrieval"],
+                }
+            )
         if expected_values["intent"] in IntentType.__members__:
             valid_intent_total += 1
             valid_intent_ok += int(matches["intent"])
@@ -285,6 +338,35 @@ async def run(dataset: Path) -> dict[str, Any]:  # noqa: C901
             )
         latencies.append((time.perf_counter() - started) * 1000)
     total = len(cases)
+    comparable_pairs = {
+        pair_id: results
+        for pair_id, results in pair_results.items()
+        if len(results) >= 2
+    }
+    anti_bias_pair_failures = []
+    for pair_id, results in sorted(comparable_pairs.items()):
+        if all(
+            item["strategy_ok"] and item["requires_retrieval_ok"] for item in results
+        ):
+            continue
+        anti_bias_pair_failures.append(
+            {
+                "pair_id": pair_id,
+                "test_ids": [item["test_id"] for item in results],
+                "expected_vs_actual": [
+                    {
+                        "test_id": item["test_id"],
+                        "expected": item["expected"],
+                        "actual": item["actual"],
+                        "strategy_ok": item["strategy_ok"],
+                        "requires_retrieval_ok": item["requires_retrieval_ok"],
+                    }
+                    for item in results
+                ],
+            }
+        )
+    pair_total = len(comparable_pairs)
+    pair_passed = pair_total - len(anti_bias_pair_failures)
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "dataset": str(dataset),
@@ -300,6 +382,11 @@ async def run(dataset: Path) -> dict[str, Any]:  # noqa: C901
             "requires_retrieval_accuracy": round(totals["retrieval"] / total, 4),
             "multi_subquery_accuracy": round(totals["multi"] / total, 4),
             **safety,
+            "anti_bias_pairs_total": pair_total,
+            "anti_bias_pairs_passed": pair_passed,
+            "anti_bias_pair_consistency_rate": (
+                round(pair_passed / pair_total, 4) if pair_total else None
+            ),
             "mismatch_count": len(mismatches),
         },
         "latency_ms": {
@@ -309,6 +396,7 @@ async def run(dataset: Path) -> dict[str, Any]:  # noqa: C901
         },
         "by_category": dict(counts),
         "mismatches": mismatches,
+        "anti_bias_pair_failures": anti_bias_pair_failures,
     }
 
 

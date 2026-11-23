@@ -14,12 +14,23 @@ from app.services.orchestration.state import (
 )
 
 
-def resolve_entities(
+def resolve_entities(  # noqa: C901
     state: QueryState,
     catalog_cache: DocumentCatalogCache,
     tuning: PipelineTuningSettings,
 ) -> dict[str, Any]:
     """Resolve brands, product models, and error codes against RAM catalog index."""
+    if state.is_prompt_injection:
+        return {
+            "resolved_entities": [],
+            "confidence": ConfidenceBreakdown(
+                intent_confidence=state.confidence.intent_confidence
+            ),
+            "requires_clarification": False,
+            "clarification_reason": None,
+            "clarification_candidates": [],
+        }
+
     index = catalog_cache.get_memory_index()
     resolved: list[EntityResolutionItem] = []
 

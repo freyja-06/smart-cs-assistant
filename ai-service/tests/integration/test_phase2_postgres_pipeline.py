@@ -174,7 +174,9 @@ async def test_phase2_postgres_pipeline_real_fixture():
             }
         )
         state = state.model_copy(
-            update=resolve_conversation_context(state, history_window=6).model_dump()
+            update=resolve_conversation_context(state, history_window=6).model_dump(
+                exclude_unset=True, exclude_none=True
+            )
         )
         state = state.model_copy(
             update=resolve_entities(

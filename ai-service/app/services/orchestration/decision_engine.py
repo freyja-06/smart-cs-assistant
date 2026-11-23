@@ -1,5 +1,7 @@
 """Deterministic 9-tier Decision Engine routing QueryState without LLM planning."""
 
+import re
+
 from app.config import PipelineTuningSettings
 from app.services.entity_resolution.alias_matcher import is_all_brands_query
 from app.services.orchestration.state import IntentType, QueryState, QueryStrategy
@@ -26,6 +28,29 @@ def _confirmed_entities(state: QueryState, entity_type: str) -> list[str]:
         for e in state.resolved_entities
         if e.entity_type == entity_type and e.is_confirmed and e.canonical_value
     ]
+
+
+_CONCRETE_ISSUE_RE = re.compile(
+    r"\b(?:không\s+xả|không\s+chạy|không\s+lạnh|không\s+nóng|"
+    r"không\s+làm\s+mát|làm\s+lạnh\s+yếu|không\s+hiển\s+thị|"
+    r"phát\s+ra\s+khói|bốc\s+khói|không\s+cấp\s+nước|"
+    r"chạy\s+liên\s+tục\s+không\s+ngắt|rò\s+điện|bị\s+chập|"
+    r"không\s+khởi\s+động|không\s+vắt|không\s+nhận|không\s+lên\s+nguồn|"
+    r"mất\s+nguồn|chảy\s+nước|rò\s+nước|rung|tiếng\s+(?:ồn|kêu)|"
+    r"tự\s+tắt|tự\s+ngắt|dừng\s+giữa\s+chu\s+trình|tái\s+diễn|"
+    r"báo\s+[a-z0-9]+|lỗi\s+[a-z0-9]+|hư|hỏng)\b",
+    re.IGNORECASE | re.UNICODE,
+)
+_GENERIC_ISSUE_RE = re.compile(
+    r"\b(?:bị\s+lỗi|có\s+vấn\s+đề|gặp\s+sự\s+cố)\b",
+    re.IGNORECASE | re.UNICODE,
+)
+
+
+def _has_concrete_issue_description(normalized_query: str) -> bool:
+    if not _CONCRETE_ISSUE_RE.search(normalized_query):
+        return False
+    return not _GENERIC_ISSUE_RE.fullmatch(normalized_query.strip())
 
 
 def _has_cross_doc_type_intents(state: QueryState) -> bool:
@@ -101,12 +126,13 @@ def decide_strategy(  # noqa: C901
                 has_multiple_sub_queries=False,
                 reason=state.clarification_reason or "action_requires_clarification",
             )
+        has_issue = _has_concrete_issue_description(state.normalized_query)
         if not (
-            models
-            or brands
-            or errors
-            or len(state.normalized_query.split()) >= 8
-            or state.history
+            ((models or brands or errors) and (has_issue or errors))
+            or (
+                has_issue
+                and (len(state.normalized_query.split()) >= 10 or state.history)
+            )
         ):
             return DecisionResult(
                 strategy=QueryStrategy.CLARIFICATION,

@@ -49,6 +49,37 @@ _COMMON_LOWER_STOPWORDS: frozenset[str] = frozenset(
     }
 )
 
+_QUOTED_EXAMPLE_RE = re.compile(
+    r"(?:“[^”]*”|‘[^’]*’|\"[^\"]*\"|'[^']*')",
+    re.UNICODE,
+)
+_HYPOTHETICAL_EXAMPLE_RE = re.compile(
+    r"[^,.;!?]{0,35}\b(?:chỉ\s+là\s+ví\s+dụ|trong\s+(?:câu\s+)?ví\s+dụ|"
+    r"đoạn\s+tôi\s+trích)\b[^,.;!?]{0,35}",
+    re.IGNORECASE | re.UNICODE,
+)
+_BRAND_CAPTURE_STOPWORDS: frozenset[str] = frozenset(
+    {
+        "và",
+        "hoặc",
+        "hay",
+        "nào",
+        "gì",
+        "đó",
+        "này",
+        "kia",
+        "của",
+        "là",
+        "có",
+        "không",
+        "khác",
+        "nên",
+        "từ",
+        "như",
+        "với",
+        "để",
+    }
+)
 _NEGATED_SEGMENT_RE = re.compile(
     r"(?:không\s+phải|đừng\s+tra(?:\s+mã\s+lỗi)?|không\s+báo\s+lỗi|"
     r"không\s+dùng|chứ\s+không\s+phải)\s+[^,.;!?]{1,45}",
@@ -57,7 +88,7 @@ _NEGATED_SEGMENT_RE = re.compile(
 
 _ERROR_ANCHOR_RE = re.compile(
     r"(?:mã(?:\s+(?:lỗi|sự\s+cố))?|báo(?:\s+lỗi)?|"
-    r"hiển\s+thị\s+(?:mã\s+)?lỗi|hiện(?:\s+(?:mã\s+)?lỗi)?|"
+    r"hiển\s+thị(?:\s+(?:mã\s+)?lỗi)?|hiện(?:\s+(?:mã\s+)?lỗi)?|"
     r"nhấp\s+nháy|nháy|nhay|cảnh\s+báo|lỗi|error\s+code|error|"
     r"tra\s+cứu(?:\s+ý\s+nghĩa)?(?:\s+của)?|ý\s+nghĩa\s+của|"
     r"liên\s+quan\s+đến)\s*[:\"'“”()]*\s*"
@@ -156,7 +187,9 @@ def extract_entities(  # noqa: C901
 ) -> ExtractedEntities:  # noqa: C901
     """Two-pass extractor: anchored error codes first, then non-overlapping models."""
     text = normalized_query or raw_query
-    active_text = _NEGATED_SEGMENT_RE.sub(" ", text)
+    active_text = _QUOTED_EXAMPLE_RE.sub(" ", text)
+    active_text = _HYPOTHETICAL_EXAMPLE_RE.sub(" ", active_text)
+    active_text = _NEGATED_SEGMENT_RE.sub(" ", active_text)
     error_codes: list[str] = []
     blocked_spans: list[tuple[int, int]] = []
 
@@ -202,10 +235,15 @@ def extract_entities(  # noqa: C901
             seen_brand_cf.add(cf)
             brands.append(token)
 
-    for match in _EXPLICIT_BRAND_PATTERN_RE.finditer(text):
+    for match in _EXPLICIT_BRAND_PATTERN_RE.finditer(active_text):
         raw_brand = match.group(1).strip()
         cf = raw_brand.casefold()
-        if cf and cf not in seen_brand_cf:
+        if (
+            cf
+            and len(cf) >= 2
+            and cf not in _BRAND_CAPTURE_STOPWORDS
+            and cf not in seen_brand_cf
+        ):
             seen_brand_cf.add(cf)
             brands.append(raw_brand)
 

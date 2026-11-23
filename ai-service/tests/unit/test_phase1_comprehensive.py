@@ -128,7 +128,9 @@ def _run_l1_l3(
     conv = resolve_conversation_context(
         state, history_window=cfg.conversation_history_window
     )
-    state = state.model_copy(update=conv.model_dump())
+    state = state.model_copy(
+        update=conv.model_dump(exclude_unset=True, exclude_none=True)
+    )
     return state.model_copy(update=resolve_entities(state, cache, cfg))
 
 

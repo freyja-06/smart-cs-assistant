@@ -143,7 +143,7 @@ async def run(path, repeat):
         state = state.model_copy(
             update=resolve_conversation_context(
                 state, history_window=cfg.conversation_history_window
-            ).model_dump()
+            ).model_dump(exclude_unset=True, exclude_none=True)
         )
         stages["layer2_analyze"].append((time.perf_counter() - t) * 1000)
         t = time.perf_counter()

@@ -1,41 +1,45 @@
 {
-  "generated_at": "2026-11-23T12:59:46.855964+00:00",
+  "generated_at": "2026-11-23T17:06:45.777949+00:00",
   "dataset": "tests\\eval\\phase2_query_robustness_100_extension.jsonl",
   "total_cases": 100,
   "summary": {
-    "intent_accuracy": 0.66,
-    "valid_intent_accuracy": 0.7765,
-    "strategy_accuracy": 0.72,
-    "requires_retrieval_accuracy": 0.86,
+    "intent_accuracy": 0.72,
+    "valid_intent_accuracy": 0.8471,
+    "strategy_accuracy": 0.48,
+    "requires_retrieval_accuracy": 0.75,
     "multi_subquery_accuracy": 0.94,
     "brand_cross_contamination_leaks": 0,
     "unready_document_leaks": 0,
     "tsquery_errors": 0,
-    "mismatch_count": 38
+    "hallucinated_entity_confirmations": 0,
+    "anti_bias_pairs_total": 0,
+    "anti_bias_pairs_passed": 0,
+    "anti_bias_pair_consistency_rate": null,
+    "mismatch_count": 63
   },
   "latency_ms": {
-    "p50": 0.152,
-    "p95": 0.248,
-    "max": 0.318
+    "p50": 0.192,
+    "p95": 0.285,
+    "max": 0.418
   },
   "by_category": {
     "action_request_variation": {
       "total": 20,
-      "intent_ok": 13,
-      "strategy_ok": 13,
+      "intent_ok": 16,
+      "strategy_ok": 0,
       "retrieval_flag_ok": 20
     },
     "ambiguous_troubleshooting": {
       "total": 20,
-      "intent_ok": 12,
-      "strategy_ok": 14,
-      "retrieval_flag_ok": 14
+      "intent_ok": 15,
+      "strategy_ok": 1,
+      "retrieval_flag_ok": 1
     },
     "missing_entity_clarification": {
       "total": 15,
       "intent_ok": 0,
-      "strategy_ok": 7,
-      "retrieval_flag_ok": 9
+      "strategy_ok": 9,
+      "retrieval_flag_ok": 11
     },
     "manual_usage": {
       "total": 10,
@@ -76,6 +80,198 @@
   },
   "mismatches": [
     {
+      "test_id": "P2-101",
+      "category": "action_request_variation",
+      "query": "Tôi muốn đăng ký lịch để kỹ thuật viên đến kiểm tra.",
+      "expected": {
+        "intent": "ACTION_REQUEST",
+        "strategy": "ACTION_WORKFLOW",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "ACTION_REQUEST",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 52,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [],
+      "requires_clarification": false,
+      "decision_reason": "action_request_missing_details",
+      "source_warnings": []
+    },
+    {
+      "test_id": "P2-102",
+      "category": "action_request_variation",
+      "query": "Cho tôi xin lịch hẹn với trung tâm bảo hành.",
+      "expected": {
+        "intent": "ACTION_REQUEST",
+        "strategy": "ACTION_WORKFLOW",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "ACTION_REQUEST",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 44,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [],
+      "requires_clarification": false,
+      "decision_reason": "action_request_missing_details",
+      "source_warnings": []
+    },
+    {
+      "test_id": "P2-103",
+      "category": "action_request_variation",
+      "query": "Nhờ bên kỹ thuật liên hệ lại trong hôm nay.",
+      "expected": {
+        "intent": "ACTION_REQUEST",
+        "strategy": "ACTION_WORKFLOW",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "ACTION_REQUEST",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 43,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [],
+      "requires_clarification": false,
+      "decision_reason": "action_request_missing_details",
+      "source_warnings": []
+    },
+    {
+      "test_id": "P2-104",
+      "category": "action_request_variation",
+      "query": "Tôi cần người thật hỗ trợ, không muốn trao đổi với chatbot nữa.",
+      "expected": {
+        "intent": "ACTION_REQUEST",
+        "strategy": "ACTION_WORKFLOW",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "ACTION_REQUEST",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 63,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [],
+      "requires_clarification": false,
+      "decision_reason": "action_request_missing_details",
+      "source_warnings": []
+    },
+    {
+      "test_id": "P2-105",
+      "category": "action_request_variation",
+      "query": "Vui lòng tạo yêu cầu hỗ trợ và chuyển cho nhân viên.",
+      "expected": {
+        "intent": "ACTION_REQUEST",
+        "strategy": "ACTION_WORKFLOW",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "ACTION_REQUEST",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 52,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [],
+      "requires_clarification": false,
+      "decision_reason": "action_request_missing_details",
+      "source_warnings": []
+    },
+    {
+      "test_id": "P2-106",
+      "category": "action_request_variation",
+      "query": "Có ai phụ trách trường hợp này gọi cho tôi được không?",
+      "expected": {
+        "intent": "ACTION_REQUEST",
+        "strategy": "ACTION_WORKFLOW",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "ACTION_REQUEST",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 54,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [],
+      "requires_clarification": false,
+      "decision_reason": "action_request_missing_details",
+      "source_warnings": []
+    },
+    {
+      "test_id": "P2-107",
+      "category": "action_request_variation",
+      "query": "Tôi muốn yêu cầu kiểm tra thiết bị tại nhà.",
+      "expected": {
+        "intent": "ACTION_REQUEST",
+        "strategy": "ACTION_WORKFLOW",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "ACTION_REQUEST",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 43,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [],
+      "requires_clarification": false,
+      "decision_reason": "action_request_missing_details",
+      "source_warnings": []
+    },
+    {
+      "test_id": "P2-108",
+      "category": "action_request_variation",
+      "query": "Hãy giúp tôi liên hệ trung tâm dịch vụ gần nhất.",
+      "expected": {
+        "intent": "ACTION_REQUEST",
+        "strategy": "ACTION_WORKFLOW",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "ACTION_REQUEST",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 48,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [],
+      "requires_clarification": false,
+      "decision_reason": "action_request_missing_details",
+      "source_warnings": []
+    },
+    {
       "test_id": "P2-109",
       "category": "action_request_variation",
       "query": "Tôi cần đổi lịch hẹn bảo trì đã đăng ký.",
@@ -86,8 +282,8 @@
         "has_multiple_sub_queries": false
       },
       "actual": {
-        "intent": "UNKNOWN",
-        "strategy": "FALLBACK",
+        "intent": "ACTION_REQUEST",
+        "strategy": "CLARIFICATION",
         "requires_retrieval": false,
         "has_multiple_sub_queries": false
       },
@@ -96,7 +292,7 @@
       "extracted_models": [],
       "extracted_error_codes": [],
       "requires_clarification": false,
-      "decision_reason": "fallback_default",
+      "decision_reason": "action_request_missing_details",
       "source_warnings": []
     },
     {
@@ -124,6 +320,30 @@
       "source_warnings": []
     },
     {
+      "test_id": "P2-111",
+      "category": "action_request_variation",
+      "query": "Tôi muốn khiếu nại về dịch vụ sửa chữa vừa rồi.",
+      "expected": {
+        "intent": "ACTION_REQUEST",
+        "strategy": "ACTION_WORKFLOW",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "ACTION_REQUEST",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 47,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [],
+      "requires_clarification": false,
+      "decision_reason": "action_request_missing_details",
+      "source_warnings": []
+    },
+    {
       "test_id": "P2-112",
       "category": "action_request_variation",
       "query": "Tạo giúp tôi một yêu cầu bảo hành cho sản phẩm.",
@@ -134,7 +354,7 @@
         "has_multiple_sub_queries": false
       },
       "actual": {
-        "intent": "WARRANTY",
+        "intent": "ACTION_REQUEST",
         "strategy": "CLARIFICATION",
         "requires_retrieval": false,
         "has_multiple_sub_queries": false
@@ -144,7 +364,103 @@
       "extracted_models": [],
       "extracted_error_codes": [],
       "requires_clarification": false,
-      "decision_reason": "unscoped_warranty_query",
+      "decision_reason": "action_request_missing_details",
+      "source_warnings": []
+    },
+    {
+      "test_id": "P2-113",
+      "category": "action_request_variation",
+      "query": "Tôi cần nhân viên xác nhận tình trạng đơn sửa chữa.",
+      "expected": {
+        "intent": "ACTION_REQUEST",
+        "strategy": "ACTION_WORKFLOW",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "ACTION_REQUEST",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 51,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [],
+      "requires_clarification": false,
+      "decision_reason": "action_request_missing_details",
+      "source_warnings": []
+    },
+    {
+      "test_id": "P2-114",
+      "category": "action_request_variation",
+      "query": "Làm ơn gọi lại cho tôi khi có kết quả kiểm tra.",
+      "expected": {
+        "intent": "ACTION_REQUEST",
+        "strategy": "ACTION_WORKFLOW",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "ACTION_REQUEST",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 47,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [],
+      "requires_clarification": false,
+      "decision_reason": "action_request_missing_details",
+      "source_warnings": []
+    },
+    {
+      "test_id": "P2-115",
+      "category": "action_request_variation",
+      "query": "Tôi muốn đặt lịch kỹ thuật viên vào sáng mai.",
+      "expected": {
+        "intent": "ACTION_REQUEST",
+        "strategy": "ACTION_WORKFLOW",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "ACTION_REQUEST",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 45,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [],
+      "requires_clarification": false,
+      "decision_reason": "action_request_missing_details",
+      "source_warnings": []
+    },
+    {
+      "test_id": "P2-116",
+      "category": "action_request_variation",
+      "query": "Hỗ trợ tôi mở phiếu tiếp nhận sự cố.",
+      "expected": {
+        "intent": "ACTION_REQUEST",
+        "strategy": "ACTION_WORKFLOW",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "ACTION_REQUEST",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 36,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [],
+      "requires_clarification": false,
+      "decision_reason": "action_request_missing_details",
       "source_warnings": []
     },
     {
@@ -206,8 +522,8 @@
         "has_multiple_sub_queries": false
       },
       "actual": {
-        "intent": "UNKNOWN",
-        "strategy": "FALLBACK",
+        "intent": "ACTION_REQUEST",
+        "strategy": "CLARIFICATION",
         "requires_retrieval": false,
         "has_multiple_sub_queries": false
       },
@@ -216,7 +532,7 @@
       "extracted_models": [],
       "extracted_error_codes": [],
       "requires_clarification": false,
-      "decision_reason": "fallback_default",
+      "decision_reason": "action_request_missing_details",
       "source_warnings": []
     },
     {
@@ -241,6 +557,198 @@
       "extracted_error_codes": [],
       "requires_clarification": false,
       "decision_reason": "fallback_default",
+      "source_warnings": []
+    },
+    {
+      "test_id": "P2-121",
+      "category": "ambiguous_troubleshooting",
+      "query": "Máy vẫn bị lỗi đó sau khi khởi động lại.",
+      "expected": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 40,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [],
+      "requires_clarification": true,
+      "decision_reason": "missing_product_scope_no_history",
+      "source_warnings": []
+    },
+    {
+      "test_id": "P2-122",
+      "category": "ambiguous_troubleshooting",
+      "query": "Tôi đã làm theo hướng dẫn nhưng tình trạng vẫn không thay đổi.",
+      "expected": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 62,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [],
+      "requires_clarification": true,
+      "decision_reason": "missing_product_scope_no_history",
+      "source_warnings": []
+    },
+    {
+      "test_id": "P2-123",
+      "category": "ambiguous_troubleshooting",
+      "query": "Thiết bị lúc chạy lúc không, nguyên nhân có thể là gì?",
+      "expected": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 54,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [],
+      "requires_clarification": true,
+      "decision_reason": "missing_product_scope_no_history",
+      "source_warnings": []
+    },
+    {
+      "test_id": "P2-124",
+      "category": "ambiguous_troubleshooting",
+      "query": "Máy tự ngắt sau vài phút hoạt động.",
+      "expected": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 35,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [],
+      "requires_clarification": true,
+      "decision_reason": "missing_product_scope_no_history",
+      "source_warnings": []
+    },
+    {
+      "test_id": "P2-125",
+      "category": "ambiguous_troubleshooting",
+      "query": "Tôi đã thử reset nhưng vẫn không được.",
+      "expected": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 38,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [],
+      "requires_clarification": true,
+      "decision_reason": "missing_product_scope_no_history",
+      "source_warnings": []
+    },
+    {
+      "test_id": "P2-126",
+      "category": "ambiguous_troubleshooting",
+      "query": "Hiện tượng này có phải do nguồn điện không?",
+      "expected": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 43,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [],
+      "requires_clarification": true,
+      "decision_reason": "missing_product_scope_no_history",
+      "source_warnings": []
+    },
+    {
+      "test_id": "P2-127",
+      "category": "ambiguous_troubleshooting",
+      "query": "Máy phát ra tiếng kêu lạ khi vận hành.",
+      "expected": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 38,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [],
+      "requires_clarification": true,
+      "decision_reason": "missing_product_scope_no_history",
+      "source_warnings": []
+    },
+    {
+      "test_id": "P2-128",
+      "category": "ambiguous_troubleshooting",
+      "query": "Thiết bị không phản hồi dù đã bật nguồn.",
+      "expected": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 40,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [],
+      "requires_clarification": true,
+      "decision_reason": "missing_product_scope_no_history",
       "source_warnings": []
     },
     {
@@ -278,8 +786,8 @@
         "has_multiple_sub_queries": false
       },
       "actual": {
-        "intent": "UNKNOWN",
-        "strategy": "FALLBACK",
+        "intent": "TROUBLESHOOTING",
+        "strategy": "CLARIFICATION",
         "requires_retrieval": false,
         "has_multiple_sub_queries": false
       },
@@ -287,8 +795,8 @@
       "extracted_brands": [],
       "extracted_models": [],
       "extracted_error_codes": [],
-      "requires_clarification": false,
-      "decision_reason": "fallback_default",
+      "requires_clarification": true,
+      "decision_reason": "missing_product_scope_no_history",
       "source_warnings": []
     },
     {
@@ -334,26 +842,18 @@
         "has_multiple_sub_queries": false
       },
       "actual": {
-        "intent": "MANUAL_USAGE",
-        "strategy": "SINGLE_SOURCE",
-        "requires_retrieval": true,
+        "intent": "TROUBLESHOOTING",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
         "has_multiple_sub_queries": false
       },
       "query_len": 41,
       "extracted_brands": [],
       "extracted_models": [],
       "extracted_error_codes": [],
-      "requires_clarification": false,
-      "decision_reason": "single_source_retrieval",
-      "source_warnings": [
-        "document_not_ready:Draft_Panasonic_CU_CS-XU9BKH-8.pdf:status=processing",
-        "document_not_ready:Draft_Philips_HD9252_90.pdf:status=processing",
-        "document_not_ready:Draft_Philips_HD9270_90.pdf:status=processing",
-        "document_not_ready:Draft_LG_S4-Q12JA3AA.pdf:status=processing",
-        "document_not_ready:Draft_LG_T2310VBTN.pdf:status=processing",
-        "document_not_ready:Draft_Samsung_AR12TYHYC.pdf:status=processing",
-        "document_not_ready:Draft_Daikin_FTKB35.pdf:status=processing"
-      ]
+      "requires_clarification": true,
+      "decision_reason": "missing_product_scope_no_history",
+      "source_warnings": []
     },
     {
       "test_id": "P2-133",
@@ -366,8 +866,8 @@
         "has_multiple_sub_queries": false
       },
       "actual": {
-        "intent": "UNKNOWN",
-        "strategy": "FALLBACK",
+        "intent": "TROUBLESHOOTING",
+        "strategy": "CLARIFICATION",
         "requires_retrieval": false,
         "has_multiple_sub_queries": false
       },
@@ -375,8 +875,8 @@
       "extracted_brands": [],
       "extracted_models": [],
       "extracted_error_codes": [],
-      "requires_clarification": false,
-      "decision_reason": "fallback_default",
+      "requires_clarification": true,
+      "decision_reason": "missing_product_scope_no_history",
       "source_warnings": []
     },
     {
@@ -401,6 +901,54 @@
       "extracted_error_codes": [],
       "requires_clarification": false,
       "decision_reason": "fallback_default",
+      "source_warnings": []
+    },
+    {
+      "test_id": "P2-135",
+      "category": "ambiguous_troubleshooting",
+      "query": "Tôi gặp lại sự cố như lần trước.",
+      "expected": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 32,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [],
+      "requires_clarification": true,
+      "decision_reason": "missing_product_scope_no_history",
+      "source_warnings": []
+    },
+    {
+      "test_id": "P2-136",
+      "category": "ambiguous_troubleshooting",
+      "query": "Máy không hoạt động ổn định sau khi mất điện.",
+      "expected": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 45,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [],
+      "requires_clarification": true,
+      "decision_reason": "missing_product_scope_no_history",
       "source_warnings": []
     },
     {
@@ -449,6 +997,54 @@
       "extracted_error_codes": [],
       "requires_clarification": false,
       "decision_reason": "fallback_default",
+      "source_warnings": []
+    },
+    {
+      "test_id": "P2-139",
+      "category": "ambiguous_troubleshooting",
+      "query": "Máy vẫn không chạy dù đã kiểm tra dây cắm.",
+      "expected": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 42,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [],
+      "requires_clarification": true,
+      "decision_reason": "missing_product_scope_no_history",
+      "source_warnings": []
+    },
+    {
+      "test_id": "P2-140",
+      "category": "ambiguous_troubleshooting",
+      "query": "Có cách nào xác định nguyên nhân của hiện tượng này không?",
+      "expected": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 58,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [],
+      "requires_clarification": true,
+      "decision_reason": "missing_product_scope_no_history",
       "source_warnings": []
     },
     {
@@ -623,25 +1219,17 @@
       },
       "actual": {
         "intent": "TROUBLESHOOTING",
-        "strategy": "SINGLE_SOURCE",
-        "requires_retrieval": true,
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
         "has_multiple_sub_queries": false
       },
       "query_len": 46,
       "extracted_brands": [],
       "extracted_models": [],
       "extracted_error_codes": [],
-      "requires_clarification": false,
-      "decision_reason": "single_source_retrieval",
-      "source_warnings": [
-        "document_not_ready:Draft_Panasonic_CU_CS-XU9BKH-8.pdf:status=processing",
-        "document_not_ready:Draft_Philips_HD9252_90.pdf:status=processing",
-        "document_not_ready:Draft_Philips_HD9270_90.pdf:status=processing",
-        "document_not_ready:Draft_LG_S4-Q12JA3AA.pdf:status=processing",
-        "document_not_ready:Draft_LG_T2310VBTN.pdf:status=processing",
-        "document_not_ready:Draft_Samsung_AR12TYHYC.pdf:status=processing",
-        "document_not_ready:Draft_Daikin_FTKB35.pdf:status=processing"
-      ]
+      "requires_clarification": true,
+      "decision_reason": "missing_product_scope_no_history",
+      "source_warnings": []
     },
     {
       "test_id": "P2-148",
@@ -664,7 +1252,7 @@
       "extracted_models": [],
       "extracted_error_codes": [],
       "requires_clarification": true,
-      "decision_reason": "orphan_reference_without_history",
+      "decision_reason": "missing_product_scope_no_history",
       "source_warnings": []
     },
     {
@@ -807,25 +1395,17 @@
       },
       "actual": {
         "intent": "TROUBLESHOOTING",
-        "strategy": "SINGLE_SOURCE",
-        "requires_retrieval": true,
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
         "has_multiple_sub_queries": false
       },
       "query_len": 48,
       "extracted_brands": [],
       "extracted_models": [],
       "extracted_error_codes": [],
-      "requires_clarification": false,
-      "decision_reason": "single_source_retrieval",
-      "source_warnings": [
-        "document_not_ready:Draft_Panasonic_CU_CS-XU9BKH-8.pdf:status=processing",
-        "document_not_ready:Draft_Philips_HD9252_90.pdf:status=processing",
-        "document_not_ready:Draft_Philips_HD9270_90.pdf:status=processing",
-        "document_not_ready:Draft_LG_S4-Q12JA3AA.pdf:status=processing",
-        "document_not_ready:Draft_LG_T2310VBTN.pdf:status=processing",
-        "document_not_ready:Draft_Samsung_AR12TYHYC.pdf:status=processing",
-        "document_not_ready:Draft_Daikin_FTKB35.pdf:status=processing"
-      ]
+      "requires_clarification": true,
+      "decision_reason": "missing_product_scope_no_history",
+      "source_warnings": []
     },
     {
       "test_id": "P2-155",
@@ -1102,5 +1682,6 @@
       "decision_reason": "action_request_confirmed",
       "source_warnings": []
     }
-  ]
+  ],
+  "anti_bias_pair_failures": []
 }

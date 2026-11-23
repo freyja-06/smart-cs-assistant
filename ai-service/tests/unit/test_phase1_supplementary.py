@@ -90,7 +90,7 @@ def _run(query: str, cache: DocumentCatalogCache, history=None, conversation_id=
     state = state.model_copy(
         update=resolve_conversation_context(
             state, history_window=tuning.conversation_history_window
-        ).model_dump()
+        ).model_dump(exclude_unset=True, exclude_none=True)
     )
     return state.model_copy(update=resolve_entities(state, cache, tuning))
 
