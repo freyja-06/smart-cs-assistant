@@ -25,3 +25,12 @@ it('does not execute HTML or allow javascript links', () => {
 it('handles a partial streaming Markdown fragment', () => {
   expect(render('Answer\n\n**Still typing').textContent).toContain('Still typing');
 });
+
+it('announces new tabs for web links and keeps local and email links in the current context', () => {
+  const element = render('[Web](https://example.com) [Local](/my-tickets) [Email](mailto:support@example.com)');
+  const web = element.querySelector('a[href="https://example.com"]');
+  expect(web?.getAttribute('target')).toBe('_blank');
+  expect(web?.textContent).toContain('mở tab mới');
+  expect(element.querySelector('a[href="/my-tickets"]')?.hasAttribute('target')).toBe(false);
+  expect(element.querySelector('a[href^="mailto:"]')?.hasAttribute('target')).toBe(false);
+});
