@@ -5,6 +5,10 @@ import re
 from app.config import PipelineTuningSettings
 from app.services.entity_resolution.alias_matcher import is_all_brands_query
 from app.services.orchestration.state import IntentType, QueryState, QueryStrategy
+from app.services.query_engine.query_normalizer import (
+    compile_folded_regex,
+    fold_query_text,
+)
 from pydantic import BaseModel
 
 _MANUAL_DOC_INTENTS = {
@@ -31,26 +35,38 @@ def _confirmed_entities(state: QueryState, entity_type: str) -> list[str]:
 
 
 _CONCRETE_ISSUE_RE = re.compile(
-    r"\b(?:không\s+xả|không\s+chạy|không\s+lạnh|không\s+nóng|"
-    r"không\s+làm\s+mát|làm\s+lạnh\s+yếu|không\s+hiển\s+thị|"
+    r"\b(?:không\s+xả|không\s+chạy|không\s+lạnh|không\s+làm\s+lạnh|"
+    r"không\s+nóng|"
+    r"không\s+làm\s+mát|làm\s+lạnh\s+yếu|nóng\s+bất\s+thường|"
+    r"không\s+hiển\s+thị|"
     r"phát\s+ra\s+khói|bốc\s+khói|không\s+cấp\s+nước|"
     r"chạy\s+liên\s+tục\s+không\s+ngắt|rò\s+điện|bị\s+chập|"
     r"không\s+khởi\s+động|không\s+vắt|không\s+nhận|không\s+lên\s+nguồn|"
     r"mất\s+nguồn|chảy\s+nước|rò\s+nước|rung|tiếng\s+(?:ồn|kêu)|"
     r"tự\s+tắt|tự\s+ngắt|dừng\s+giữa\s+chu\s+trình|tái\s+diễn|"
-    r"báo\s+[a-z0-9]+|lỗi\s+[a-z0-9]+|hư|hỏng)\b",
+    r"báo\s+(?=[a-z0-9]*\d)[a-z0-9]+|lỗi\s+(?=[a-z0-9]*\d)[a-z0-9]+|"
+    r"hư|hỏng)\b",
     re.IGNORECASE | re.UNICODE,
 )
 _GENERIC_ISSUE_RE = re.compile(
     r"\b(?:bị\s+lỗi|có\s+vấn\s+đề|gặp\s+sự\s+cố)\b",
     re.IGNORECASE | re.UNICODE,
 )
+_CONCRETE_ISSUE_RE_FOLDED = compile_folded_regex(_CONCRETE_ISSUE_RE)
+_GENERIC_ISSUE_RE_FOLDED = compile_folded_regex(_GENERIC_ISSUE_RE)
 
 
 def _has_concrete_issue_description(normalized_query: str) -> bool:
-    if not _CONCRETE_ISSUE_RE.search(normalized_query):
+    folded_query = fold_query_text(normalized_query)
+    if not (
+        _CONCRETE_ISSUE_RE.search(normalized_query)
+        or _CONCRETE_ISSUE_RE_FOLDED.search(folded_query)
+    ):
         return False
-    return not _GENERIC_ISSUE_RE.fullmatch(normalized_query.strip())
+    return not (
+        _GENERIC_ISSUE_RE.fullmatch(normalized_query.strip())
+        or _GENERIC_ISSUE_RE_FOLDED.fullmatch(folded_query.strip())
+    )
 
 
 def _has_cross_doc_type_intents(state: QueryState) -> bool:

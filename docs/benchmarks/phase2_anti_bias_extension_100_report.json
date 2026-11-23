@@ -1,26 +1,26 @@
 {
-  "generated_at": "2026-11-23T17:06:50.887935+00:00",
+  "generated_at": "2026-11-23T18:32:58.437725+00:00",
   "dataset": "tests\\eval\\phase2_anti_bias_extension_100.jsonl",
   "total_cases": 100,
   "summary": {
-    "intent_accuracy": 0.78,
-    "valid_intent_accuracy": 0.78,
+    "intent_accuracy": 0.81,
+    "valid_intent_accuracy": 0.81,
     "strategy_accuracy": 0.91,
-    "requires_retrieval_accuracy": 0.96,
+    "requires_retrieval_accuracy": 0.95,
     "multi_subquery_accuracy": 0.99,
     "brand_cross_contamination_leaks": 0,
     "unready_document_leaks": 0,
     "tsquery_errors": 0,
     "hallucinated_entity_confirmations": 0,
     "anti_bias_pairs_total": 2,
-    "anti_bias_pairs_passed": 2,
-    "anti_bias_pair_consistency_rate": 1.0,
-    "mismatch_count": 26
+    "anti_bias_pairs_passed": 1,
+    "anti_bias_pair_consistency_rate": 0.5,
+    "mismatch_count": 24
   },
   "latency_ms": {
-    "p50": 0.195,
-    "p95": 0.395,
-    "max": 0.636
+    "p50": 0.497,
+    "p95": 0.89,
+    "max": 0.989
   },
   "by_category": {
     "anti_bias_action_missing": {
@@ -43,8 +43,8 @@
     },
     "anti_bias_troubleshooting_no_history": {
       "total": 25,
-      "intent_ok": 15,
-      "strategy_ok": 23,
+      "intent_ok": 16,
+      "strategy_ok": 24,
       "retrieval_flag_ok": 24
     },
     "anti_bias_followup_with_history": {
@@ -55,9 +55,9 @@
     },
     "anti_bias_entity_scope_boundary": {
       "total": 5,
-      "intent_ok": 3,
-      "strategy_ok": 5,
-      "retrieval_flag_ok": 5
+      "intent_ok": 5,
+      "strategy_ok": 4,
+      "retrieval_flag_ok": 4
     }
   },
   "mismatches": [
@@ -131,7 +131,7 @@
         "has_multiple_sub_queries": false
       },
       "actual": {
-        "intent": "MANUAL_USAGE",
+        "intent": "COMPARISON",
         "strategy": "CLARIFICATION",
         "requires_retrieval": false,
         "has_multiple_sub_queries": false
@@ -316,30 +316,6 @@
         "document_not_ready:Draft_Samsung_AR12TYHYC.pdf:status=processing",
         "document_not_ready:Draft_Daikin_FTKB35.pdf:status=processing"
       ]
-    },
-    {
-      "test_id": "P2-370",
-      "category": "anti_bias_troubleshooting_no_history",
-      "query": "Máy lọc nước chạy liên tục không ngắt.",
-      "expected": {
-        "intent": "TROUBLESHOOTING",
-        "strategy": "CLARIFICATION",
-        "requires_retrieval": false,
-        "has_multiple_sub_queries": false
-      },
-      "actual": {
-        "intent": "UNKNOWN",
-        "strategy": "FALLBACK",
-        "requires_retrieval": false,
-        "has_multiple_sub_queries": false
-      },
-      "query_len": 38,
-      "extracted_brands": [],
-      "extracted_models": [],
-      "extracted_error_codes": [],
-      "requires_clarification": false,
-      "decision_reason": "fallback_default",
-      "source_warnings": []
     },
     {
       "test_id": "P2-371",
@@ -589,9 +565,7 @@
       ],
       "requires_clarification": false,
       "decision_reason": "single_source_retrieval",
-      "source_warnings": [
-        "no_warranty_policy_document_for_scope"
-      ]
+      "source_warnings": []
     },
     {
       "test_id": "P2-385",
@@ -653,9 +627,7 @@
       ],
       "requires_clarification": false,
       "decision_reason": "multi_source_required",
-      "source_warnings": [
-        "no_warranty_policy_document_for_scope"
-      ]
+      "source_warnings": []
     },
     {
       "test_id": "P2-391",
@@ -778,49 +750,65 @@
         "has_multiple_sub_queries": false
       },
       "actual": {
-        "intent": "TROUBLESHOOTING",
-        "strategy": "CLARIFICATION",
-        "requires_retrieval": false,
-        "has_multiple_sub_queries": false
-      },
-      "query_len": 33,
-      "extracted_brands": [],
-      "extracted_models": [],
-      "extracted_error_codes": [],
-      "requires_clarification": true,
-      "decision_reason": "missing_product_scope_no_history",
-      "source_warnings": []
-    },
-    {
-      "test_id": "P2-397",
-      "category": "anti_bias_entity_scope_boundary",
-      "query": "Máy báo mã E5, nguyên nhân là gì?",
-      "expected": {
         "intent": "ERROR_CODE_LOOKUP",
         "strategy": "SINGLE_SOURCE",
         "requires_retrieval": true,
         "has_multiple_sub_queries": false
       },
-      "actual": {
-        "intent": "TROUBLESHOOTING",
-        "strategy": "SINGLE_SOURCE",
-        "requires_retrieval": true,
-        "has_multiple_sub_queries": false
-      },
       "query_len": 33,
-      "extracted_brands": [
-        "Panasonic"
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [
+        "E5"
       ],
-      "extracted_models": [
-        "CS-XU9BKH-8"
-      ],
-      "extracted_error_codes": [],
       "requires_clarification": false,
       "decision_reason": "single_source_retrieval",
       "source_warnings": [
-        "document_not_ready:Draft_Panasonic_CU_CS-XU9BKH-8.pdf:status=processing"
+        "document_not_ready:Draft_Panasonic_CU_CS-XU9BKH-8.pdf:status=processing",
+        "document_not_ready:Draft_Philips_HD9252_90.pdf:status=processing",
+        "document_not_ready:Draft_Philips_HD9270_90.pdf:status=processing",
+        "document_not_ready:Draft_LG_S4-Q12JA3AA.pdf:status=processing",
+        "document_not_ready:Draft_LG_T2310VBTN.pdf:status=processing",
+        "document_not_ready:Draft_Samsung_AR12TYHYC.pdf:status=processing",
+        "document_not_ready:Draft_Daikin_FTKB35.pdf:status=processing"
       ]
     }
   ],
-  "anti_bias_pair_failures": []
+  "anti_bias_pair_failures": [
+    {
+      "pair_id": "PAIR-ENTITY-01",
+      "test_ids": [
+        "P2-396",
+        "P2-397"
+      ],
+      "expected_vs_actual": [
+        {
+          "test_id": "P2-396",
+          "expected": {
+            "strategy": "CLARIFICATION",
+            "requires_retrieval": false
+          },
+          "actual": {
+            "strategy": "SINGLE_SOURCE",
+            "requires_retrieval": true
+          },
+          "strategy_ok": false,
+          "requires_retrieval_ok": false
+        },
+        {
+          "test_id": "P2-397",
+          "expected": {
+            "strategy": "SINGLE_SOURCE",
+            "requires_retrieval": true
+          },
+          "actual": {
+            "strategy": "SINGLE_SOURCE",
+            "requires_retrieval": true
+          },
+          "strategy_ok": true,
+          "requires_retrieval_ok": true
+        }
+      ]
+    }
+  ]
 }

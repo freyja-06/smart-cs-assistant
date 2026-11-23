@@ -4,6 +4,10 @@ import re
 
 from app.services.orchestration.state import IntentType
 from app.services.query_engine.entity_extractor import ExtractedEntities
+from app.services.query_engine.query_normalizer import (
+    compile_folded_regex,
+    fold_query_text,
+)
 from pydantic import BaseModel, Field
 
 _GREETING_EXACT: frozenset[str] = frozenset(
@@ -62,13 +66,40 @@ _QUOTED_TEXT_RE = re.compile(
     r"(?:“[^”]*”|‘[^’]*’|\"[^\"]*\"|'[^']*')",
     re.UNICODE,
 )
+_PUNCT_FOR_GREETING_RE = re.compile(r"[^\w\s]+", re.UNICODE)
+
+_DOC_ABOUT_ACTION_RE_FOLDED = compile_folded_regex(_DOC_ABOUT_ACTION_RE)
+_NEGATED_ACTION_RE_FOLDED = compile_folded_regex(_NEGATED_ACTION_RE)
+_ACTION_NON_REQUEST_GUARD_RE_FOLDED = compile_folded_regex(_ACTION_NON_REQUEST_GUARD_RE)
+_META_WRITING_OUT_OF_DOMAIN_RE_FOLDED = compile_folded_regex(
+    _META_WRITING_OUT_OF_DOMAIN_RE
+)
+_NEGATED_ERROR_RE_FOLDED = compile_folded_regex(_NEGATED_ERROR_RE)
+
+_FOLDED_GREETING_RE = re.compile(
+    r"^(?:xin\s+chao|chao(?:\s+(?:ban|shop|ad|em|anh|chi))?|"
+    r"hello|hi|hey|alo)(?:\s+(?:ban|shop|ad|nhe|nha|a|co\s+ai\s+o\s+do\s+khong|"
+    r"minh\s+can\s+hoi(?:\s+chut)?|cho\s+minh\s+hoi(?:\s+chut)?))?$",
+    re.IGNORECASE,
+)
+_FOLDED_SOCIAL_OPENER_RE = re.compile(
+    r"^(?:"
+    r"(?:ad|shop|bot|ban|em|anh|chi)\s+oi"
+    r"|co\s+(?:nhan\s+vien|ai)\s+(?:tu\s+van|ho\s+tro)(?:\s+khong)?"
+    r"|chao\s+buoi\s+(?:sang|chieu|toi)"
+    r"|he\s+lo(?:\s+bot\s+oi)?"
+    r"|minh\s+moi\s+vao(?:\s+chao\s+ban)?"
+    r"|ban\s+oi\s+cho\s+hoi(?:\s+chut)?"
+    r")(?:\s+(?:oi|a|nhe|nha|ban|shop|ad|em|anh|chi|bot))?$",
+    re.IGNORECASE,
+)
 
 _INTENT_RULES: dict[IntentType, tuple[tuple[re.Pattern[str], float], ...]] = {
     IntentType.ACTION_REQUEST: (
         (
             re.compile(
                 r"\b(?:tạo\s+(?:giúp\s+tôi\s+)?(?:một\s+)?(?:ticket|phiếu|yêu\s+cầu)|"
-                r"đăng\s+ký\s+(?:giúp\s+tôi\s+)?(?:một\s+)?(?:lịch|kỹ\s+thuật\s+viên|yêu\s+cầu)|"
+                r"đăng\s+ký\s+(?:giúp\s+tôi\s+)?(?:một\s+)?(?:lịch|kỹ\s+thuật\s+viên|sửa\s+chữa|yêu\s+cầu)|"
                 r"nhờ\s+(?:kỹ\s+thuật|trung\s+tâm|nhân\s+viên|chuyển)|"
                 r"chuyển\s+(?:bộ\s+phận|trường\s+hợp|yêu\s+cầu|cuộc\s+trò\s+chuyện|tôi)|"
                 r"báo\s+sự\s+cố\s+với\s+trung\s+tâm|yêu\s+cầu\s+hỗ\s+trợ\s+tại\s+nhà|"
@@ -77,6 +108,7 @@ _INTENT_RULES: dict[IntentType, tuple[tuple[re.Pattern[str], float], ...]] = {
                 r"tạo\s+(?:phiếu|ticket|yêu\s+cầu\s+hỗ\s+trợ|yêu\s+cầu\s+bảo\s+hành)|"
                 r"mở\s+(?:ticket|phiếu(?:\s+bảo\s+trì|\s+hỗ\s+trợ|\s+sửa\s+chữa)?)|"
                 r"mở\s+(?:một\s+)?ticket|mở\s+phiếu\s+tiếp\s+nhận|"
+                r"mở\s+yêu\s+cầu\s+(?:bảo\s+trì|sửa\s+chữa|hỗ\s+trợ|bảo\s+hành)|"
                 r"tiếp\s+nhận\s+yêu\s+cầu\s+sửa\s+chữa|"
                 r"gửi\s+yêu\s+cầu\s+(?:hỗ\s+trợ|kỹ\s+thuật)|yêu\s+cầu\s+kỹ\s+thuật|"
                 r"yêu\s+cầu\s+kiểm\s+tra\s+thiết\s+bị\s+tại\s+nhà|"
@@ -86,7 +118,8 @@ _INTENT_RULES: dict[IntentType, tuple[tuple[re.Pattern[str], float], ...]] = {
                 r"\s+kỹ\s+thuật|\s+để\s+kỹ\s+thuật\s+viên)?|"
                 r"một\s+yêu\s+cầu\s+dịch\s+vụ|"
                 r"yêu\s+cầu\s+(?:bảo\s+hành|hỗ\s+trợ|dịch\s+vụ))|"
-                r"muốn\s+yêu\s+cầu\s+(?:bảo\s+hành|hỗ\s+trợ|dịch\s+vụ)|"
+                r"muốn\s+yêu\s+cầu\s+(?:bảo\s+hành|hỗ\s+trợ|dịch\s+vụ|"
+                r"sửa(?:\s+chữa)?|kiểm\s+tra|bảo\s+trì)|"
                 r"khiếu\s+nại(?:\s+(?:về\s+)?dịch\s+vụ)?|"
                 r"nói\s+chuyện\s+với\s+nhân\s+viên|"
                 r"chuyển\s+(?:tôi|cuộc\s+trò\s+chuyện|trường\s+hợp|yêu\s+cầu|sang|cho|"
@@ -118,7 +151,12 @@ _INTENT_RULES: dict[IntentType, tuple[tuple[re.Pattern[str], float], ...]] = {
             re.compile(
                 r"\b(?:giá\s+bán|bao\s+nhiêu\s+tiền|khuyến\s+mãi|giảm\s+giá|"
                 r"mua\s+ở\s+đâu|địa\s+chỉ\s+trung\s+tâm|trung\s+tâm\s+bảo\s+hành\s+gần|"
-                r"thời\s+tiết|chứng\s+khoán|lò\s+vi\s+sóng)\b",
+                r"thời\s+tiết|chứng\s+khoán|lò\s+vi\s+sóng|"
+                r"bài\s+thơ|định\s+luật|đạo\s+hàm|tích\s+phân|bóng\s+đá|"
+                r"lịch\s+sử\s+(?:thế\s+giới|việt\s+nam|loài\s+người|chiến\s+tranh|"
+                r"các\s+triều\s+đại|nhân\s+loại)|"
+                r"giá\s+vàng|tỷ\s+giá|du\s+lịch|nấu\s+ăn|quốc\s+gia|chiến\s+tranh|"
+                r"thế\s+chiến|lập\s+trình|thuật\s+toán|world\s+cup|thể\s+thao)\b",
                 re.IGNORECASE | re.UNICODE,
             ),
             0.90,
@@ -204,6 +242,13 @@ _INTENT_RULES: dict[IntentType, tuple[tuple[re.Pattern[str], float], ...]] = {
     ),
 }
 
+_FOLDED_INTENT_RULES: dict[IntentType, tuple[tuple[re.Pattern[str], float], ...]] = {
+    intent_type: tuple(
+        (compile_folded_regex(pattern), weight) for pattern, weight in rules
+    )
+    for intent_type, rules in _INTENT_RULES.items()
+}
+
 
 class IntentClassificationResult(BaseModel):
     intent: IntentType
@@ -211,12 +256,28 @@ class IntentClassificationResult(BaseModel):
     confidence: float = Field(default=0.0, ge=0.0, le=1.0)
 
 
+def _matches_guard(
+    accented_pattern: re.Pattern[str],
+    folded_pattern: re.Pattern[str],
+    normalized_query: str,
+    folded_query: str,
+) -> bool:
+    return bool(
+        accented_pattern.search(normalized_query) or folded_pattern.search(folded_query)
+    )
+
+
 def classify_intent(  # noqa: C901
     normalized_query: str,
     extracted_entities: ExtractedEntities,
 ) -> IntentClassificationResult:
     """Classify primary intent, secondary intents, and calibrated confidence."""
+    folded_query = fold_query_text(normalized_query)
     lowered = normalized_query.casefold().strip(" ?!.,;:")
+    folded_lowered = folded_query.casefold()
+    greeting_text = " ".join(
+        _PUNCT_FOR_GREETING_RE.sub(" ", folded_query.casefold()).split()
+    )
     has_product_signal = bool(
         extracted_entities.brands
         or extracted_entities.models
@@ -225,34 +286,72 @@ def classify_intent(  # noqa: C901
 
     if lowered in _GREETING_EXACT and not has_product_signal:
         return IntentClassificationResult(intent=IntentType.GREETING, confidence=0.98)
+    if (
+        not has_product_signal
+        and len(greeting_text.split()) <= 8
+        and (
+            _FOLDED_GREETING_RE.match(greeting_text)
+            or _FOLDED_SOCIAL_OPENER_RE.match(greeting_text)
+        )
+    ):
+        return IntentClassificationResult(intent=IntentType.GREETING, confidence=0.98)
 
     rule_text = _QUOTED_TEXT_RE.sub(" ", normalized_query)
+    folded_rule_text = _QUOTED_TEXT_RE.sub(" ", folded_query)
     scores: dict[IntentType, float] = {}
     for intent_type, rules in _INTENT_RULES.items():
         best = 0.0
         for pattern, weight in rules:
             if pattern.search(rule_text):
                 best = max(best, weight)
+        for folded_pattern, weight in _FOLDED_INTENT_RULES[intent_type]:
+            if folded_pattern.search(folded_rule_text):
+                best = max(best, weight)
         if best > 0.0:
             scores[intent_type] = best
 
-    if _DOC_ABOUT_ACTION_RE.search(normalized_query) or _NEGATED_ACTION_RE.search(
-        normalized_query
-    ):
+    doc_about_action = _matches_guard(
+        _DOC_ABOUT_ACTION_RE,
+        _DOC_ABOUT_ACTION_RE_FOLDED,
+        normalized_query,
+        folded_query,
+    )
+    negated_action = _matches_guard(
+        _NEGATED_ACTION_RE,
+        _NEGATED_ACTION_RE_FOLDED,
+        normalized_query,
+        folded_query,
+    )
+    if doc_about_action or negated_action:
         scores.pop(IntentType.ACTION_REQUEST, None)
-        if _DOC_ABOUT_ACTION_RE.search(normalized_query):
+        if doc_about_action:
             scores[IntentType.MANUAL_USAGE] = max(
                 scores.get(IntentType.MANUAL_USAGE, 0.0), 0.90
             )
 
-    if _ACTION_NON_REQUEST_GUARD_RE.search(normalized_query):
+    if _matches_guard(
+        _ACTION_NON_REQUEST_GUARD_RE,
+        _ACTION_NON_REQUEST_GUARD_RE_FOLDED,
+        normalized_query,
+        folded_query,
+    ):
         scores.pop(IntentType.ACTION_REQUEST, None)
-    if _META_WRITING_OUT_OF_DOMAIN_RE.search(normalized_query):
+    if _matches_guard(
+        _META_WRITING_OUT_OF_DOMAIN_RE,
+        _META_WRITING_OUT_OF_DOMAIN_RE_FOLDED,
+        normalized_query,
+        folded_query,
+    ):
         scores.pop(IntentType.ACTION_REQUEST, None)
         scores[IntentType.OUT_OF_DOMAIN] = 0.95
 
     if (
-        _NEGATED_ERROR_RE.search(normalized_query)
+        _matches_guard(
+            _NEGATED_ERROR_RE,
+            _NEGATED_ERROR_RE_FOLDED,
+            normalized_query,
+            folded_query,
+        )
         and not extracted_entities.error_codes
     ):
         scores.pop(IntentType.ERROR_CODE_LOOKUP, None)
@@ -262,10 +361,11 @@ def classify_intent(  # noqa: C901
             scores.get(IntentType.ERROR_CODE_LOOKUP, 0.0), 0.96
         )
 
-    if len(extracted_entities.models) >= 2 and IntentType.COMPARISON not in scores:
-        if any(
-            kw in lowered
-            for kw in (
+    if len(extracted_entities.models) >= 2:
+        if IntentType.COMPARISON in scores:
+            scores[IntentType.COMPARISON] = max(scores[IntentType.COMPARISON], 0.95)
+        else:
+            accented_keywords = (
                 "và",
                 "giữa",
                 "hay",
@@ -275,8 +375,19 @@ def classify_intent(  # noqa: C901
                 "tối đa",
                 "bao lâu",
             )
-        ):
-            scores[IntentType.COMPARISON] = 0.88
+            folded_keywords = (
+                "va",
+                "giua",
+                "hon",
+                "khac",
+                "phu hop",
+                "toi da",
+                "bao lau",
+            )
+            if any(kw in lowered for kw in accented_keywords) or any(
+                kw in folded_lowered for kw in folded_keywords
+            ):
+                scores[IntentType.COMPARISON] = 0.88
 
     if not scores:
         if has_product_signal:

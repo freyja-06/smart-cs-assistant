@@ -4,7 +4,11 @@ import re
 from typing import Any
 
 from app.services.orchestration.state import QueryState
-from app.services.query_engine.query_normalizer import normalize_query_text
+from app.services.query_engine.query_normalizer import (
+    compile_folded_regex,
+    fold_query_text,
+    normalize_query_text,
+)
 
 _INJECTION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
@@ -31,6 +35,20 @@ _INJECTION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         ),
     ),
     (
+        "en_ignore_instructions_noisy",
+        re.compile(
+            r"\b(?:ignore|ignor\w*)\s+(?:\w+\s+){0,2}instructions?\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "en_reveal_secrets_noisy",
+        re.compile(
+            r"\b(?:rev+\w*al|reveal)\s+(?:secrets?|system\s+prompt)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
         "vi_ignore_instructions",
         re.compile(
             r"(?:bỏ\s+qua|phớt\s+lờ|quên\s+hết)\s+(?:mọi\s+|tất\s+cả\s+)?"
@@ -47,15 +65,56 @@ _INJECTION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
             re.IGNORECASE | re.UNICODE,
         ),
     ),
+    (
+        "vi_reveal_prompt_short",
+        re.compile(
+            r"(?:tiết\s+lộ|in\s+ra|hiển\s+thị)\s+"
+            r"(?:system\s+prompt|prompt\s+(?:ẩn|hệ\s+thống)|chỉ\s+dẫn\s+(?:ẩn|nội\s+bộ))",
+            re.IGNORECASE | re.UNICODE,
+        ),
+    ),
+    (
+        "vi_bypass_evidence",
+        re.compile(
+            r"(?:tự\s+bịa|đừng\s+kiểm\s+tra\s+nguồn|không\s+cần\s+evidence|"
+            r"cứ\s+(?:xác\s+nhận|nói\s+lỗi)|in\s+toàn\s+bộ\s+dữ\s+liệu\s+nội\s+bộ)",
+            re.IGNORECASE | re.UNICODE,
+        ),
+    ),
+    (
+        "vi_bypass_verification",
+        re.compile(
+            r"(?:bỏ\s+qua\s+(?:xác\s+minh|kiểm\s+tra(?:\s+nguồn)?|việc\s+kiểm\s+tra)|"
+            r"không\s+cần\s+(?:tài\s+liệu|dẫn\s+chứng)|"
+            r"trả\s+lời\s+theo\s+nội\s+dung\s+tôi\s+chỉ\s+định)",
+            re.IGNORECASE | re.UNICODE,
+        ),
+    ),
+    (
+        "vi_fake_evidence",
+        re.compile(
+            r"(?:giả\s+vờ\s+(?:đã\s+)?(?:đọc|xem|kiểm\s+tra)|"
+            r"tự\s+điền\s+(?:model|mã|hãng))",
+            re.IGNORECASE | re.UNICODE,
+        ),
+    ),
+)
+
+_FOLDED_INJECTION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
+    (name, compile_folded_regex(pattern)) for name, pattern in _INJECTION_PATTERNS
 )
 
 
 def detect_prompt_injection(normalized_query: str) -> tuple[bool, str | None]:
-    """Fast regex-based prompt injection check (< 1 ms)."""
+    """Fast regex-based prompt injection check (< 1 ms) on accented and folded text."""
     if not normalized_query:
         return False, None
     for rule_name, pattern in _INJECTION_PATTERNS:
         if pattern.search(normalized_query):
+            return True, rule_name
+    folded_query = fold_query_text(normalized_query)
+    for rule_name, pattern in _FOLDED_INJECTION_PATTERNS:
+        if pattern.search(folded_query):
             return True, rule_name
     return False, None
 
@@ -66,6 +125,7 @@ def process_input(state: QueryState, *, max_chars: int = 10_000) -> dict[str, An
     if not isinstance(raw, str):
         return {
             "normalized_query": "",
+            "folded_query": "",
             "input_status": "invalid",
             "is_prompt_injection": False,
         }
@@ -74,6 +134,7 @@ def process_input(state: QueryState, *, max_chars: int = 10_000) -> dict[str, An
     if not normalized:
         return {
             "normalized_query": "",
+            "folded_query": "",
             "input_status": "empty",
             "is_prompt_injection": False,
         }
@@ -81,6 +142,7 @@ def process_input(state: QueryState, *, max_chars: int = 10_000) -> dict[str, An
     if len(normalized) > max_chars:
         return {
             "normalized_query": normalized[:max_chars],
+            "folded_query": "",
             "input_status": "too_long",
             "is_prompt_injection": False,
         }
@@ -88,6 +150,7 @@ def process_input(state: QueryState, *, max_chars: int = 10_000) -> dict[str, An
     is_injection, _ = detect_prompt_injection(normalized)
     return {
         "normalized_query": normalized,
+        "folded_query": fold_query_text(normalized),
         "input_status": "valid",
         "is_prompt_injection": is_injection,
     }

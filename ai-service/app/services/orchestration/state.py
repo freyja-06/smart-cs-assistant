@@ -179,6 +179,7 @@ class QueryState(BaseModel):
 
     raw_query: str
     normalized_query: str = ""
+    folded_query: str = ""
     history: list[dict[str, Any]] = Field(default_factory=list)
     explicit_product_model: str | None = None
     input_status: Literal["valid", "empty", "too_long", "invalid"] = "valid"

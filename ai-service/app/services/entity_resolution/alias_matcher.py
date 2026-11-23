@@ -5,6 +5,7 @@ from typing import Literal
 
 from app.services.document_catalog import CatalogMemoryIndex
 from app.services.orchestration.state import EntityResolutionItem
+from app.services.query_engine.query_normalizer import strip_vietnamese_diacritics
 
 DEFAULT_BRAND_ALIASES: dict[str, str] = {
     "asus": "ASUS",
@@ -27,6 +28,9 @@ ALL_BRANDS_MARKERS: tuple[str, ...] = (
     "mọi hãng",
     "mọi thương hiệu",
 )
+_ALL_BRANDS_MARKERS_FOLDED: tuple[str, ...] = tuple(
+    strip_vietnamese_diacritics(marker) for marker in ALL_BRANDS_MARKERS
+)
 
 
 def normalize_brand(query: str) -> str | None:
@@ -38,10 +42,14 @@ def normalize_brand(query: str) -> str | None:
 
 def is_all_brands_query(query: str) -> bool:
     normalized = " ".join(query.casefold().split())
-    if not any(marker in normalized for marker in ALL_BRANDS_MARKERS):
+    folded = strip_vietnamese_diacritics(normalized)
+    markers = (*ALL_BRANDS_MARKERS, *_ALL_BRANDS_MARKERS_FOLDED)
+    if not any(marker in normalized or marker in folded for marker in markers):
         return False
-    if normalize_brand(query) and not any(
-        marker in normalized for marker in ("tất cả", "mọi")
+    brand = normalize_brand(query) or normalize_brand(folded)
+    if brand and not any(
+        marker in normalized or marker in folded
+        for marker in ("tất cả", "mọi", "tat ca", "moi")
     ):
         return False
     return True

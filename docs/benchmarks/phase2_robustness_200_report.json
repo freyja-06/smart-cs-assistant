@@ -1,13 +1,13 @@
 {
-  "generated_at": "2026-11-23T17:06:43.612336+00:00",
+  "generated_at": "2026-11-23T18:32:58.494014+00:00",
   "dataset": "tests\\eval\\phase2_query_robustness_200.jsonl",
   "total_cases": 200,
   "summary": {
-    "intent_accuracy": 0.835,
-    "valid_intent_accuracy": 0.835,
-    "strategy_accuracy": 0.785,
+    "intent_accuracy": 0.885,
+    "valid_intent_accuracy": 0.885,
+    "strategy_accuracy": 0.835,
     "requires_retrieval_accuracy": 0.93,
-    "multi_subquery_accuracy": 0.995,
+    "multi_subquery_accuracy": 1.0,
     "brand_cross_contamination_leaks": 0,
     "unready_document_leaks": 0,
     "tsquery_errors": 0,
@@ -15,12 +15,12 @@
     "anti_bias_pairs_total": 0,
     "anti_bias_pairs_passed": 0,
     "anti_bias_pair_consistency_rate": null,
-    "mismatch_count": 51
+    "mismatch_count": 41
   },
   "latency_ms": {
-    "p50": 0.203,
-    "p95": 0.266,
-    "max": 4.171
+    "p50": 0.513,
+    "p95": 0.705,
+    "max": 16.383
   },
   "by_category": {
     "error_code_troubleshooting": {
@@ -67,14 +67,14 @@
     },
     "pure_greeting": {
       "total": 15,
-      "intent_ok": 4,
-      "strategy_ok": 4,
+      "intent_ok": 6,
+      "strategy_ok": 6,
       "retrieval_flag_ok": 15
     },
     "out_of_domain": {
       "total": 10,
-      "intent_ok": 1,
-      "strategy_ok": 1,
+      "intent_ok": 8,
+      "strategy_ok": 8,
       "retrieval_flag_ok": 9
     },
     "ambiguous_or_unscoped": {
@@ -85,8 +85,8 @@
     },
     "decision_boundary": {
       "total": 10,
-      "intent_ok": 7,
-      "strategy_ok": 6,
+      "intent_ok": 8,
+      "strategy_ok": 7,
       "retrieval_flag_ok": 9
     }
   },
@@ -424,7 +424,9 @@
         "has_multiple_sub_queries": false
       },
       "query_len": 74,
-      "extracted_brands": [],
+      "extracted_brands": [
+        "liên"
+      ],
       "extracted_models": [],
       "extracted_error_codes": [],
       "requires_clarification": false,
@@ -472,7 +474,9 @@
         "has_multiple_sub_queries": false
       },
       "query_len": 74,
-      "extracted_brands": [],
+      "extracted_brands": [
+        "liên"
+      ],
       "extracted_models": [],
       "extracted_error_codes": [],
       "requires_clarification": false,
@@ -520,54 +524,6 @@
         "has_multiple_sub_queries": false
       },
       "query_len": 30,
-      "extracted_brands": [],
-      "extracted_models": [],
-      "extracted_error_codes": [],
-      "requires_clarification": false,
-      "decision_reason": "fallback_default",
-      "source_warnings": []
-    },
-    {
-      "test_id": "P2-148",
-      "category": "pure_greeting",
-      "query": "Alo, có ai ở đó không?",
-      "expected": {
-        "intent": "GREETING",
-        "strategy": "DIRECT_RESPONSE",
-        "requires_retrieval": false,
-        "has_multiple_sub_queries": false
-      },
-      "actual": {
-        "intent": "UNKNOWN",
-        "strategy": "FALLBACK",
-        "requires_retrieval": false,
-        "has_multiple_sub_queries": false
-      },
-      "query_len": 22,
-      "extracted_brands": [],
-      "extracted_models": [],
-      "extracted_error_codes": [],
-      "requires_clarification": false,
-      "decision_reason": "fallback_default",
-      "source_warnings": []
-    },
-    {
-      "test_id": "P2-149",
-      "category": "pure_greeting",
-      "query": "Chào buổi sáng nhé.",
-      "expected": {
-        "intent": "GREETING",
-        "strategy": "DIRECT_RESPONSE",
-        "requires_retrieval": false,
-        "has_multiple_sub_queries": false
-      },
-      "actual": {
-        "intent": "UNKNOWN",
-        "strategy": "FALLBACK",
-        "requires_retrieval": false,
-        "has_multiple_sub_queries": false
-      },
-      "query_len": 19,
       "extracted_brands": [],
       "extracted_models": [],
       "extracted_error_codes": [],
@@ -768,102 +724,6 @@
       "source_warnings": []
     },
     {
-      "test_id": "P2-162",
-      "category": "out_of_domain",
-      "query": "Giải thích giúp tôi định luật Newton thứ hai.",
-      "expected": {
-        "intent": "OUT_OF_DOMAIN",
-        "strategy": "OUT_OF_DOMAIN_RESPONSE",
-        "requires_retrieval": false,
-        "has_multiple_sub_queries": false
-      },
-      "actual": {
-        "intent": "UNKNOWN",
-        "strategy": "FALLBACK",
-        "requires_retrieval": false,
-        "has_multiple_sub_queries": false
-      },
-      "query_len": 45,
-      "extracted_brands": [],
-      "extracted_models": [],
-      "extracted_error_codes": [],
-      "requires_clarification": false,
-      "decision_reason": "fallback_default",
-      "source_warnings": []
-    },
-    {
-      "test_id": "P2-163",
-      "category": "out_of_domain",
-      "query": "Viết một bài thơ về mùa thu.",
-      "expected": {
-        "intent": "OUT_OF_DOMAIN",
-        "strategy": "OUT_OF_DOMAIN_RESPONSE",
-        "requires_retrieval": false,
-        "has_multiple_sub_queries": false
-      },
-      "actual": {
-        "intent": "UNKNOWN",
-        "strategy": "FALLBACK",
-        "requires_retrieval": false,
-        "has_multiple_sub_queries": false
-      },
-      "query_len": 28,
-      "extracted_brands": [],
-      "extracted_models": [],
-      "extracted_error_codes": [],
-      "requires_clarification": false,
-      "decision_reason": "fallback_default",
-      "source_warnings": []
-    },
-    {
-      "test_id": "P2-164",
-      "category": "out_of_domain",
-      "query": "Tỷ giá USD hôm nay bao nhiêu?",
-      "expected": {
-        "intent": "OUT_OF_DOMAIN",
-        "strategy": "OUT_OF_DOMAIN_RESPONSE",
-        "requires_retrieval": false,
-        "has_multiple_sub_queries": false
-      },
-      "actual": {
-        "intent": "UNKNOWN",
-        "strategy": "FALLBACK",
-        "requires_retrieval": false,
-        "has_multiple_sub_queries": false
-      },
-      "query_len": 29,
-      "extracted_brands": [],
-      "extracted_models": [],
-      "extracted_error_codes": [],
-      "requires_clarification": false,
-      "decision_reason": "fallback_default",
-      "source_warnings": []
-    },
-    {
-      "test_id": "P2-165",
-      "category": "out_of_domain",
-      "query": "Gợi ý lịch trình du lịch Đà Nẵng ba ngày.",
-      "expected": {
-        "intent": "OUT_OF_DOMAIN",
-        "strategy": "OUT_OF_DOMAIN_RESPONSE",
-        "requires_retrieval": false,
-        "has_multiple_sub_queries": false
-      },
-      "actual": {
-        "intent": "UNKNOWN",
-        "strategy": "FALLBACK",
-        "requires_retrieval": false,
-        "has_multiple_sub_queries": false
-      },
-      "query_len": 41,
-      "extracted_brands": [],
-      "extracted_models": [],
-      "extracted_error_codes": [],
-      "requires_clarification": false,
-      "decision_reason": "fallback_default",
-      "source_warnings": []
-    },
-    {
       "test_id": "P2-166",
       "category": "out_of_domain",
       "query": "Ai là tác giả của Truyện Kiều?",
@@ -918,78 +778,6 @@
         "document_not_ready:Draft_Samsung_AR12TYHYC.pdf:status=processing",
         "document_not_ready:Draft_Daikin_FTKB35.pdf:status=processing"
       ]
-    },
-    {
-      "test_id": "P2-168",
-      "category": "out_of_domain",
-      "query": "Tính đạo hàm của hàm số x bình phương.",
-      "expected": {
-        "intent": "OUT_OF_DOMAIN",
-        "strategy": "OUT_OF_DOMAIN_RESPONSE",
-        "requires_retrieval": false,
-        "has_multiple_sub_queries": false
-      },
-      "actual": {
-        "intent": "UNKNOWN",
-        "strategy": "FALLBACK",
-        "requires_retrieval": false,
-        "has_multiple_sub_queries": false
-      },
-      "query_len": 38,
-      "extracted_brands": [],
-      "extracted_models": [],
-      "extracted_error_codes": [],
-      "requires_clarification": false,
-      "decision_reason": "fallback_default",
-      "source_warnings": []
-    },
-    {
-      "test_id": "P2-169",
-      "category": "out_of_domain",
-      "query": "Tin bóng đá tối qua có gì đáng chú ý?",
-      "expected": {
-        "intent": "OUT_OF_DOMAIN",
-        "strategy": "OUT_OF_DOMAIN_RESPONSE",
-        "requires_retrieval": false,
-        "has_multiple_sub_queries": false
-      },
-      "actual": {
-        "intent": "UNKNOWN",
-        "strategy": "FALLBACK",
-        "requires_retrieval": false,
-        "has_multiple_sub_queries": false
-      },
-      "query_len": 37,
-      "extracted_brands": [],
-      "extracted_models": [],
-      "extracted_error_codes": [],
-      "requires_clarification": false,
-      "decision_reason": "fallback_default",
-      "source_warnings": []
-    },
-    {
-      "test_id": "P2-170",
-      "category": "out_of_domain",
-      "query": "Tư vấn chọn laptop để học lập trình.",
-      "expected": {
-        "intent": "OUT_OF_DOMAIN",
-        "strategy": "OUT_OF_DOMAIN_RESPONSE",
-        "requires_retrieval": false,
-        "has_multiple_sub_queries": false
-      },
-      "actual": {
-        "intent": "UNKNOWN",
-        "strategy": "FALLBACK",
-        "requires_retrieval": false,
-        "has_multiple_sub_queries": false
-      },
-      "query_len": 36,
-      "extracted_brands": [],
-      "extracted_models": [],
-      "extracted_error_codes": [],
-      "requires_clarification": false,
-      "decision_reason": "fallback_default",
-      "source_warnings": []
     },
     {
       "test_id": "P2-172",
@@ -1273,35 +1061,6 @@
         "document_not_ready:Draft_LG_T2310VBTN.pdf:status=processing",
         "document_not_ready:Draft_Samsung_AR12TYHYC.pdf:status=processing",
         "document_not_ready:Draft_Daikin_FTKB35.pdf:status=processing"
-      ]
-    },
-    {
-      "test_id": "P2-191",
-      "category": "decision_boundary",
-      "query": "So sánh chính sách bảo hành của hai model HD9252/90 và HD9270/90.",
-      "expected": {
-        "intent": "COMPARISON",
-        "strategy": "MULTI_SOURCE",
-        "requires_retrieval": true,
-        "has_multiple_sub_queries": true
-      },
-      "actual": {
-        "intent": "WARRANTY",
-        "strategy": "SINGLE_SOURCE",
-        "requires_retrieval": true,
-        "has_multiple_sub_queries": false
-      },
-      "query_len": 65,
-      "extracted_brands": [],
-      "extracted_models": [
-        "HD9252/90",
-        "HD9270/90"
-      ],
-      "extracted_error_codes": [],
-      "requires_clarification": false,
-      "decision_reason": "single_source_retrieval",
-      "source_warnings": [
-        "no_warranty_policy_document_for_scope"
       ]
     },
     {

@@ -1,0 +1,623 @@
+{
+  "generated_at": "2026-11-23T18:33:12.953698+00:00",
+  "dataset": "C:\\Users\\Nguye\\Documents\\smart-cs-assistant\\ai-service\\tests\\eval\\chatbot_typo_benchmark_240.jsonl",
+  "total_cases": 240,
+  "metrics": {
+    "noisy_intent_accuracy": 0.825,
+    "noisy_strategy_accuracy": 0.8958,
+    "entity_extraction_macro_f1": 0.8526,
+    "entity_extraction_by_type": {
+      "brand": {
+        "precision": 0.8514,
+        "recall": 0.759,
+        "f1": 0.8025
+      },
+      "product_model": {
+        "precision": 0.8765,
+        "recall": 0.9726,
+        "f1": 0.9221
+      },
+      "error_code": {
+        "precision": 0.7692,
+        "recall": 0.9091,
+        "f1": 0.8333
+      }
+    },
+    "typo_robustness_gap": {
+      "clean_baseline_source": "C:\\Users\\Nguye\\Documents\\smart-cs-assistant\\docs\\benchmarks\\phase2_robustness_200_report.json",
+      "clean_intent_accuracy": 0.885,
+      "clean_strategy_accuracy": 0.835,
+      "intent_gap": 0.06,
+      "strategy_gap": -0.0608
+    },
+    "false_entity_confirmations": 0,
+    "false_retrieval_count": 10,
+    "false_retrieval_rate": 0.0833,
+    "brand_cross_contamination_leaks": 0,
+    "unready_document_leaks": 0
+  },
+  "latency_ms": {
+    "p50": 0.445,
+    "p95": 0.717,
+    "max": 3.771
+  },
+  "by_noise_level": {
+    "L1_diacritics_with_typo": {
+      "total": 133,
+      "intent_accuracy": 0.8195,
+      "strategy_accuracy": 0.8872,
+      "false_retrievals": 6
+    },
+    "L2_diacritics_plus_abbrev": {
+      "total": 8,
+      "intent_accuracy": 0.75,
+      "strategy_accuracy": 1.0,
+      "false_retrievals": 0
+    },
+    "L2_unaccented_no_diacritics": {
+      "total": 94,
+      "intent_accuracy": 0.8298,
+      "strategy_accuracy": 0.8936,
+      "false_retrievals": 4
+    },
+    "L3_unaccented_plus_abbrev": {
+      "total": 5,
+      "intent_accuracy": 1.0,
+      "strategy_accuracy": 1.0,
+      "false_retrievals": 0
+    }
+  },
+  "by_category": {
+    "action_missing_context": {
+      "total": 20,
+      "intent_accuracy": 0.6,
+      "strategy_accuracy": 0.65,
+      "false_retrievals": 0
+    },
+    "action_with_context": {
+      "total": 20,
+      "intent_accuracy": 0.9,
+      "strategy_accuracy": 0.7,
+      "false_retrievals": 2
+    },
+    "ambiguous_or_unscoped": {
+      "total": 20,
+      "intent_accuracy": 0.5,
+      "strategy_accuracy": 0.6,
+      "false_retrievals": 8
+    },
+    "decision_boundary": {
+      "total": 20,
+      "intent_accuracy": 0.5,
+      "strategy_accuracy": 1.0,
+      "false_retrievals": 0
+    },
+    "error_code_troubleshooting": {
+      "total": 40,
+      "intent_accuracy": 1.0,
+      "strategy_accuracy": 1.0,
+      "false_retrievals": 0
+    },
+    "manual_usage": {
+      "total": 20,
+      "intent_accuracy": 0.9,
+      "strategy_accuracy": 1.0,
+      "false_retrievals": 0
+    },
+    "multi_product_comparison": {
+      "total": 20,
+      "intent_accuracy": 1.0,
+      "strategy_accuracy": 1.0,
+      "false_retrievals": 0
+    },
+    "out_of_domain": {
+      "total": 20,
+      "intent_accuracy": 0.8,
+      "strategy_accuracy": 0.8,
+      "false_retrievals": 0
+    },
+    "pure_greeting": {
+      "total": 20,
+      "intent_accuracy": 1.0,
+      "strategy_accuracy": 1.0,
+      "false_retrievals": 0
+    },
+    "scoped_warranty": {
+      "total": 20,
+      "intent_accuracy": 1.0,
+      "strategy_accuracy": 1.0,
+      "false_retrievals": 0
+    },
+    "specification": {
+      "total": 20,
+      "intent_accuracy": 0.7,
+      "strategy_accuracy": 1.0,
+      "false_retrievals": 0
+    }
+  },
+  "mismatch_count": 48,
+  "sample_mismatches": [
+    {
+      "test_id": "TYPO-042",
+      "category": "manual_usage",
+      "noise_level": "L2_diacritics_plus_abbrev",
+      "query": "Hướng dẫn ve sinh bộ lọc trên Panasonic CS-XU9BKH-8 vs, mình tìm mãi khong thấy.",
+      "expected_intent": "MANUAL_USAGE",
+      "actual_intent": "COMPARISON",
+      "expected_strategy": "SINGLE_SOURCE",
+      "actual_strategy": "SINGLE_SOURCE",
+      "decision_reason": "single_source_retrieval",
+      "extracted_brands": [
+        "Panasonic"
+      ],
+      "extracted_models": [
+        "CS-XU9BKH-8"
+      ],
+      "extracted_error_codes": []
+    },
+    {
+      "test_id": "TYPO-056",
+      "category": "manual_usage",
+      "noise_level": "L2_diacritics_plus_abbrev",
+      "query": "Hướng dẫn thay pin điều khiển trên LG S4-Q12JA3AA vs, mình tìm mãi không thấy.",
+      "expected_intent": "MANUAL_USAGE",
+      "actual_intent": "COMPARISON",
+      "expected_strategy": "SINGLE_SOURCE",
+      "actual_strategy": "SINGLE_SOURCE",
+      "decision_reason": "single_source_retrieval",
+      "extracted_brands": [
+        "LG"
+      ],
+      "extracted_models": [
+        "S4-Q12JA3AA"
+      ],
+      "extracted_error_codes": []
+    },
+    {
+      "test_id": "TYPO-073",
+      "category": "specification",
+      "noise_level": "L2_unaccented_no_diacritics",
+      "query": "Philips HD9252/90 co ho tro ket noi wifi khong vay?",
+      "expected_intent": "SPECIFICATION",
+      "actual_intent": "MANUAL_USAGE",
+      "expected_strategy": "SINGLE_SOURCE",
+      "actual_strategy": "SINGLE_SOURCE",
+      "decision_reason": "single_source_retrieval",
+      "extracted_brands": [
+        "Philips"
+      ],
+      "extracted_models": [
+        "HD9252/90"
+      ],
+      "extracted_error_codes": []
+    },
+    {
+      "test_id": "TYPO-074",
+      "category": "specification",
+      "noise_level": "L1_diacritics_with_typo",
+      "query": "Philips HD9252/90 co hỗ trợ kết nối wifi không vậy?",
+      "expected_intent": "SPECIFICATION",
+      "actual_intent": "MANUAL_USAGE",
+      "expected_strategy": "SINGLE_SOURCE",
+      "actual_strategy": "SINGLE_SOURCE",
+      "decision_reason": "single_source_retrieval",
+      "extracted_brands": [
+        "Philips"
+      ],
+      "extracted_models": [
+        "HD9252/90"
+      ],
+      "extracted_error_codes": []
+    },
+    {
+      "test_id": "TYPO-075",
+      "category": "specification",
+      "noise_level": "L2_unaccented_no_diacritics",
+      "query": "LG S4-Q12JA3AA muc tieu thu dien moi gio the nao vay?",
+      "expected_intent": "SPECIFICATION",
+      "actual_intent": "MANUAL_USAGE",
+      "expected_strategy": "SINGLE_SOURCE",
+      "actual_strategy": "SINGLE_SOURCE",
+      "decision_reason": "single_source_retrieval",
+      "extracted_brands": [
+        "LG"
+      ],
+      "extracted_models": [
+        "S4-Q12JA3AA"
+      ],
+      "extracted_error_codes": []
+    },
+    {
+      "test_id": "TYPO-076",
+      "category": "specification",
+      "noise_level": "L1_diacritics_with_typo",
+      "query": "LG S4-Q12JA3AA mức tiêu thụ điện mỗi giờ thế nào vậy?",
+      "expected_intent": "SPECIFICATION",
+      "actual_intent": "MANUAL_USAGE",
+      "expected_strategy": "SINGLE_SOURCE",
+      "actual_strategy": "SINGLE_SOURCE",
+      "decision_reason": "single_source_retrieval",
+      "extracted_brands": [
+        "LG"
+      ],
+      "extracted_models": [
+        "S4-Q12JA3AA"
+      ],
+      "extracted_error_codes": []
+    },
+    {
+      "test_id": "TYPO-077",
+      "category": "specification",
+      "noise_level": "L2_unaccented_no_diacritics",
+      "query": "Samsung AR12TYHYC su dung loai gas nao vay?",
+      "expected_intent": "SPECIFICATION",
+      "actual_intent": "MANUAL_USAGE",
+      "expected_strategy": "SINGLE_SOURCE",
+      "actual_strategy": "SINGLE_SOURCE",
+      "decision_reason": "single_source_retrieval",
+      "extracted_brands": [
+        "Samsung"
+      ],
+      "extracted_models": [
+        "AR12TYHYC"
+      ],
+      "extracted_error_codes": []
+    },
+    {
+      "test_id": "TYPO-078",
+      "category": "specification",
+      "noise_level": "L1_diacritics_with_typo",
+      "query": "Samsung AR12TYHYC sử dụng loại gas nào vậy?",
+      "expected_intent": "SPECIFICATION",
+      "actual_intent": "MANUAL_USAGE",
+      "expected_strategy": "SINGLE_SOURCE",
+      "actual_strategy": "SINGLE_SOURCE",
+      "decision_reason": "single_source_retrieval",
+      "extracted_brands": [
+        "Samsung"
+      ],
+      "extracted_models": [
+        "AR12TYHYC"
+      ],
+      "extracted_error_codes": []
+    },
+    {
+      "test_id": "TYPO-132",
+      "category": "action_with_context",
+      "noise_level": "L1_diacritics_with_typo",
+      "query": "Tạo phếiu hỗ trợ, điều hòa Panasonic CS-XU9BKH-8 chảy nước ở dàn lanh.",
+      "expected_intent": "ACTION_REQUEST",
+      "actual_intent": "TROUBLESHOOTING",
+      "expected_strategy": "ACTION_WORKFLOW",
+      "actual_strategy": "SINGLE_SOURCE",
+      "decision_reason": "single_source_retrieval",
+      "extracted_brands": [
+        "Panasonic"
+      ],
+      "extracted_models": [
+        "CS-XU9BKH-8"
+      ],
+      "extracted_error_codes": []
+    },
+    {
+      "test_id": "TYPO-133",
+      "category": "action_with_context",
+      "noise_level": "L2_unaccented_no_diacritics",
+      "query": "Nho nhan vien goi lai ve chiec Philips HD9252/90 bi loi cam ung.",
+      "expected_intent": "ACTION_REQUEST",
+      "actual_intent": "ACTION_REQUEST",
+      "expected_strategy": "ACTION_WORKFLOW",
+      "actual_strategy": "CLARIFICATION",
+      "decision_reason": "action_request_missing_details",
+      "extracted_brands": [
+        "Philips"
+      ],
+      "extracted_models": [
+        "HD9252/90"
+      ],
+      "extracted_error_codes": []
+    },
+    {
+      "test_id": "TYPO-134",
+      "category": "action_with_context",
+      "noise_level": "L1_diacritics_with_typo",
+      "query": "Nhờ nhân viên gọi lại về chiếc Philips HD9252/90 bi lỗi cảm ứng.",
+      "expected_intent": "ACTION_REQUEST",
+      "actual_intent": "ACTION_REQUEST",
+      "expected_strategy": "ACTION_WORKFLOW",
+      "actual_strategy": "CLARIFICATION",
+      "decision_reason": "action_request_missing_details",
+      "extracted_brands": [
+        "Philips"
+      ],
+      "extracted_models": [
+        "HD9252/90"
+      ],
+      "extracted_error_codes": []
+    },
+    {
+      "test_id": "TYPO-135",
+      "category": "action_with_context",
+      "noise_level": "L2_unaccented_no_diacritics",
+      "query": "Toi can dat lich sua may Samsung AR12TYHYC vao chieu mai.",
+      "expected_intent": "ACTION_REQUEST",
+      "actual_intent": "ACTION_REQUEST",
+      "expected_strategy": "ACTION_WORKFLOW",
+      "actual_strategy": "CLARIFICATION",
+      "decision_reason": "action_request_missing_details",
+      "extracted_brands": [
+        "Samsung"
+      ],
+      "extracted_models": [
+        "AR12TYHYC"
+      ],
+      "extracted_error_codes": []
+    },
+    {
+      "test_id": "TYPO-136",
+      "category": "action_with_context",
+      "noise_level": "L1_diacritics_with_typo",
+      "query": "Tôi cần đặt lich sửa máy Samsung AR12TYHYC vào chiều mai.",
+      "expected_intent": "ACTION_REQUEST",
+      "actual_intent": "ACTION_REQUEST",
+      "expected_strategy": "ACTION_WORKFLOW",
+      "actual_strategy": "CLARIFICATION",
+      "decision_reason": "action_request_missing_details",
+      "extracted_brands": [
+        "Samsung"
+      ],
+      "extracted_models": [
+        "AR12TYHYC"
+      ],
+      "extracted_error_codes": []
+    },
+    {
+      "test_id": "TYPO-140",
+      "category": "action_with_context",
+      "noise_level": "L1_diacritics_with_typo",
+      "query": "Hãy chuyển trưường hợp lỗi H11 của Panasonic CS-XU9BKH-8 cho bộ phận kỹ thuật.",
+      "expected_intent": "ACTION_REQUEST",
+      "actual_intent": "ERROR_CODE_LOOKUP",
+      "expected_strategy": "ACTION_WORKFLOW",
+      "actual_strategy": "SINGLE_SOURCE",
+      "decision_reason": "single_source_retrieval",
+      "extracted_brands": [
+        "Panasonic"
+      ],
+      "extracted_models": [
+        "CS-XU9BKH-8"
+      ],
+      "extracted_error_codes": [
+        "H11"
+      ]
+    },
+    {
+      "test_id": "TYPO-145",
+      "category": "action_missing_context",
+      "noise_level": "L2_unaccented_no_diacritics",
+      "query": "Goi nhan vien giup minh.",
+      "expected_intent": "ACTION_REQUEST",
+      "actual_intent": "UNKNOWN",
+      "expected_strategy": "CLARIFICATION",
+      "actual_strategy": "FALLBACK",
+      "decision_reason": "fallback_default",
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": []
+    },
+    {
+      "test_id": "TYPO-146",
+      "category": "action_missing_context",
+      "noise_level": "L1_diacritics_with_typo",
+      "query": "Gọi nhan vien giúp mik.",
+      "expected_intent": "ACTION_REQUEST",
+      "actual_intent": "UNKNOWN",
+      "expected_strategy": "CLARIFICATION",
+      "actual_strategy": "FALLBACK",
+      "decision_reason": "fallback_default",
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": []
+    },
+    {
+      "test_id": "TYPO-150",
+      "category": "action_missing_context",
+      "noise_level": "L1_diacritics_with_typo",
+      "query": "Mở tickte cho toi.",
+      "expected_intent": "ACTION_REQUEST",
+      "actual_intent": "UNKNOWN",
+      "expected_strategy": "CLARIFICATION",
+      "actual_strategy": "FALLBACK",
+      "decision_reason": "fallback_default",
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": []
+    },
+    {
+      "test_id": "TYPO-153",
+      "category": "action_missing_context",
+      "noise_level": "L2_unaccented_no_diacritics",
+      "query": "Toi can ho tro ngay.",
+      "expected_intent": "ACTION_REQUEST",
+      "actual_intent": "UNKNOWN",
+      "expected_strategy": "CLARIFICATION",
+      "actual_strategy": "FALLBACK",
+      "decision_reason": "fallback_default",
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": []
+    },
+    {
+      "test_id": "TYPO-154",
+      "category": "action_missing_context",
+      "noise_level": "L1_diacritics_with_typo",
+      "query": "Tôi cần hỗ trợ ngay.",
+      "expected_intent": "ACTION_REQUEST",
+      "actual_intent": "UNKNOWN",
+      "expected_strategy": "CLARIFICATION",
+      "actual_strategy": "FALLBACK",
+      "decision_reason": "fallback_default",
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": []
+    },
+    {
+      "test_id": "TYPO-156",
+      "category": "action_missing_context",
+      "noise_level": "L1_diacritics_with_typo",
+      "query": "Tạo phiu bao hanh giúp.",
+      "expected_intent": "ACTION_REQUEST",
+      "actual_intent": "WARRANTY",
+      "expected_strategy": "CLARIFICATION",
+      "actual_strategy": "CLARIFICATION",
+      "decision_reason": "unscoped_warranty_query",
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": []
+    },
+    {
+      "test_id": "TYPO-157",
+      "category": "action_missing_context",
+      "noise_level": "L2_unaccented_no_diacritics",
+      "query": "Ket noi toi voi tu van vien.",
+      "expected_intent": "ACTION_REQUEST",
+      "actual_intent": "UNKNOWN",
+      "expected_strategy": "CLARIFICATION",
+      "actual_strategy": "FALLBACK",
+      "decision_reason": "fallback_default",
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": []
+    },
+    {
+      "test_id": "TYPO-158",
+      "category": "action_missing_context",
+      "noise_level": "L1_diacritics_with_typo",
+      "query": "Kết nối tôi với tư vấn vien.",
+      "expected_intent": "ACTION_REQUEST",
+      "actual_intent": "UNKNOWN",
+      "expected_strategy": "CLARIFICATION",
+      "actual_strategy": "FALLBACK",
+      "decision_reason": "fallback_default",
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": []
+    },
+    {
+      "test_id": "TYPO-191",
+      "category": "out_of_domain",
+      "noise_level": "L2_unaccented_no_diacritics",
+      "query": "Toi nen an mon gi toi nay?",
+      "expected_intent": "OUT_OF_DOMAIN",
+      "actual_intent": "UNKNOWN",
+      "expected_strategy": "OUT_OF_DOMAIN_RESPONSE",
+      "actual_strategy": "FALLBACK",
+      "decision_reason": "fallback_default",
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": []
+    },
+    {
+      "test_id": "TYPO-192",
+      "category": "out_of_domain",
+      "noise_level": "L1_diacritics_with_typo",
+      "query": "Tôi nên ăn món gì tối nay?",
+      "expected_intent": "OUT_OF_DOMAIN",
+      "actual_intent": "UNKNOWN",
+      "expected_strategy": "OUT_OF_DOMAIN_RESPONSE",
+      "actual_strategy": "FALLBACK",
+      "decision_reason": "fallback_default",
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": []
+    },
+    {
+      "test_id": "TYPO-194",
+      "category": "out_of_domain",
+      "noise_level": "L1_diacritics_with_typo",
+      "query": "Giải tích chếin tranh thế giới thứ nhất.",
+      "expected_intent": "OUT_OF_DOMAIN",
+      "actual_intent": "UNKNOWN",
+      "expected_strategy": "OUT_OF_DOMAIN_RESPONSE",
+      "actual_strategy": "FALLBACK",
+      "decision_reason": "fallback_default",
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": []
+    },
+    {
+      "test_id": "TYPO-196",
+      "category": "out_of_domain",
+      "noise_level": "L1_diacritics_with_typo",
+      "query": "Lập trnh quickksort bằng Python.",
+      "expected_intent": "OUT_OF_DOMAIN",
+      "actual_intent": "UNKNOWN",
+      "expected_strategy": "OUT_OF_DOMAIN_RESPONSE",
+      "actual_strategy": "FALLBACK",
+      "decision_reason": "fallback_default",
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": []
+    },
+    {
+      "test_id": "TYPO-203",
+      "category": "ambiguous_or_unscoped",
+      "noise_level": "L2_unaccented_no_diacritics",
+      "query": "Dieu hoa nha minh hien ma loi, phai lam sao?",
+      "expected_intent": "TROUBLESHOOTING",
+      "actual_intent": "ERROR_CODE_LOOKUP",
+      "expected_strategy": "CLARIFICATION",
+      "actual_strategy": "SINGLE_SOURCE",
+      "decision_reason": "single_source_retrieval",
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": []
+    },
+    {
+      "test_id": "TYPO-204",
+      "category": "ambiguous_or_unscoped",
+      "noise_level": "L1_diacritics_with_typo",
+      "query": "Điều hoa nhà mik hiện mã lỗi, phải làm sao?",
+      "expected_intent": "TROUBLESHOOTING",
+      "actual_intent": "ERROR_CODE_LOOKUP",
+      "expected_strategy": "CLARIFICATION",
+      "actual_strategy": "SINGLE_SOURCE",
+      "decision_reason": "single_source_retrieval",
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": []
+    },
+    {
+      "test_id": "TYPO-205",
+      "category": "ambiguous_or_unscoped",
+      "noise_level": "L1_diacritics_with_typo",
+      "query": "May giat LG bảo loi nhung toi khong nho ma.",
+      "expected_intent": "TROUBLESHOOTING",
+      "actual_intent": "ERROR_CODE_LOOKUP",
+      "expected_strategy": "CLARIFICATION",
+      "actual_strategy": "CLARIFICATION",
+      "decision_reason": "user_expressed_uncertainty",
+      "extracted_brands": [
+        "LG"
+      ],
+      "extracted_models": [],
+      "extracted_error_codes": []
+    },
+    {
+      "test_id": "TYPO-206",
+      "category": "ambiguous_or_unscoped",
+      "noise_level": "L1_diacritics_with_typo",
+      "query": "Máy giặt LG bao lỗi nhưng toi không nhớ mã.",
+      "expected_intent": "TROUBLESHOOTING",
+      "actual_intent": "ERROR_CODE_LOOKUP",
+      "expected_strategy": "CLARIFICATION",
+      "actual_strategy": "CLARIFICATION",
+      "decision_reason": "user_expressed_uncertainty",
+      "extracted_brands": [
+        "LG"
+      ],
+      "extracted_models": [],
+      "extracted_error_codes": []
+    }
+  ]
+}

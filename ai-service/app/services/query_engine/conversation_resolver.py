@@ -4,7 +4,11 @@ import re
 
 from app.services.orchestration.state import IntentType, QueryState
 from app.services.query_engine.entity_extractor import extract_entities
-from app.services.query_engine.query_normalizer import normalize_query_text
+from app.services.query_engine.query_normalizer import (
+    compile_folded_regex,
+    fold_query_text,
+    normalize_query_text,
+)
 from pydantic import BaseModel, Field
 
 _REFERENCE_MARKERS_RE = re.compile(
@@ -33,6 +37,10 @@ _ORPHAN_REFERENCE_RE = re.compile(
     r"hướng\s+dẫn\s+trước|lỗi\s+này\s+có\s+nghiêm\s+trọng)\b",
     re.IGNORECASE | re.UNICODE,
 )
+
+_REFERENCE_MARKERS_RE_FOLDED = compile_folded_regex(_REFERENCE_MARKERS_RE)
+_EXPLICIT_UNCERTAINTY_RE_FOLDED = compile_folded_regex(_EXPLICIT_UNCERTAINTY_RE)
+_ORPHAN_REFERENCE_RE_FOLDED = compile_folded_regex(_ORPHAN_REFERENCE_RE)
 
 _PRODUCT_INTENTS: frozenset[IntentType] = frozenset(
     {
@@ -66,8 +74,12 @@ def resolve_conversation_context(  # noqa: C901
     """Inherit brand/model from recent history only when unambiguous and on-topic."""
     brands = list(state.extracted_brands)
     models = list(state.extracted_models)
+    folded_query = fold_query_text(state.normalized_query)
 
-    if not state.history and _EXPLICIT_UNCERTAINTY_RE.search(state.normalized_query):
+    if not state.history and (
+        _EXPLICIT_UNCERTAINTY_RE.search(state.normalized_query)
+        or _EXPLICIT_UNCERTAINTY_RE_FOLDED.search(folded_query)
+    ):
         return ConversationResolutionUpdate(
             extracted_brands=brands,
             extracted_models=models,
@@ -88,6 +100,7 @@ def resolve_conversation_context(  # noqa: C901
         } and (
             state.intent == IntentType.TROUBLESHOOTING
             or _ORPHAN_REFERENCE_RE.search(state.normalized_query)
+            or _ORPHAN_REFERENCE_RE_FOLDED.search(folded_query)
         ):
             return ConversationResolutionUpdate(
                 requires_clarification=True,
@@ -96,7 +109,10 @@ def resolve_conversation_context(  # noqa: C901
         if (
             state.intent != IntentType.ACTION_REQUEST
             and not state.extracted_error_codes
-            and _ORPHAN_REFERENCE_RE.search(state.normalized_query)
+            and (
+                _ORPHAN_REFERENCE_RE.search(state.normalized_query)
+                or _ORPHAN_REFERENCE_RE_FOLDED.search(folded_query)
+            )
         ):
             return ConversationResolutionUpdate(
                 requires_clarification=True,
@@ -106,7 +122,9 @@ def resolve_conversation_context(  # noqa: C901
 
     has_ref_marker = bool(
         _REFERENCE_MARKERS_RE.search(state.normalized_query)
+        or _REFERENCE_MARKERS_RE_FOLDED.search(folded_query)
         or _ORPHAN_REFERENCE_RE.search(state.normalized_query)
+        or _ORPHAN_REFERENCE_RE_FOLDED.search(folded_query)
     )
     needs_product_context = state.intent in _PRODUCT_INTENTS
     if not has_ref_marker and not needs_product_context:

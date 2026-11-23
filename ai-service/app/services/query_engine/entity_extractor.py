@@ -6,6 +6,10 @@ from app.services.entity_resolution.alias_matcher import (
     DEFAULT_BRAND_ALIASES,
     is_all_brands_query,
 )
+from app.services.query_engine.query_normalizer import (
+    compile_folded_regex,
+    strip_vietnamese_diacritics,
+)
 from pydantic import BaseModel, Field
 
 FEATURE_BLOCKLIST: frozenset[str] = frozenset(
@@ -87,7 +91,7 @@ _NEGATED_SEGMENT_RE = re.compile(
 )
 
 _ERROR_ANCHOR_RE = re.compile(
-    r"(?:mã(?:\s+(?:lỗi|sự\s+cố))?|báo(?:\s+lỗi)?|"
+    r"(?:mã(?:\s+(?:lỗi|sự\s+cố))?|báo(?:\s+mã)?(?:\s+lỗi)?|"
     r"hiển\s+thị(?:\s+(?:mã\s+)?lỗi)?|hiện(?:\s+(?:mã\s+)?lỗi)?|"
     r"nhấp\s+nháy|nháy|nhay|cảnh\s+báo|lỗi|error\s+code|error|"
     r"tra\s+cứu(?:\s+ý\s+nghĩa)?(?:\s+của)?|ý\s+nghĩa\s+của|"
@@ -96,6 +100,9 @@ _ERROR_ANCHOR_RE = re.compile(
     r"[A-Za-z]{1,3}[A-Za-z0-9]{0,3})*)",
     re.IGNORECASE | re.UNICODE,
 )
+_ERROR_ANCHOR_RE_FOLDED = compile_folded_regex(_ERROR_ANCHOR_RE)
+_HYPOTHETICAL_EXAMPLE_RE_FOLDED = compile_folded_regex(_HYPOTHETICAL_EXAMPLE_RE)
+_NEGATED_SEGMENT_RE_FOLDED = compile_folded_regex(_NEGATED_SEGMENT_RE)
 _SINGLE_ERROR_TOKEN_RE = re.compile(r"\b([A-Za-z]{1,3}[A-Za-z0-9]{0,3})\b")
 _MODEL_CANDIDATE_RE = re.compile(
     r"\b([A-Za-z0-9]{2,}(?:[-/][A-Za-z0-9]+)+|"
@@ -105,6 +112,10 @@ _MODEL_CANDIDATE_RE = re.compile(
 _EXPLICIT_BRAND_PATTERN_RE = re.compile(
     r"(?:\b(?:hãng|thương\s+hiệu)\s+([A-Za-z][\w.-]{1,24}))",
     re.IGNORECASE | re.UNICODE,
+)
+_EXPLICIT_BRAND_PATTERN_RE_FOLDED = compile_folded_regex(_EXPLICIT_BRAND_PATTERN_RE)
+_BRAND_CAPTURE_STOPWORDS_FOLDED: frozenset[str] = frozenset(
+    strip_vietnamese_diacritics(word) for word in _BRAND_CAPTURE_STOPWORDS
 )
 _DOC_TYPE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
@@ -135,6 +146,10 @@ _DOC_TYPE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
             re.IGNORECASE | re.UNICODE,
         ),
     ),
+)
+_DOC_TYPE_PATTERNS_FOLDED: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
+    (doc_type, compile_folded_regex(pattern))
+    for doc_type, pattern in _DOC_TYPE_PATTERNS
 )
 _KNOWN_BRAND_TOKENS: frozenset[str] = frozenset(
     set(DEFAULT_BRAND_ALIASES.keys())
@@ -179,6 +194,24 @@ def _overlaps(span: tuple[int, int], blocked: list[tuple[int, int]]) -> bool:
     return any(not (end <= b_start or start >= b_end) for b_start, b_end in blocked)
 
 
+def _blank_spans(text: str, spans: list[tuple[int, int]]) -> str:
+    """Replace spans with equal-length spaces to preserve character offsets."""
+    if not spans:
+        return text
+    chars = list(text)
+    for start, end in spans:
+        for index in range(max(0, start), min(len(chars), end)):
+            chars[index] = " "
+    return "".join(chars)
+
+
+def _blank_folded_matches(text: str, folded_pattern: re.Pattern[str]) -> str:
+    """Blank matches found on the diacritic-free twin, mapped 1-to-1 onto text."""
+    folded = strip_vietnamese_diacritics(text)
+    spans = [(match.start(), match.end()) for match in folded_pattern.finditer(folded)]
+    return _blank_spans(text, spans)
+
+
 def extract_entities(  # noqa: C901
     raw_query: str,
     normalized_query: str,
@@ -188,15 +221,25 @@ def extract_entities(  # noqa: C901
     """Two-pass extractor: anchored error codes first, then non-overlapping models."""
     text = normalized_query or raw_query
     active_text = _QUOTED_EXAMPLE_RE.sub(" ", text)
-    active_text = _HYPOTHETICAL_EXAMPLE_RE.sub(" ", active_text)
-    active_text = _NEGATED_SEGMENT_RE.sub(" ", active_text)
+    active_text = _blank_spans(
+        active_text,
+        [match.span() for match in _HYPOTHETICAL_EXAMPLE_RE.finditer(active_text)],
+    )
+    active_text = _blank_folded_matches(active_text, _HYPOTHETICAL_EXAMPLE_RE_FOLDED)
+    active_text = _blank_spans(
+        active_text,
+        [match.span() for match in _NEGATED_SEGMENT_RE.finditer(active_text)],
+    )
+    active_text = _blank_folded_matches(active_text, _NEGATED_SEGMENT_RE_FOLDED)
+    folded_active = strip_vietnamese_diacritics(active_text)
     error_codes: list[str] = []
     blocked_spans: list[tuple[int, int]] = []
 
-    for anchor_match in _ERROR_ANCHOR_RE.finditer(active_text):
-        group_text = anchor_match.group(1)
+    for anchor_match in _ERROR_ANCHOR_RE_FOLDED.finditer(folded_active):
         group_start = anchor_match.start(1)
-        for token_match in _SINGLE_ERROR_TOKEN_RE.finditer(group_text):
+        group_end = anchor_match.end(1)
+        original_group = active_text[group_start:group_end]
+        for token_match in _SINGLE_ERROR_TOKEN_RE.finditer(original_group):
             token = token_match.group(1)
             if _is_valid_error_token(token):
                 if token not in error_codes:
@@ -247,9 +290,27 @@ def extract_entities(  # noqa: C901
             seen_brand_cf.add(cf)
             brands.append(raw_brand)
 
+    for match in _EXPLICIT_BRAND_PATTERN_RE_FOLDED.finditer(folded_active):
+        raw_brand = active_text[match.start(1) : match.end(1)].strip()
+        cf = raw_brand.casefold()
+        folded_cf = strip_vietnamese_diacritics(cf)
+        if (
+            cf
+            and len(cf) >= 2
+            and cf not in _BRAND_CAPTURE_STOPWORDS
+            and folded_cf not in _BRAND_CAPTURE_STOPWORDS_FOLDED
+            and cf not in seen_brand_cf
+        ):
+            seen_brand_cf.add(cf)
+            brands.append(raw_brand)
+
     doc_types: list[str] = []
+    folded_text = strip_vietnamese_diacritics(text)
     for doc_type, pattern in _DOC_TYPE_PATTERNS:
         if pattern.search(text) and doc_type not in doc_types:
+            doc_types.append(doc_type)
+    for doc_type, folded_pattern in _DOC_TYPE_PATTERNS_FOLDED:
+        if folded_pattern.search(folded_text) and doc_type not in doc_types:
             doc_types.append(doc_type)
 
     return ExtractedEntities(
