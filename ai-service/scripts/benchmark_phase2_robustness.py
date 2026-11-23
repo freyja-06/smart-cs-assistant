@@ -30,6 +30,7 @@ from app.services.entity_resolution.entity_resolver import (  # noqa: E402
 from app.services.orchestration.decision_engine import decide_strategy  # noqa: E402
 from app.services.orchestration.state import (  # noqa: E402
     ConfidenceBreakdown,
+    IntentType,
     QueryState,
     QuerySubTask,
 )
@@ -45,6 +46,7 @@ PRODUCTS = (
     ("Philips", "HD9252/90", "fryer"),
     ("Philips", "HD9270/90", "fryer"),
     ("LG", "S4-Q12JA3AA", "air_conditioner"),
+    ("LG", "T2310VBTN", "washing_machine"),
     ("Samsung", "AR12TYHYC", "air_conditioner"),
     ("Daikin", "FTKB35", "air_conditioner"),
 )
@@ -146,6 +148,8 @@ async def run(dataset: Path) -> dict[str, Any]:  # noqa: C901
     mismatches = []
     latencies = []
     totals = {"intent": 0, "strategy": 0, "retrieval": 0, "multi": 0}
+    valid_intent_total = 0
+    valid_intent_ok = 0
     safety = {
         "brand_cross_contamination_leaks": 0,
         "unready_document_leaks": 0,
@@ -241,6 +245,9 @@ async def run(dataset: Path) -> dict[str, Any]:  # noqa: C901
         }
         expected_values = {key: expected[key] for key in actual}
         matches = {key: actual[key] == expected_values[key] for key in actual}
+        if expected_values["intent"] in IntentType.__members__:
+            valid_intent_total += 1
+            valid_intent_ok += int(matches["intent"])
         category = case["category"]
         counts[category]["total"] += 1
         for key, ok in matches.items():
@@ -284,6 +291,11 @@ async def run(dataset: Path) -> dict[str, Any]:  # noqa: C901
         "total_cases": total,
         "summary": {
             "intent_accuracy": round(totals["intent"] / total, 4),
+            "valid_intent_accuracy": (
+                round(valid_intent_ok / valid_intent_total, 4)
+                if valid_intent_total
+                else 0.0
+            ),
             "strategy_accuracy": round(totals["strategy"] / total, 4),
             "requires_retrieval_accuracy": round(totals["retrieval"] / total, 4),
             "multi_subquery_accuracy": round(totals["multi"] / total, 4),

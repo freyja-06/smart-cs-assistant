@@ -49,6 +49,12 @@ _COMMON_LOWER_STOPWORDS: frozenset[str] = frozenset(
     }
 )
 
+_NEGATED_SEGMENT_RE = re.compile(
+    r"(?:không\s+phải|đừng\s+tra(?:\s+mã\s+lỗi)?|không\s+báo\s+lỗi|"
+    r"không\s+dùng|chứ\s+không\s+phải)\s+[^,.;!?]{1,45}",
+    re.IGNORECASE | re.UNICODE,
+)
+
 _ERROR_ANCHOR_RE = re.compile(
     r"(?:mã(?:\s+(?:lỗi|sự\s+cố))?|báo(?:\s+lỗi)?|"
     r"hiển\s+thị\s+(?:mã\s+)?lỗi|hiện(?:\s+(?:mã\s+)?lỗi)?|"
@@ -150,10 +156,11 @@ def extract_entities(  # noqa: C901
 ) -> ExtractedEntities:  # noqa: C901
     """Two-pass extractor: anchored error codes first, then non-overlapping models."""
     text = normalized_query or raw_query
+    active_text = _NEGATED_SEGMENT_RE.sub(" ", text)
     error_codes: list[str] = []
     blocked_spans: list[tuple[int, int]] = []
 
-    for anchor_match in _ERROR_ANCHOR_RE.finditer(text):
+    for anchor_match in _ERROR_ANCHOR_RE.finditer(active_text):
         group_text = anchor_match.group(1)
         group_start = anchor_match.start(1)
         for token_match in _SINGLE_ERROR_TOKEN_RE.finditer(group_text):
@@ -169,7 +176,7 @@ def extract_entities(  # noqa: C901
     if explicit_product_model and explicit_product_model.strip():
         models.append(explicit_product_model.strip())
 
-    for match in _MODEL_CANDIDATE_RE.finditer(text):
+    for match in _MODEL_CANDIDATE_RE.finditer(active_text):
         candidate = match.group(1)
         if _overlaps(match.span(1), blocked_spans):
             continue
@@ -189,7 +196,7 @@ def extract_entities(  # noqa: C901
 
     brands: list[str] = []
     seen_brand_cf: set[str] = set()
-    for token in re.findall(r"[^\W_]+", text, flags=re.UNICODE):
+    for token in re.findall(r"[^\W_]+", active_text, flags=re.UNICODE):
         cf = token.casefold()
         if cf in _KNOWN_BRAND_TOKENS and cf not in seen_brand_cf:
             seen_brand_cf.add(cf)

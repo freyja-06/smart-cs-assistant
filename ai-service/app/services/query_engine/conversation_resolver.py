@@ -13,6 +13,22 @@ _REFERENCE_MARKERS_RE = re.compile(
     r"còn\s+bảo\s+hành|xử\s+lý\s+thế\s+nào|làm\s+sao)\b",
     re.IGNORECASE | re.UNICODE,
 )
+_EXPLICIT_UNCERTAINTY_RE = re.compile(
+    r"\b(?:chưa\s+rõ\s+(?:mã\s+máy|model|hãng)|"
+    r"chưa\s+xác\s+định\s+(?:hãng|model|mã\s+máy)|"
+    r"không\s+chắc\s+(?:máy\s+nào|model\s+nào|mã\s+nào)|"
+    r"không\s+nhớ\s+chính\s+xác|đọc\s+không\s+rõ|"
+    r"không\s+rõ\s+(?:model|mã\s+máy))\b",
+    re.IGNORECASE | re.UNICODE,
+)
+_ORPHAN_REFERENCE_RE = re.compile(
+    r"\b(?:cái\s+máy\s+hôm\s+trước|chiếc\s+máy\s+còn\s+lại|"
+    r"chiếc\s+máy\s+đang\s+dùng|model\s+này|dòng\s+máy\s+đó|"
+    r"sản\s+phẩm\s+này|thiết\s+bị\s+này|thiết\s+bị\s+nào\s+vậy|"
+    r"lỗi\s+này\s+có\s+nghiêm\s+trọng)\b",
+    re.IGNORECASE | re.UNICODE,
+)
+
 _PRODUCT_INTENTS: frozenset[IntentType] = frozenset(
     {
         IntentType.ERROR_CODE_LOOKUP,
@@ -51,6 +67,25 @@ def resolve_conversation_context(  # noqa: C901
         )
 
     if not state.history:
+        if (
+            state.intent != IntentType.ACTION_REQUEST
+            and _EXPLICIT_UNCERTAINTY_RE.search(state.normalized_query)
+        ):
+            return ConversationResolutionUpdate(
+                requires_clarification=True,
+                clarification_reason="user_expressed_uncertainty",
+            )
+        if (
+            state.intent != IntentType.ACTION_REQUEST
+            and not brands
+            and not models
+            and not state.extracted_error_codes
+            and _ORPHAN_REFERENCE_RE.search(state.normalized_query)
+        ):
+            return ConversationResolutionUpdate(
+                requires_clarification=True,
+                clarification_reason="orphan_reference_without_history",
+            )
         return ConversationResolutionUpdate()
 
     has_ref_marker = bool(_REFERENCE_MARKERS_RE.search(state.normalized_query))

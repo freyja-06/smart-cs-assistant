@@ -20,21 +20,47 @@ _GREETING_EXACT: frozenset[str] = frozenset(
         "cảm ơn bạn",
         "thank you",
         "thanks",
-        "alo",
-        "chào buổi sáng",
         "rất vui được gặp bạn",
         "bạn ơi",
     }
 )
+
+_DOC_ABOUT_ACTION_RE = re.compile(
+    r"\b(?:tài\s+liệu|hướng\s+dẫn\s+cách|trong\s+tài\s+liệu\s+có)\b",
+    re.IGNORECASE | re.UNICODE,
+)
+_NEGATED_ACTION_RE = re.compile(
+    r"\b(?:không\s+muốn\s+(?:gặp\s+nhân\s+viên|tạo\s+ticket|gọi\s+kỹ\s+thuật)|"
+    r"trong\s+ví\s+dụ\s+thôi|chỉ\s+là\s+ví\s+dụ)\b",
+    re.IGNORECASE | re.UNICODE,
+)
+_NEGATED_ERROR_RE = re.compile(
+    r"\b(?:không\s+báo\s+lỗi|đừng\s+tra\s+mã\s+lỗi)\b",
+    re.IGNORECASE | re.UNICODE,
+)
+_QUOTED_TEXT_RE = re.compile(r"(['\"]).*?\1")
+
 _INTENT_RULES: dict[IntentType, tuple[tuple[re.Pattern[str], float], ...]] = {
     IntentType.ACTION_REQUEST: (
         (
             re.compile(
-                r"\b(?:tạo\s+(?:phiếu|ticket|yêu\s+cầu\s+hỗ\s+trợ)|mở\s+(?:ticket|phiếu)|"
-                r"gửi\s+yêu\s+cầu\s+hỗ\s+trợ|yêu\s+cầu\s+kỹ\s+thuật|phiếu\s+bảo\s+trì|"
-                r"chuyển\s+nhân\s+viên|gặp\s+nhân\s+viên|nhân\s+viên\s+hỗ\s+trợ|"
-                r"liên\s+hệ\s+kỹ\s+thuật\s+viên|kỹ\s+thuật\s+viên\s+liên\s+hệ|"
-                r"chăm\s+sóc\s+khách\s+hàng\s+liên\s+hệ|"
+                r"\b(?:tạo\s+(?:phiếu|ticket|yêu\s+cầu\s+hỗ\s+trợ|yêu\s+cầu\s+bảo\s+hành)|"
+                r"mở\s+(?:ticket|phiếu(?:\s+bảo\s+trì|\s+hỗ\s+trợ|\s+sửa\s+chữa)?)|"
+                r"gửi\s+yêu\s+cầu\s+(?:hỗ\s+trợ|kỹ\s+thuật)|yêu\s+cầu\s+kỹ\s+thuật|"
+                r"yêu\s+cầu\s+kiểm\s+tra\s+thiết\s+bị\s+tại\s+nhà|"
+                r"báo\s+sự\s+cố\s+thiết\s+bị|phiếu\s+bảo\s+trì|"
+                r"(?:đăng\s+ký|đặt|xin)\s+lịch(?:\s+hẹn|\s+bảo\s+trì|\s+bảo\s+hành|"
+                r"\s+kỹ\s+thuật|\s+để\s+kỹ\s+thuật\s+viên)?|"
+                r"khiếu\s+nại(?:\s+về)?\s+dịch\s+vụ|"
+                r"chuyển\s+(?:nhân\s+viên|(?:yêu\s+cầu|trường\s+hợp)?(?:\s+này)?\s*"
+                r"(?:cho|đến)\s+(?:bộ\s+phận(?:\s+(?:kỹ\s+thuật|bảo\s+hành))?|nhân\s+viên))|"
+                r"(?:gặp|cần)\s+(?:nhân\s+viên|người\s+thật)|"
+                r"không\s+muốn\s+trao\s+đổi\s+với\s+chatbot|"
+                r"(?:nhân\s+viên|kỹ\s+thuật\s+viên|bên\s+kỹ\s+thuật|"
+                r"bộ\s+phận\s+chăm\s+sóc\s+khách\s+hàng)\s+"
+                r"(?:gọi\s+lại|liên\s+hệ|hỗ\s+trợ)|"
+                r"gọi\s+(?:lại\s+)?cho\s+tôi|"
+                r"liên\s+hệ\s+(?:kỹ\s+thuật\s+viên|trung\s+tâm\s+dịch\s+vụ)|"
                 r"create\s+ticket)\b",
                 re.IGNORECASE | re.UNICODE,
             ),
@@ -46,9 +72,7 @@ _INTENT_RULES: dict[IntentType, tuple[tuple[re.Pattern[str], float], ...]] = {
             re.compile(
                 r"\b(?:giá\s+bán|bao\s+nhiêu\s+tiền|khuyến\s+mãi|giảm\s+giá|"
                 r"mua\s+ở\s+đâu|địa\s+chỉ\s+trung\s+tâm|trung\s+tâm\s+bảo\s+hành\s+gần|"
-                r"thời\s+tiết|chứng\s+khoán|lò\s+vi\s+sóng|định\s+luật|bài\s+thơ|"
-                r"tỷ\s+giá|du\s+lịch|tác\s+giả|truyện\s+kiều|cài\s+đặt\s+python|"
-                r"đạo\s+hàm|bóng\s+đá|laptop)\b",
+                r"thời\s+tiết|chứng\s+khoán|lò\s+vi\s+sóng)\b",
                 re.IGNORECASE | re.UNICODE,
             ),
             0.90,
@@ -67,8 +91,9 @@ _INTENT_RULES: dict[IntentType, tuple[tuple[re.Pattern[str], float], ...]] = {
     IntentType.COMPARISON: (
         (
             re.compile(
-                r"\b(?:so\s+sánh|khác\s+nhau|khác\s+gì|nên\s+chọn|cái\s+nào\s+hơn|"
-                r"giữa\s+.+\s+và\s+|compare|versus|vs\.?)\b",
+                r"\b(?:so\s+sánh|so\s+kè|khác\s+nhau|khác\s+gì|khác\s+biệt|"
+                r"nên\s+chọn|chọn\s+một\s+trong\s+hai|cái\s+nào\s+hơn|"
+                r"mẫu\s+nào\s+phù\s+hợp\s+hơn|giữa\s+.+\s+và\s+|compare|versus|vs\.?)\b",
                 re.IGNORECASE | re.UNICODE,
             ),
             0.90,
@@ -77,8 +102,7 @@ _INTENT_RULES: dict[IntentType, tuple[tuple[re.Pattern[str], float], ...]] = {
     IntentType.ERROR_CODE_LOOKUP: (
         (
             re.compile(
-                r"\b(?:mã\s+(?:lỗi|sự\s+cố)|báo(?:\s+lỗi)?|lỗi|error\s+code|"
-                r"cảnh\s+báo|hiện|nhấp\s+nháy|nháy|tra\s+cứu|ý\s+nghĩa)\b",
+                r"\b(?:mã\s+lỗi|báo\s+lỗi|lỗi|error\s+code)\b",
                 re.IGNORECASE | re.UNICODE,
             ),
             0.85,
@@ -90,7 +114,10 @@ _INTENT_RULES: dict[IntentType, tuple[tuple[re.Pattern[str], float], ...]] = {
                 r"\b(?:không\s+chạy|không\s+hoạt\s+động|không\s+xả|không\s+lạnh|"
                 r"rò\s+nước|chảy\s+nước|kêu\s+to|rung\s+lắc|tiếng\s+ồn|tiếng\s+nước|"
                 r"phun\s+sương|quạt\s+dừng|xử\s+lý\s+sự\s+cố|khắc\s+phục|sự\s+cố|"
-                r"bị\s+gì|nguyên\s+nhân)\b",
+                r"bị\s+gì|nguyên\s+nhân|tự\s+ngắt|tự\s+tắt|lúc\s+chạy\s+lúc\s+không|"
+                r"tiếng\s+kêu\s+lạ|không\s+phản\s+hồi|vẫn\s+không\s+(?:thay\s+đổi|được)|"
+                r"do\s+nguồn\s+điện|nhấp\s+nháy\s+đèn|bị\s+lỗi\s+đó|"
+                r"sửa\s+(?:lỗi|thế\s+nào)|giờ\s+xử\s+lý\s+sao|màn\s+hình\s+bị\s+mờ)\b",
                 re.IGNORECASE | re.UNICODE,
             ),
             0.86,
@@ -101,7 +128,7 @@ _INTENT_RULES: dict[IntentType, tuple[tuple[re.Pattern[str], float], ...]] = {
             re.compile(
                 r"\b(?:hướng\s+dẫn|cách\s+dùng|cách\s+sử\s+dụng|vệ\s+sinh|chế\s+độ|"
                 r"nướng|chiên|làm\s+sữa\s+chua|thời\s+gian\s+nấu|cài\s+đặt|sử\s+dụng|"
-                r"thao\s+tác|tháo|lắp|khay|hẹn\s+giờ|reset|manual|sách\s+hướng\s+dẫn)\b",
+                r"thao\s+tác|tháo|khay|hẹn\s+giờ|reset|lắp\s+đặt|manual|sách\s+hướng\s+dẫn)\b",
                 re.IGNORECASE | re.UNICODE,
             ),
             0.84,
@@ -111,10 +138,11 @@ _INTENT_RULES: dict[IntentType, tuple[tuple[re.Pattern[str], float], ...]] = {
         (
             re.compile(
                 r"\b(?:thông\s+số|dung\s+tích|công\s+suất|kích\s+thước|trọng\s+lượng|"
-                r"điện\s+áp|catalogue|catalog|tối\s+đa\s+bao\s+nhiêu|gram|kg|lít|watt)\b",
+                r"khối\s+lượng|điện\s+áp|dòng\s+điện|môi\s+chất\s+lạnh|btu|"
+                r"catalogue|catalog|tối\s+đa\s+bao\s+nhiêu|gram|kg|lít|watt)\b",
                 re.IGNORECASE | re.UNICODE,
             ),
-            0.88,
+            0.85,
         ),
     ),
 }
@@ -129,7 +157,7 @@ class IntentClassificationResult(BaseModel):
 def classify_intent(  # noqa: C901
     normalized_query: str,
     extracted_entities: ExtractedEntities,
-) -> IntentClassificationResult:  # noqa: C901
+) -> IntentClassificationResult:
     """Classify primary intent, secondary intents, and calibrated confidence."""
     lowered = normalized_query.casefold().strip(" ?!.,;:")
     has_product_signal = bool(
@@ -138,39 +166,33 @@ def classify_intent(  # noqa: C901
         or extracted_entities.error_codes
     )
 
-    if (
-        lowered in _GREETING_EXACT
-        or any(
-            lowered.startswith(prefix)
-            for prefix in (
-                "xin chào",
-                "chào bạn",
-                "chào ad",
-                "chào buổi sáng",
-                "alo",
-                "hello",
-                "hi,",
-                "hi ",
-            )
-        )
-        or lowered in ("bạn ơi", "có ai ở đó không", "có ai trực tuyến không")
-        or (
-            "hỗ trợ tôi không" in lowered
-            or "bắt đầu trò chuyện" in lowered
-            or "trao đổi vài điều" in lowered
-            or "đang hoạt động chứ" in lowered
-        )
-    ) and not has_product_signal:
+    if lowered in _GREETING_EXACT and not has_product_signal:
         return IntentClassificationResult(intent=IntentType.GREETING, confidence=0.98)
 
+    rule_text = _QUOTED_TEXT_RE.sub(" ", normalized_query)
     scores: dict[IntentType, float] = {}
     for intent_type, rules in _INTENT_RULES.items():
         best = 0.0
         for pattern, weight in rules:
-            if pattern.search(normalized_query):
+            if pattern.search(rule_text):
                 best = max(best, weight)
         if best > 0.0:
             scores[intent_type] = best
+
+    if _DOC_ABOUT_ACTION_RE.search(normalized_query) or _NEGATED_ACTION_RE.search(
+        normalized_query
+    ):
+        scores.pop(IntentType.ACTION_REQUEST, None)
+        if _DOC_ABOUT_ACTION_RE.search(normalized_query):
+            scores[IntentType.MANUAL_USAGE] = max(
+                scores.get(IntentType.MANUAL_USAGE, 0.0), 0.90
+            )
+
+    if (
+        _NEGATED_ERROR_RE.search(normalized_query)
+        and not extracted_entities.error_codes
+    ):
+        scores.pop(IntentType.ERROR_CODE_LOOKUP, None)
 
     if extracted_entities.error_codes:
         scores[IntentType.ERROR_CODE_LOOKUP] = max(
@@ -183,14 +205,12 @@ def classify_intent(  # noqa: C901
             for kw in (
                 "và",
                 "giữa",
+                "hay",
                 "hơn",
                 "khác",
                 "phù hợp",
                 "tối đa",
                 "bao lâu",
-                "hay",
-                "chọn một trong hai",
-                "so kè",
             )
         ):
             scores[IntentType.COMPARISON] = 0.88
@@ -219,6 +239,7 @@ def classify_intent(  # noqa: C901
             priority.index(item[0]) if item[0] in priority else 99,
         ),
     )
+
     primary_intent, primary_score = ranked[0]
     secondary = [
         intent_type
