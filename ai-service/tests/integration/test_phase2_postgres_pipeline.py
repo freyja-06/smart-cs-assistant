@@ -19,6 +19,7 @@ from app.services.entity_resolution.entity_resolver import resolve_entities
 from app.services.orchestration.decision_engine import decide_strategy
 from app.services.orchestration.state import (
     ConfidenceBreakdown,
+    EntityResolutionItem,
     IntentType,
     QueryState,
     QuerySubTask,
@@ -247,6 +248,239 @@ async def test_phase2_postgres_pipeline_real_fixture():
             )
             await session.commit()
         await engine.dispose()
+
+
+@pytest.mark.anyio
+async def test_phase2_postgres_multidoctype_pipeline_real_fixture():
+    """Verify Layer 5-6 retrieval across completed non-manual document types."""
+    settings = get_settings()
+    require = os.getenv("REQUIRE_POSTGRES_INTEGRATION") == "1"
+    try:
+        async with engine.connect() as conn:
+            result = await conn.execute(
+                text("""SELECT table_name FROM information_schema.tables
+                    WHERE table_schema='public' AND table_name IN
+                    ('users','products','knowledge_documents','document_chunks')""")
+            )
+            missing = {
+                "users",
+                "products",
+                "knowledge_documents",
+                "document_chunks",
+            } - {row[0] for row in result}
+        if missing:
+            message = f"missing PostgreSQL tables: {sorted(missing)}"
+            if require:
+                pytest.fail(message)
+            pytest.skip(message)
+    except Exception as exc:
+        if require:
+            pytest.fail(f"PostgreSQL integration unavailable: {exc}")
+        pytest.skip(f"PostgreSQL integration unavailable: {exc}")
+
+    suffix = uuid.uuid4().hex[:10]
+    user_id = uuid.uuid4()
+    product_id = uuid.uuid4()
+    pan_model = f"CS-XU9BKH-9-{suffix}"
+    document_ids = [uuid.uuid4() for _ in range(4)]
+    chunk_ids = [uuid.uuid4() for _ in range(4)]
+    doc_types = ["dimensions", "safety", "faq", "warranty_policy"]
+    contents = [
+        "Kích thước 799 x 295 x 209 mm, trọng lượng 9 kg.",
+        "Cảnh báo an toàn: ngắt aptomat trước khi vệ sinh.",
+        "Câu hỏi thường gặp: tiếng ồn khi mới bật máy.",
+        "Chính sách bảo hành Panasonic: thời hạn bảo hành 12 tháng.",
+    ]
+    embedding = DeterministicLocalEmbeddingService(settings)
+    try:
+        async with AsyncSessionLocal() as session:
+            await session.execute(
+                text("""INSERT INTO users (id,email,password_hash,role,full_name)
+                    VALUES (:id,:email,'x','user','Phase2 Multi Doc')"""),
+                {"id": user_id, "email": f"multi-{suffix}@example.test"},
+            )
+            await session.execute(
+                text("""INSERT INTO products
+                    (id,model_code,name,category,manufacturer)
+                    VALUES (:id,:model,:model,'air_conditioner','Panasonic')"""),
+                {"id": product_id, "model": pan_model},
+            )
+            for doc_id, doc_type in zip(document_ids, doc_types):
+                await session.execute(
+                    text("""INSERT INTO knowledge_documents
+                        (id,product_id,doc_type,file_name,file_path,status,progress,uploaded_by)
+                        VALUES (:id,:product,CAST(:doc_type AS knowledge_documents_doc_type_enum),
+                        :file,:path,'completed',100,:user)"""),
+                    {
+                        "id": doc_id,
+                        "product": (
+                            None if doc_type == "warranty_policy" else product_id
+                        ),
+                        "doc_type": doc_type,
+                        "file": f"multi-Panasonic-{doc_type}-{suffix}.pdf",
+                        "path": f"/tmp/multi-{doc_type}-{suffix}.pdf",
+                        "user": user_id,
+                    },
+                )
+            vectors = (await embedding.embed(contents))["embedding"]
+            for chunk_id, doc_id, doc_type, content, vector in zip(
+                chunk_ids, document_ids, doc_types, contents, vectors
+            ):
+                metadata = (
+                    '{"doc_type":"%s","brand":"Panasonic","product_model":"%s"}'
+                    % (doc_type, pan_model)
+                )
+                await session.execute(
+                    text(
+                        """INSERT INTO document_chunks
+                        (id,document_id,chunk_index,content,embedding,metadata)
+                        VALUES (:id,:doc,0,:content,CAST(:embedding AS vector),CAST(:metadata AS jsonb))"""
+                    ),
+                    {
+                        "id": chunk_id,
+                        "doc": doc_id,
+                        "content": content,
+                        "embedding": "[" + ",".join(map(str, vector)) + "]",
+                        "metadata": metadata,
+                    },
+                )
+            await session.commit()
+
+        cache = await _multidoctype_catalog(document_ids, pan_model, doc_types)
+        cases = [
+            (
+                "dimensions",
+                IntentType.SPECIFICATION,
+                "Kích thước 799 x 295 x 209 mm, trọng lượng 9 kg.",
+                ["dimensions"],
+                True,
+            ),
+            (
+                "warranty",
+                IntentType.WARRANTY,
+                "Chính sách bảo hành Panasonic: thời hạn bảo hành 12 tháng.",
+                [],
+                False,
+            ),
+            (
+                "safety",
+                IntentType.TROUBLESHOOTING,
+                "Cảnh báo an toàn: ngắt aptomat trước khi vệ sinh.",
+                ["safety"],
+                True,
+            ),
+        ]
+        for key, intent, query, explicit_types, model_scoped in cases:
+            state = QueryState(
+                trace_id=f"multi-{suffix}-{key}",
+                tenant_scope="default",
+                raw_query=query,
+                normalized_query=query,
+                intent=intent,
+                resolved_entities=[
+                    EntityResolutionItem(
+                        entity_type="brand",
+                        original_value="Panasonic",
+                        canonical_value="Panasonic",
+                        match_type="exact",
+                        confidence=1.0,
+                        is_confirmed=True,
+                    ),
+                    EntityResolutionItem(
+                        entity_type="product_model",
+                        original_value=pan_model,
+                        canonical_value=pan_model,
+                        match_type="exact",
+                        confidence=1.0,
+                        is_confirmed=True,
+                    ),
+                ],
+            )
+            assert decide_strategy(state).requires_retrieval
+            selected = select_catalog_sources(
+                QuerySubTask(
+                    sub_query_id=key,
+                    query=query,
+                    intent=intent,
+                    brand="Panasonic",
+                    product_model=pan_model,
+                    document_types=explicit_types,
+                ),
+                cache,
+                tuning=settings.pipeline_tuning,
+            )
+            assert selected.catalog_state == "populated"
+            assert selected.selected_document_ids
+            expected_index = {"dimensions": 0, "safety": 1, "warranty": 3}[key]
+            assert selected.selected_document_ids == [str(document_ids[expected_index])]
+            request = RetrievalRequest(
+                sub_query_id=key,
+                query=query,
+                brand="Panasonic",
+                product_model=pan_model if model_scoped else None,
+                document_ids=selected.selected_document_ids,
+                top_k=5,
+            )
+            outcome = await execute_retrieval_requests(
+                [request], embedding_service=embedding, tuning=settings.pipeline_tuning
+            )
+            assert not outcome.errors, outcome.errors
+            assert outcome.results[key]
+            assert {row["document_id"] for row in outcome.results[key]} == set(
+                selected.selected_document_ids
+            )
+    finally:
+        async with AsyncSessionLocal() as session:
+            await session.execute(
+                text("DELETE FROM document_chunks WHERE id = ANY(:ids)"),
+                {"ids": chunk_ids},
+            )
+            await session.execute(
+                text("DELETE FROM knowledge_documents WHERE id = ANY(:ids)"),
+                {"ids": document_ids},
+            )
+            await session.execute(
+                text("DELETE FROM products WHERE id = :id"), {"id": product_id}
+            )
+            await session.execute(
+                text("DELETE FROM users WHERE id = :id"), {"id": user_id}
+            )
+            await session.commit()
+        await engine.dispose()
+
+
+async def _multidoctype_catalog(document_ids, pan_model, doc_types):
+    entries = [
+        DocumentCatalogEntry(
+            document_id=str(doc_id),
+            file_name=f"multi-Panasonic-{doc_type}.pdf",
+            normalized_file_name=f"multi panasonic {doc_type}",
+            doc_type=doc_type,
+            manufacturer="Panasonic",
+            brand="Panasonic",
+            product_model=pan_model,
+            category="air_conditioner",
+            total_chunks=1,
+            indexed_chunks=1,
+            status="completed",
+            retrieval_ready=True,
+        )
+        for doc_id, doc_type in zip(document_ids, doc_types)
+    ]
+    cache = DocumentCatalogCache()
+    await cache.accept(
+        DocumentCatalogSnapshot(
+            version="txid:1000",
+            generated_at=datetime.now(timezone.utc),
+            total_documents=len(entries),
+            retrieval_ready_count=len(entries),
+            operational_counts=CatalogOperationalCounts(
+                pending=0, processing=0, failed=0
+            ),
+            entries=entries,
+        )
+    )
+    return cache
 
 
 async def _catalog(document_ids, pan_model, philips_model):

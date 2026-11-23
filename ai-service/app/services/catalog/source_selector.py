@@ -10,12 +10,18 @@ from app.services.orchestration.state import IntentType, QuerySubTask
 from pydantic import BaseModel, Field
 
 _INTENT_DOC_TYPES = {
-    IntentType.ERROR_CODE_LOOKUP: ("manual", "guide", "safety", "faq"),
-    IntentType.TROUBLESHOOTING: ("manual", "guide", "safety", "faq"),
-    IntentType.MANUAL_USAGE: ("manual", "guide", "faq", "safety"),
-    IntentType.SPECIFICATION: ("manual", "catalog", "dimensions", "guide"),
+    IntentType.ERROR_CODE_LOOKUP: ("manual", "guide", "safety", "faq", "other"),
+    IntentType.TROUBLESHOOTING: ("manual", "guide", "safety", "faq", "other"),
+    IntentType.MANUAL_USAGE: ("manual", "guide", "faq", "safety", "other"),
+    IntentType.SPECIFICATION: ("catalog", "dimensions", "manual", "guide", "other"),
     IntentType.WARRANTY: ("warranty_policy",),
-    IntentType.COMPARISON: ("manual", "catalog", "dimensions", "warranty_policy"),
+    IntentType.COMPARISON: (
+        "manual",
+        "catalog",
+        "dimensions",
+        "guide",
+        "warranty_policy",
+    ),
 }
 
 
