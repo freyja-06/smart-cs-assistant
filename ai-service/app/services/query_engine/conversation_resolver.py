@@ -2,6 +2,7 @@
 
 import re
 
+from app.services.document_catalog import CatalogMemoryIndex
 from app.services.orchestration.state import IntentType, QueryState
 from app.services.query_engine.entity_extractor import extract_entities
 from app.services.query_engine.query_normalizer import (
@@ -70,6 +71,7 @@ def resolve_conversation_context(  # noqa: C901
     state: QueryState,
     *,
     history_window: int = 6,
+    catalog_index: CatalogMemoryIndex | None = None,
 ) -> ConversationResolutionUpdate:  # noqa: C901
     """Inherit brand/model from recent history only when unambiguous and on-topic."""
     brands = list(state.extracted_brands)
@@ -140,7 +142,7 @@ def resolve_conversation_context(  # noqa: C901
         if not isinstance(content, str) or not content.strip():
             continue
         norm = normalize_query_text(content)
-        extracted = extract_entities(content, norm)
+        extracted = extract_entities(content, norm, catalog_index=catalog_index)
         for model in extracted.models:
             if model not in history_models:
                 history_models.append(model)

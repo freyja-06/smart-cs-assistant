@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-23T18:33:12.953698+00:00",
+  "generated_at": "2026-11-23T19:41:17.350656+00:00",
   "dataset": "C:\\Users\\Nguye\\Documents\\smart-cs-assistant\\ai-service\\tests\\eval\\chatbot_typo_benchmark_240.jsonl",
   "total_cases": 240,
   "metrics": {
@@ -37,9 +37,9 @@
     "unready_document_leaks": 0
   },
   "latency_ms": {
-    "p50": 0.445,
-    "p95": 0.717,
-    "max": 3.771
+    "p50": 0.49,
+    "p95": 0.751,
+    "max": 2.25
   },
   "by_noise_level": {
     "L1_diacritics_with_typo": {

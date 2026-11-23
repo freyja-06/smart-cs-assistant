@@ -2,6 +2,7 @@
 
 import re
 
+from app.services.document_catalog import CatalogMemoryIndex
 from app.services.entity_resolution.alias_matcher import (
     DEFAULT_BRAND_ALIASES,
     is_all_brands_query,
@@ -212,11 +213,77 @@ def _blank_folded_matches(text: str, folded_pattern: re.Pattern[str]) -> str:
     return _blank_spans(text, spans)
 
 
+def _extract_catalog_models(
+    active_text: str,
+    blocked_spans: list[tuple[int, int]],
+    catalog_index: CatalogMemoryIndex | None,
+) -> tuple[list[str], list[tuple[int, int]]]:
+    """Match catalog models dynamically, including spaces and letter-only models."""
+    if catalog_index is None or not catalog_index.models_casefold_map:
+        return [], []
+
+    found_models: list[str] = []
+    matched_spans: list[tuple[int, int]] = []
+    seen_models: set[str] = set()
+    sorted_canonical = sorted(
+        catalog_index.models_casefold_map.values(),
+        key=lambda model: (-len(model), model.casefold()),
+    )
+    for canonical in sorted_canonical:
+        if len(canonical.strip()) < 2:
+            continue
+        pattern = re.compile(
+            rf"(?<![A-Za-z0-9]){re.escape(canonical)}(?![A-Za-z0-9])",
+            re.IGNORECASE | re.UNICODE,
+        )
+        for match in pattern.finditer(active_text):
+            span = match.span(0)
+            if _overlaps(span, blocked_spans) or _overlaps(span, matched_spans):
+                continue
+            matched_spans.append(span)
+            raw_hit = match.group(0)
+            if raw_hit.casefold() not in seen_models:
+                seen_models.add(raw_hit.casefold())
+                found_models.append(raw_hit)
+    return found_models, matched_spans
+
+
+def _extract_catalog_brands(
+    active_text: str,
+    catalog_index: CatalogMemoryIndex | None,
+) -> list[str]:
+    """Match catalog brands dynamically, including multi-word brands."""
+    if catalog_index is None or not catalog_index.brands_casefold_map:
+        return []
+
+    found_brands: list[str] = []
+    seen_cf: set[str] = set()
+    sorted_brands = sorted(
+        catalog_index.brands_casefold_map.values(),
+        key=lambda brand: (-len(brand), brand.casefold()),
+    )
+    for canonical in sorted_brands:
+        if len(canonical.strip()) < 2:
+            continue
+        pattern = re.compile(
+            rf"(?<!\w){re.escape(canonical)}(?!\w)",
+            re.IGNORECASE | re.UNICODE,
+        )
+        match = pattern.search(active_text)
+        if match:
+            cf = canonical.casefold()
+            if cf not in seen_cf:
+                seen_cf.add(cf)
+                found_brands.append(match.group(0))
+    return found_brands
+
+
 def extract_entities(  # noqa: C901
     raw_query: str,
     normalized_query: str,
     *,
     explicit_product_model: str | None = None,
+    catalog_index: CatalogMemoryIndex | None = None,
 ) -> ExtractedEntities:  # noqa: C901
     """Two-pass extractor: anchored error codes first, then non-overlapping models."""
     text = normalized_query or raw_query
@@ -252,6 +319,14 @@ def extract_entities(  # noqa: C901
     if explicit_product_model and explicit_product_model.strip():
         models.append(explicit_product_model.strip())
 
+    catalog_models, catalog_model_spans = _extract_catalog_models(
+        active_text, blocked_spans, catalog_index
+    )
+    for model in catalog_models:
+        if model.casefold() not in {existing.casefold() for existing in models}:
+            models.append(model)
+    blocked_spans.extend(catalog_model_spans)
+
     for match in _MODEL_CANDIDATE_RE.finditer(active_text):
         candidate = match.group(1)
         if _overlaps(match.span(1), blocked_spans):
@@ -272,6 +347,12 @@ def extract_entities(  # noqa: C901
 
     brands: list[str] = []
     seen_brand_cf: set[str] = set()
+    for brand in _extract_catalog_brands(active_text, catalog_index):
+        cf = brand.casefold()
+        if cf not in seen_brand_cf:
+            seen_brand_cf.add(cf)
+            brands.append(brand)
+
     for token in re.findall(r"[^\W_]+", active_text, flags=re.UNICODE):
         cf = token.casefold()
         if cf in _KNOWN_BRAND_TOKENS and cf not in seen_brand_cf:

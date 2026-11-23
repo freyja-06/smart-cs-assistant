@@ -191,7 +191,11 @@ async def run_noisy_benchmark(  # noqa: C901
             update=process_input(state, max_chars=tuning.max_query_chars)
         )
         if state.input_status == "valid":
-            ent = extract_entities(state.raw_query, state.normalized_query)
+            ent = extract_entities(
+                state.raw_query,
+                state.normalized_query,
+                catalog_index=cache.get_memory_index(),
+            )
             intent_res = classify_intent(state.normalized_query, ent)
             state = state.model_copy(
                 update={
@@ -207,7 +211,9 @@ async def run_noisy_benchmark(  # noqa: C901
                 }
             )
             conv = resolve_conversation_context(
-                state, history_window=tuning.conversation_history_window
+                state,
+                history_window=tuning.conversation_history_window,
+                catalog_index=cache.get_memory_index(),
             )
             state = state.model_copy(
                 update=conv.model_dump(exclude_unset=True, exclude_none=True)

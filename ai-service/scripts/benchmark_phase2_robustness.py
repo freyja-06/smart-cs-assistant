@@ -169,7 +169,11 @@ async def run(dataset: Path) -> dict[str, Any]:  # noqa: C901
             update=process_input(state, max_chars=tuning.max_query_chars)
         )
         if state.input_status == "valid":
-            entities = extract_entities(state.raw_query, state.normalized_query)
+            entities = extract_entities(
+                state.raw_query,
+                state.normalized_query,
+                catalog_index=cache.get_memory_index(),
+            )
             intent = classify_intent(state.normalized_query, entities)
             state = state.model_copy(
                 update={
@@ -186,7 +190,9 @@ async def run(dataset: Path) -> dict[str, Any]:  # noqa: C901
             )
             state = state.model_copy(
                 update=resolve_conversation_context(
-                    state, history_window=tuning.conversation_history_window
+                    state,
+                    history_window=tuning.conversation_history_window,
+                    catalog_index=cache.get_memory_index(),
                 ).model_dump(exclude_unset=True, exclude_none=True)
             )
             state = state.model_copy(update=resolve_entities(state, cache, tuning))

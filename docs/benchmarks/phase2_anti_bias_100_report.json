@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-23T18:32:58.425688+00:00",
+  "generated_at": "2026-11-23T19:41:31.810417+00:00",
   "dataset": "tests\\eval\\phase2_anti_bias_100.jsonl",
   "total_cases": 100,
   "summary": {
@@ -18,9 +18,9 @@
     "mismatch_count": 8
   },
   "latency_ms": {
-    "p50": 0.451,
-    "p95": 0.742,
-    "max": 0.904
+    "p50": 0.476,
+    "p95": 0.732,
+    "max": 1.967
   },
   "by_category": {
     "action_missing_information": {

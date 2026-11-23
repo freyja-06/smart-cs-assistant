@@ -151,7 +151,7 @@ _INTENT_RULES: dict[IntentType, tuple[tuple[re.Pattern[str], float], ...]] = {
             re.compile(
                 r"\b(?:giá\s+bán|bao\s+nhiêu\s+tiền|khuyến\s+mãi|giảm\s+giá|"
                 r"mua\s+ở\s+đâu|địa\s+chỉ\s+trung\s+tâm|trung\s+tâm\s+bảo\s+hành\s+gần|"
-                r"thời\s+tiết|chứng\s+khoán|lò\s+vi\s+sóng|"
+                r"thời\s+tiết|chứng\s+khoán|"
                 r"bài\s+thơ|định\s+luật|đạo\s+hàm|tích\s+phân|bóng\s+đá|"
                 r"lịch\s+sử\s+(?:thế\s+giới|việt\s+nam|loài\s+người|chiến\s+tranh|"
                 r"các\s+triều\s+đại|nhân\s+loại)|"
