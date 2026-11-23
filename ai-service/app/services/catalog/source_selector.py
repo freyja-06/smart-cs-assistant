@@ -106,6 +106,20 @@ def select_catalog_sources(  # noqa: C901
                     ],
                 )
             pool = model_entries
+        if sub_task.include_general_docs or sub_task.intent == IntentType.WARRANTY:
+            inferred_brand = brand_key
+            if not inferred_brand and pool:
+                b = _entry_brand(pool[0])
+                inferred_brand = b.casefold() if b else None
+            if inferred_brand:
+                existing_ids = {e.document_id for e in pool}
+                for entry in index.entries_by_brand.get(inferred_brand, ()):
+                    if (
+                        entry.product_model is None
+                        and entry.document_id not in existing_ids
+                    ):
+                        pool.append(entry)
+                        existing_ids.add(entry.document_id)
     elif brand_key:
         pool = list(index.entries_by_brand.get(brand_key, ()))
     else:

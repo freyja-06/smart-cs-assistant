@@ -145,7 +145,7 @@ async def execute_hybrid_rrf_search(
       LEFT JOIN products source_product ON source_product.id = source_doc.product_id
       WHERE dc.embedding IS NOT NULL AND source_doc.status = 'completed'
         AND (CAST(:doc_type AS text) IS NULL OR dc.metadata->>'doc_type' = CAST(:doc_type AS text))
-        AND (CAST(:product_model AS text) IS NULL OR lower(coalesce(dc.metadata->>'product_model','')) = lower(CAST(:product_model AS text)) OR lower(coalesce(source_product.model_code,'')) = lower(CAST(:product_model AS text)))
+        AND (CAST(:product_model AS text) IS NULL OR lower(coalesce(dc.metadata->>'product_model','')) = lower(CAST(:product_model AS text)) OR lower(coalesce(source_product.model_code,'')) = lower(CAST(:product_model AS text)) OR (CAST(:include_general AS boolean) = TRUE AND (dc.metadata->>'product_model' IS NULL OR dc.metadata->>'product_model' = '') AND source_doc.product_id IS NULL))
         AND (CAST(:brand AS text) IS NULL OR lower(coalesce(source_product.manufacturer,'')) = lower(CAST(:brand AS text)) OR source_doc.file_name ~* CAST(:brand_pattern AS text))
         AND (:has_document_ids = FALSE OR dc.document_id = ANY(:document_ids))
         AND (:has_doc_types = FALSE OR dc.metadata->>'doc_type' = ANY(:doc_types))
@@ -166,6 +166,7 @@ async def execute_hybrid_rrf_search(
         bindparam("document_ids", type_=PG_ARRAY(PG_UUID(as_uuid=True))),
         bindparam("has_doc_types", type_=Boolean),
         bindparam("doc_types", type_=PG_ARRAY(Text)),
+        bindparam("include_general", type_=Boolean),
     )
     params = {
         "doc_type": doc_type,

@@ -101,3 +101,100 @@ async def test_ready_sources_are_selected_and_capped():
         tuning=PipelineTuningSettings(max_selected_sources=2),
     )
     assert out.selected_document_ids == ["p0", "p1"]
+
+
+def _warranty_entries():
+    return [
+        DocumentCatalogEntry(
+            document_id="manual-panasonic",
+            file_name="Manual_Panasonic_CU_CS-XU9BKH-8.pdf",
+            normalized_file_name="manual panasonic cu cs-xu9bkh-8",
+            doc_type="manual",
+            manufacturer="Panasonic",
+            brand="Panasonic",
+            product_model="CU/CS-XU9BKH-8",
+            category="air_conditioner",
+            total_chunks=1,
+            indexed_chunks=1,
+            status="completed",
+            retrieval_ready=True,
+        ),
+        DocumentCatalogEntry(
+            document_id="warranty-panasonic",
+            file_name="Warranty_Policy_Panasonic.pdf",
+            normalized_file_name="warranty policy panasonic",
+            doc_type="warranty_policy",
+            manufacturer="Panasonic",
+            brand="Panasonic",
+            product_model=None,
+            category=None,
+            total_chunks=1,
+            indexed_chunks=1,
+            status="completed",
+            retrieval_ready=True,
+        ),
+        DocumentCatalogEntry(
+            document_id="warranty-lg",
+            file_name="Warranty_Policy_LG.pdf",
+            normalized_file_name="warranty policy lg",
+            doc_type="warranty_policy",
+            manufacturer="LG",
+            brand="LG",
+            product_model=None,
+            category=None,
+            total_chunks=1,
+            indexed_chunks=1,
+            status="completed",
+            retrieval_ready=True,
+        ),
+    ]
+
+
+async def _accept(cache, entries):
+    await cache.accept(
+        DocumentCatalogSnapshot(
+            version="txid:500",
+            generated_at=datetime.now(timezone.utc),
+            total_documents=len(entries),
+            retrieval_ready_count=len(entries),
+            operational_counts=CatalogOperationalCounts(
+                pending=0, processing=0, failed=0
+            ),
+            entries=entries,
+        )
+    )
+
+
+@pytest.mark.anyio
+async def test_model_scoped_warranty_includes_brand_general_warranty_policy():
+    cache = DocumentCatalogCache()
+    await _accept(cache, _warranty_entries())
+    out = select_catalog_sources(
+        QuerySubTask(
+            sub_query_id="q1",
+            query="Bảo hành Panasonic CU/CS-XU9BKH-8",
+            intent=IntentType.WARRANTY,
+            brand="Panasonic",
+            product_model="CU/CS-XU9BKH-8",
+            include_general_docs=True,
+        ),
+        cache,
+    )
+    assert out.selected_document_ids == ["warranty-panasonic"]
+
+
+@pytest.mark.anyio
+async def test_model_scoped_warranty_infers_brand_from_model():
+    cache = DocumentCatalogCache()
+    await _accept(cache, _warranty_entries())
+    out = select_catalog_sources(
+        QuerySubTask(
+            sub_query_id="q1",
+            query="Bảo hành CU/CS-XU9BKH-8",
+            intent=IntentType.WARRANTY,
+            brand=None,
+            product_model="CU/CS-XU9BKH-8",
+        ),
+        cache,
+    )
+    assert out.selected_document_ids == ["warranty-panasonic"]

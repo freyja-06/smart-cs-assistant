@@ -1,5 +1,6 @@
 """PostgreSQL/pgvector Phase 2 E2E test with isolated committed fixtures."""
 
+import json
 import os
 import uuid
 from datetime import datetime, timezone
@@ -449,6 +450,220 @@ async def test_phase2_postgres_multidoctype_pipeline_real_fixture():
             )
             await session.commit()
         await engine.dispose()
+
+
+@pytest.mark.anyio
+async def test_phase2_postgres_warranty_model_scoped_general_policy_real_fixture():
+    """Warranty query with a concrete model must also pull the brand's general
+    warranty policy (product_id IS NULL) and never return manual or other-brand chunks.
+    """
+    settings = get_settings()
+    require = os.getenv("REQUIRE_POSTGRES_INTEGRATION") == "1"
+    try:
+        async with engine.connect() as conn:
+            result = await conn.execute(
+                text("""SELECT table_name FROM information_schema.tables
+                    WHERE table_schema='public' AND table_name IN
+                    ('users','products','knowledge_documents','document_chunks')""")
+            )
+            missing = {
+                "users",
+                "products",
+                "knowledge_documents",
+                "document_chunks",
+            } - {row[0] for row in result}
+        if missing:
+            message = f"missing PostgreSQL tables: {sorted(missing)}"
+            if require:
+                pytest.fail(message)
+            pytest.skip(message)
+    except Exception as exc:
+        if require:
+            pytest.fail(f"PostgreSQL integration unavailable: {exc}")
+        pytest.skip(f"PostgreSQL integration unavailable: {exc}")
+
+    suffix = uuid.uuid4().hex[:10]
+    user_id = uuid.uuid4()
+    pan_product_id = uuid.uuid4()
+    lg_product_id = uuid.uuid4()
+    pan_model = f"CU/CS-XU9BKH-8-{suffix}"
+    lg_model = f"T2310VBTN-{suffix}"
+    document_ids = [uuid.uuid4() for _ in range(4)]
+    chunk_ids = [uuid.uuid4() for _ in range(4)]
+    # index: 0 Panasonic manual, 1 Panasonic warranty (general), 2 LG warranty
+    # (general), 3 LG manual (decoy)
+    doc_specs = [
+        (document_ids[0], pan_product_id, "manual", "Warranty_Policy_Panasonic"),
+        (document_ids[1], None, "warranty_policy", "Warranty_Policy_Panasonic"),
+        (document_ids[2], None, "warranty_policy", "Warranty_Policy_LG"),
+        (document_ids[3], lg_product_id, "manual", "Warranty_Policy_LG"),
+    ]
+    contents = [
+        "Hướng dẫn sử dụng máy Panasonic, không phải chính sách bảo hành.",
+        "Chính sách bảo hành Panasonic: thời hạn bảo hành 12 tháng cho máy.",
+        "Chính sách bảo hành LG: thời hạn bảo hành 24 tháng cho máy.",
+        "Hướng dẫn sử dụng máy LG, không phải chính sách bảo hành.",
+    ]
+    metadatas = [
+        {"doc_type": "manual", "brand": "Panasonic", "product_model": pan_model},
+        {"doc_type": "warranty_policy", "brand": "Panasonic"},
+        {"doc_type": "warranty_policy", "brand": "LG"},
+        {"doc_type": "manual", "brand": "LG", "product_model": lg_model},
+    ]
+    embedding = DeterministicLocalEmbeddingService(settings)
+    try:
+        async with AsyncSessionLocal() as session:
+            await session.execute(
+                text("""INSERT INTO users (id,email,password_hash,role,full_name)
+                    VALUES (:id,:email,'x','user','Warranty Scope')"""),
+                {"id": user_id, "email": f"warranty-{suffix}@example.test"},
+            )
+            await session.execute(
+                text("""INSERT INTO products
+                    (id,model_code,name,category,manufacturer)
+                    VALUES (:id,:model,:model,'air_conditioner','Panasonic'),
+                           (:id2,:model2,:model2,'washing_machine','LG')"""),
+                {
+                    "id": pan_product_id,
+                    "model": pan_model,
+                    "id2": lg_product_id,
+                    "model2": lg_model,
+                },
+            )
+            for doc_id, product_id, doc_type, file_base in doc_specs:
+                await session.execute(
+                    text("""INSERT INTO knowledge_documents
+                        (id,product_id,doc_type,file_name,file_path,status,progress,uploaded_by)
+                        VALUES (:id,:product,
+                        CAST(:doc_type AS knowledge_documents_doc_type_enum),
+                        :file,:path,'completed',100,:user)"""),
+                    {
+                        "id": doc_id,
+                        "product": product_id,
+                        "doc_type": doc_type,
+                        "file": f"{file_base}-{doc_id}.pdf",
+                        "path": f"/tmp/warranty-{doc_id}.pdf",
+                        "user": user_id,
+                    },
+                )
+            vectors = (await embedding.embed(contents))["embedding"]
+            for chunk_id, doc_id, content, metadata, vector in zip(
+                chunk_ids, document_ids, contents, metadatas, vectors
+            ):
+                await session.execute(
+                    text(
+                        """INSERT INTO document_chunks
+                        (id,document_id,chunk_index,content,embedding,metadata)
+                        VALUES (:id,:doc,0,:content,CAST(:embedding AS vector),CAST(:metadata AS jsonb))"""
+                    ),
+                    {
+                        "id": chunk_id,
+                        "doc": doc_id,
+                        "content": content,
+                        "embedding": "[" + ",".join(map(str, vector)) + "]",
+                        "metadata": json.dumps(metadata),
+                    },
+                )
+            await session.commit()
+
+        cache = await _warranty_scope_catalog(document_ids, pan_model, lg_model)
+        query = "Chính sách bảo hành Panasonic: thời hạn bảo hành 12 tháng cho máy."
+        selected = select_catalog_sources(
+            QuerySubTask(
+                sub_query_id="q1",
+                query=query,
+                intent=IntentType.WARRANTY,
+                brand="Panasonic",
+                product_model=pan_model,
+                include_general_docs=True,
+            ),
+            cache,
+            tuning=settings.pipeline_tuning,
+        )
+        assert selected.selected_document_ids == [str(document_ids[1])]
+        request = RetrievalRequest(
+            sub_query_id="q1",
+            query=query,
+            brand="Panasonic",
+            product_model=pan_model,
+            include_general_docs=True,
+            document_ids=selected.selected_document_ids,
+            top_k=5,
+        )
+        outcome = await execute_retrieval_requests(
+            [request], embedding_service=embedding, tuning=settings.pipeline_tuning
+        )
+        assert not outcome.errors, outcome.errors
+        rows = outcome.results["q1"]
+        assert rows
+        assert {row["document_id"] for row in rows} == {str(document_ids[1])}
+        assert all(row["doc_type"] == "warranty_policy" for row in rows)
+        assert all("Panasonic" in row["content"] for row in rows)
+    finally:
+        async with AsyncSessionLocal() as session:
+            await session.execute(
+                text("DELETE FROM document_chunks WHERE id = ANY(:ids)"),
+                {"ids": chunk_ids},
+            )
+            await session.execute(
+                text("DELETE FROM knowledge_documents WHERE id = ANY(:ids)"),
+                {"ids": document_ids},
+            )
+            await session.execute(
+                text("DELETE FROM products WHERE id = ANY(:ids)"),
+                {"ids": [pan_product_id, lg_product_id]},
+            )
+            await session.execute(
+                text("DELETE FROM users WHERE id = :id"), {"id": user_id}
+            )
+            await session.commit()
+        await engine.dispose()
+
+
+async def _warranty_scope_catalog(document_ids, pan_model, lg_model):
+    specs = [
+        (document_ids[0], "manual", "Panasonic", pan_model, "Manual_Panasonic"),
+        (
+            document_ids[1],
+            "warranty_policy",
+            "Panasonic",
+            None,
+            "Warranty_Policy_Panasonic",
+        ),
+        (document_ids[2], "warranty_policy", "LG", None, "Warranty_Policy_LG"),
+        (document_ids[3], "manual", "LG", lg_model, "Manual_LG"),
+    ]
+    entries = [
+        DocumentCatalogEntry(
+            document_id=str(doc_id),
+            file_name=f"{file_base}.pdf",
+            normalized_file_name=f"{file_base}".casefold(),
+            doc_type=doc_type,
+            manufacturer=brand,
+            brand=brand,
+            product_model=model,
+            category="appliance",
+            total_chunks=1,
+            indexed_chunks=1,
+            status="completed",
+            retrieval_ready=True,
+        )
+        for doc_id, doc_type, brand, model, file_base in specs
+    ]
+    cache = DocumentCatalogCache()
+    await cache.accept(
+        DocumentCatalogSnapshot(
+            version="txid:1001",
+            generated_at=datetime.now(timezone.utc),
+            total_documents=len(entries),
+            retrieval_ready_count=len(entries),
+            operational_counts=CatalogOperationalCounts(
+                pending=0, processing=0, failed=0
+            ),
+            entries=entries,
+        )
+    )
+    return cache
 
 
 async def _multidoctype_catalog(document_ids, pan_model, doc_types):

@@ -87,7 +87,7 @@ _INTENT_RULES: dict[IntentType, tuple[tuple[re.Pattern[str], float], ...]] = {
                 r"một\s+yêu\s+cầu\s+dịch\s+vụ|"
                 r"yêu\s+cầu\s+(?:bảo\s+hành|hỗ\s+trợ|dịch\s+vụ))|"
                 r"muốn\s+yêu\s+cầu\s+(?:bảo\s+hành|hỗ\s+trợ|dịch\s+vụ)|"
-                r"khiếu\s+nại(?:\s+về)?\s+(?:dịch\s+vụ)?|"
+                r"khiếu\s+nại(?:\s+(?:về\s+)?dịch\s+vụ)?|"
                 r"nói\s+chuyện\s+với\s+nhân\s+viên|"
                 r"chuyển\s+(?:tôi|cuộc\s+trò\s+chuyện|trường\s+hợp|yêu\s+cầu|sang|cho|"
                 r"nhân\s+viên|(?:yêu\s+cầu|trường\s+hợp)?(?:\s+này)?\s*"
@@ -157,7 +157,7 @@ _INTENT_RULES: dict[IntentType, tuple[tuple[re.Pattern[str], float], ...]] = {
     IntentType.TROUBLESHOOTING: (
         (
             re.compile(
-                r"\b(?:chạy\s+liên\s+tực\s+không\s+ngắt|màn\s+hình\s+không\s+hiển\s+thị|"
+                r"\b(?:chạy\s+liên\s+tục\s+không\s+ngắt|màn\s+hình\s+không\s+hiển\s+thị|"
                 r"phát\s+ra\s+khói|bốc\s+khói|không\s+cấp\s+nước|"
                 r"không\s+chạy|không\s+hoạt\s+động|không\s+xả|không\s+lạnh|"
                 r"không\s+lên\s+nguồn|mất\s+nguồn|không\s+nóng|không\s+làm\s+mát|"

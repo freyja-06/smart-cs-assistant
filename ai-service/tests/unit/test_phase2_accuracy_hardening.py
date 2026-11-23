@@ -184,6 +184,21 @@ def test_curly_quoted_action_and_examples_do_not_create_false_signals():
     assert result.intent is IntentType.TROUBLESHOOTING
 
 
+@pytest.mark.parametrize(
+    "query, expected",
+    [
+        ("Máy lọc nước chạy liên tục không ngắt.", IntentType.TROUBLESHOOTING),
+        ("Máy bị như lần trước, xử lý thế nào?", IntentType.TROUBLESHOOTING),
+        ("Tôi muốn khiếu nại, chuyển cho quản lý.", IntentType.ACTION_REQUEST),
+        ("Tôi muốn khiếu nại.", IntentType.ACTION_REQUEST),
+    ],
+)
+def test_troubleshooting_and_complaint_regex_typos_are_fixed(query, expected):
+    normalized = normalize_query_text(query)
+    result = classify_intent(normalized, extract_entities(query, normalized))
+    assert result.intent is expected
+
+
 def test_action_pair_missing_info_clarifies_while_sufficient_info_runs_workflow():
     insufficient = "Tôi muốn nói chuyện với nhân viên."
     sufficient = (
