@@ -144,9 +144,9 @@ async def execute_hybrid_rrf_search(
       FROM document_chunks dc JOIN knowledge_documents source_doc ON source_doc.id = dc.document_id
       LEFT JOIN products source_product ON source_product.id = source_doc.product_id
       WHERE dc.embedding IS NOT NULL AND source_doc.status = 'completed'
-        AND (:doc_type IS NULL OR dc.metadata->>'doc_type' = :doc_type)
-        AND (:product_model IS NULL OR lower(coalesce(dc.metadata->>'product_model','')) = lower(:product_model) OR lower(coalesce(source_product.model_code,'')) = lower(:product_model))
-        AND (:brand IS NULL OR lower(coalesce(source_product.manufacturer,'')) = lower(:brand) OR source_doc.file_name ~* :brand_pattern)
+        AND (CAST(:doc_type AS text) IS NULL OR dc.metadata->>'doc_type' = CAST(:doc_type AS text))
+        AND (CAST(:product_model AS text) IS NULL OR lower(coalesce(dc.metadata->>'product_model','')) = lower(CAST(:product_model AS text)) OR lower(coalesce(source_product.model_code,'')) = lower(CAST(:product_model AS text)))
+        AND (CAST(:brand AS text) IS NULL OR lower(coalesce(source_product.manufacturer,'')) = lower(CAST(:brand AS text)) OR source_doc.file_name ~* CAST(:brand_pattern AS text))
         AND (:has_document_ids = FALSE OR dc.document_id = ANY(:document_ids))
         AND (:has_doc_types = FALSE OR dc.metadata->>'doc_type' = ANY(:doc_types))
     ), vector_ranked AS (

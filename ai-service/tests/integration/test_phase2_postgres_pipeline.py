@@ -1,16 +1,291 @@
-"""Real PostgreSQL pipeline smoke test; skipped when the local DB is unavailable."""
+"""PostgreSQL/pgvector Phase 2 E2E test with isolated committed fixtures."""
+
+import os
+import uuid
+from datetime import datetime, timezone
 
 import pytest
 from app.config import get_settings
+from app.core.database import AsyncSessionLocal, engine
+from app.schemas.catalog import (
+    CatalogOperationalCounts,
+    DocumentCatalogEntry,
+    DocumentCatalogSnapshot,
+)
+from app.services.catalog.source_selector import select_catalog_sources
+from app.services.document_catalog import DocumentCatalogCache
+from app.services.embedding import DeterministicLocalEmbeddingService
+from app.services.entity_resolution.entity_resolver import resolve_entities
+from app.services.orchestration.decision_engine import decide_strategy
+from app.services.orchestration.state import (
+    ConfidenceBreakdown,
+    IntentType,
+    QueryState,
+    QuerySubTask,
+    RetrievalRequest,
+)
+from app.services.query_engine.conversation_resolver import resolve_conversation_context
+from app.services.query_engine.entity_extractor import extract_entities
+from app.services.query_engine.input_processor import process_input
+from app.services.query_engine.intent_classifier import classify_intent
+from app.services.retrieval.retriever import execute_retrieval_requests
+from sqlalchemy import text
 
 
 @pytest.mark.anyio
-async def test_phase2_postgres_pipeline_requires_running_database():
-    pytest.importorskip("asyncpg")
+async def test_phase2_postgres_pipeline_real_fixture():
     settings = get_settings()
-    if (
-        "localhost" not in settings.database_url
-        and "127.0.0.1" not in settings.database_url
+    require = os.getenv("REQUIRE_POSTGRES_INTEGRATION") == "1"
+    try:
+        async with engine.connect() as conn:
+            tables = await conn.execute(
+                text("""SELECT table_name FROM information_schema.tables
+                    WHERE table_schema='public' AND table_name IN
+                    ('users','products','knowledge_documents','document_chunks')""")
+            )
+            found = {row[0] for row in tables}
+        missing = {
+            "users",
+            "products",
+            "knowledge_documents",
+            "document_chunks",
+        } - found
+        if missing:
+            message = f"missing PostgreSQL tables: {sorted(missing)}"
+            if require:
+                pytest.fail(message)
+            pytest.skip(message)
+    except Exception as exc:
+        if require:
+            pytest.fail(f"PostgreSQL integration unavailable: {exc}")
+        pytest.skip(f"PostgreSQL integration unavailable: {exc}")
+
+    suffix = uuid.uuid4().hex[:10]
+    user_id = uuid.uuid4()
+    pan_model = f"CU/CS-XU9BKH-8-{suffix}"
+    philips_model = f"HD9252/90-{suffix}"
+    product_ids = [uuid.uuid4(), uuid.uuid4()]
+    document_ids = [uuid.uuid4() for _ in range(4)]
+    chunk_ids = [uuid.uuid4() for _ in range(4)]
+    settings_obj = settings
+    embedding = DeterministicLocalEmbeddingService(settings_obj)
+    try:
+        async with AsyncSessionLocal() as session:
+            await session.execute(
+                text("""INSERT INTO users (id,email,password_hash,role,full_name)
+                    VALUES (:id,:email,:password,'user',:name)"""),
+                {
+                    "id": user_id,
+                    "email": f"phase2-{suffix}@example.test",
+                    "password": "x",
+                    "name": "Phase2 Test",
+                },
+            )
+            await session.execute(
+                text("""INSERT INTO products (id,model_code,name,category,manufacturer)
+                    VALUES (:id,:model,:name,'air_conditioner',:brand),
+                           (:id2,:model2,:name2,'fryer',:brand2)"""),
+                {
+                    "id": product_ids[0],
+                    "model": pan_model,
+                    "name": pan_model,
+                    "brand": "Panasonic",
+                    "id2": product_ids[1],
+                    "model2": philips_model,
+                    "name2": philips_model,
+                    "brand2": "Philips",
+                },
+            )
+            statuses = ["completed", "processing", "failed", "completed"]
+            product_for_doc = [
+                product_ids[0],
+                product_ids[0],
+                product_ids[0],
+                product_ids[1],
+            ]
+            for doc_id, status, product_id in zip(
+                document_ids, statuses, product_for_doc
+            ):
+                await session.execute(
+                    text(
+                        """INSERT INTO knowledge_documents
+                        (id,product_id,doc_type,file_name,file_path,status,progress,uploaded_by)
+                        VALUES (:id,:product,'manual',:file,:path,:status,:progress,:user)"""
+                    ),
+                    {
+                        "id": doc_id,
+                        "product": product_id,
+                        "file": f"phase2-{doc_id}.pdf",
+                        "path": f"/tmp/phase2-{doc_id}.pdf",
+                        "status": status,
+                        "progress": 100 if status == "completed" else 0,
+                        "user": user_id,
+                    },
+                )
+            contents = [
+                "Panasonic H11 completed guidance",
+                "Panasonic H11 processing decoy",
+                "Panasonic H11 failed decoy",
+                "Philips H11 cross brand decoy",
+            ]
+            vectors = (await embedding.embed(contents))["embedding"]
+            for chunk_id, doc_id, content, vector in zip(
+                chunk_ids, document_ids, contents, vectors
+            ):
+                await session.execute(
+                    text(
+                        """INSERT INTO document_chunks
+                        (id,document_id,chunk_index,content,embedding,metadata)
+                        VALUES (:id,:doc,0,:content,CAST(:embedding AS vector),CAST(:metadata AS jsonb))"""
+                    ),
+                    {
+                        "id": chunk_id,
+                        "doc": doc_id,
+                        "content": content,
+                        "embedding": "[" + ",".join(map(str, vector)) + "]",
+                        "metadata": '{"doc_type":"manual","product_model":"'
+                        + (pan_model if doc_id != document_ids[3] else philips_model)
+                        + '","section_title":"H11"}',
+                    },
+                )
+            await session.commit()
+
+        query = f"Điều hòa Panasonic {pan_model} báo lỗi H11"
+        state = QueryState(
+            trace_id=f"phase2-{suffix}", tenant_scope="default", raw_query=query
+        )
+        state = state.model_copy(
+            update=process_input(
+                state, max_chars=settings_obj.pipeline_tuning.max_query_chars
+            )
+        )
+        entities = extract_entities(state.raw_query, state.normalized_query)
+        intent = classify_intent(state.normalized_query, entities)
+        state = state.model_copy(
+            update={
+                "intent": intent.intent,
+                "secondary_intents": intent.secondary_intents,
+                "extracted_brands": entities.brands,
+                "extracted_models": entities.models,
+                "extracted_error_codes": entities.error_codes,
+                "extracted_doc_types": entities.doc_types,
+                "confidence": ConfidenceBreakdown(intent_confidence=intent.confidence),
+            }
+        )
+        state = state.model_copy(
+            update=resolve_conversation_context(state, history_window=6).model_dump()
+        )
+        state = state.model_copy(
+            update=resolve_entities(
+                state,
+                await _catalog(document_ids, pan_model, philips_model),
+                settings_obj.pipeline_tuning,
+            )
+        )
+        assert decide_strategy(state).requires_retrieval
+
+        cache = await _catalog(document_ids, pan_model, philips_model)
+        selected = select_catalog_sources(
+            QuerySubTask(
+                sub_query_id="q1",
+                query=query,
+                intent=IntentType.ERROR_CODE_LOOKUP,
+                brand="Panasonic",
+                product_model=pan_model,
+                error_code="H11",
+            ),
+            cache,
+            tuning=settings_obj.pipeline_tuning,
+        )
+        assert selected.selected_document_ids == [str(document_ids[0])]
+        request = RetrievalRequest(
+            sub_query_id="q1",
+            query=query,
+            brand="Panasonic",
+            product_model=pan_model,
+            error_code="H11",
+            document_ids=selected.selected_document_ids,
+            top_k=5,
+        )
+        outcome = await execute_retrieval_requests(
+            [request], embedding_service=embedding, tuning=settings_obj.pipeline_tuning
+        )
+        rows = outcome.results["q1"]
+        assert not outcome.errors, outcome.errors
+        assert len(rows) == 1
+        assert rows[0]["chunk_id"] == str(chunk_ids[0])
+        assert rows[0]["source_status"] == "completed"
+        assert state.tenant_scope == "default"
+        denied = select_catalog_sources(
+            QuerySubTask(
+                sub_query_id="q2",
+                query=query,
+                intent=IntentType.ERROR_CODE_LOOKUP,
+                brand="Panasonic",
+                product_model=pan_model,
+            ),
+            cache,
+            tenant_scope="unauthorized",
+            tuning=settings_obj.pipeline_tuning,
+        )
+        assert denied.selected_document_ids == []
+    finally:
+        async with AsyncSessionLocal() as session:
+            await session.execute(
+                text("DELETE FROM document_chunks WHERE id = ANY(:ids)"),
+                {"ids": chunk_ids},
+            )
+            await session.execute(
+                text("DELETE FROM knowledge_documents WHERE id = ANY(:ids)"),
+                {"ids": document_ids},
+            )
+            await session.execute(
+                text("DELETE FROM products WHERE id = ANY(:ids)"), {"ids": product_ids}
+            )
+            await session.execute(
+                text("DELETE FROM users WHERE id = :id"), {"id": user_id}
+            )
+            await session.commit()
+        await engine.dispose()
+
+
+async def _catalog(document_ids, pan_model, philips_model):
+    entries = []
+    for index, (doc_id, brand, model, status) in enumerate(
+        [
+            (document_ids[0], "Panasonic", pan_model, "completed"),
+            (document_ids[1], "Panasonic", pan_model, "processing"),
+            (document_ids[2], "Panasonic", pan_model, "failed"),
+            (document_ids[3], "Philips", philips_model, "completed"),
+        ]
     ):
-        pytest.skip("integration database is not configured for local execution")
-    pytest.skip("requires seeded pgvector schema and fixture data")
+        entries.append(
+            DocumentCatalogEntry(
+                document_id=str(doc_id),
+                file_name=f"phase2-{doc_id}.pdf",
+                normalized_file_name=f"phase2 {brand.lower()} {model.lower()}",
+                doc_type="manual",
+                manufacturer=brand,
+                brand=brand,
+                product_model=model,
+                category="air_conditioner" if brand == "Panasonic" else "fryer",
+                total_chunks=1,
+                indexed_chunks=1 if status == "completed" else 0,
+                status=status,
+                retrieval_ready=status == "completed",
+            )
+        )
+    cache = DocumentCatalogCache()
+    await cache.accept(
+        DocumentCatalogSnapshot(
+            version="txid:999",
+            generated_at=datetime.now(timezone.utc),
+            total_documents=4,
+            retrieval_ready_count=2,
+            operational_counts=CatalogOperationalCounts(
+                pending=0, processing=1, failed=1
+            ),
+            entries=entries,
+        )
+    )
+    return cache
