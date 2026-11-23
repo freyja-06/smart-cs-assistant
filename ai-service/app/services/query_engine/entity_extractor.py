@@ -50,8 +50,11 @@ _COMMON_LOWER_STOPWORDS: frozenset[str] = frozenset(
 )
 
 _ERROR_ANCHOR_RE = re.compile(
-    r"(?:mã\s+lỗi|báo\s+lỗi|hiển\s+thị\s+(?:mã\s+)?lỗi|"
-    r"hiện\s+(?:mã\s+)?lỗi|lỗi|error\s+code|error|mã)\s*[:\"'“”()]*\s*"
+    r"(?:mã(?:\s+(?:lỗi|sự\s+cố))?|báo(?:\s+lỗi)?|"
+    r"hiển\s+thị\s+(?:mã\s+)?lỗi|hiện(?:\s+(?:mã\s+)?lỗi)?|"
+    r"nhấp\s+nháy|nháy|nhay|cảnh\s+báo|lỗi|error\s+code|error|"
+    r"tra\s+cứu(?:\s+ý\s+nghĩa)?(?:\s+của)?|ý\s+nghĩa\s+của|"
+    r"liên\s+quan\s+đến)\s*[:\"'“”()]*\s*"
     r"([A-Za-z]{1,3}[A-Za-z0-9]{0,3}(?:(?:\s*(?:,|/|và|hoặc|hay|and|or)\s*)"
     r"[A-Za-z]{1,3}[A-Za-z0-9]{0,3})*)",
     re.IGNORECASE | re.UNICODE,

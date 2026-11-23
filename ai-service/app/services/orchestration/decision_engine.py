@@ -105,7 +105,7 @@ def decide_strategy(  # noqa: C901
             models
             or brands
             or errors
-            or len(state.normalized_query.split()) >= 5
+            or len(state.normalized_query.split()) >= 8
             or state.history
         ):
             return DecisionResult(
