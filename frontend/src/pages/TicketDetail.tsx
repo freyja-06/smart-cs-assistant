@@ -93,7 +93,7 @@ function TicketWorkspace({ user, id }: { user: TicketIdentity; id: string }) {
     {ticket && <>
       <div className="page-heading">
         <div><span className="section-kicker">PHIẾU #{ticket.ticketCode || ticket.id}</span><h1>{ticket.subject}</h1>
-          <p><span className="subtle-badge">{ticketStatusLabels[ticket.status]}</span> · <TicketTime value={ticket.createdAt} /></p>
+          <p><span className={`ticket-status ticket-status-${ticket.status}`}>{ticketStatusLabels[ticket.status]}</span> · <TicketTime value={ticket.createdAt} /></p>
         </div>
         {admin && ticket.status !== 'closed' && <button type="button" className="primary-button" disabled={busy} onClick={advanceStatus}>
           {transition.isPending ? 'Đang cập nhật…' : `Chuyển sang ${ticketStatusLabels[nextStatus[ticket.status]]}`}

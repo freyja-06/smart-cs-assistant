@@ -1,7 +1,8 @@
+import ChatMarkdown from '../components/ChatMarkdown';
 import ChatExtras from '../components/ChatExtras';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
-import { ArrowDown, ArrowUp, BookOpen, MessageSquareText, Plus, ShieldCheck, Square, Wrench, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, BookOpen, MessageSquareText, PanelLeftClose, PanelLeftOpen, Plus, ShieldCheck, Square, Wrench, X } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import { useChatStore } from '../store/chatStore';
 import { getMessages, type Conversation } from '../services/conversations';
@@ -25,6 +26,7 @@ export default function Chat() {
 function ChatWorkspace({ owner, name }: { owner: string; name: string }) {
   const messages = useChatStore(state => state.threads[owner] ?? EMPTY_MESSAGES);
   const [draft, setDraft] = useState('');
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [storageWarning, setStorageWarning] = useState(false);
@@ -180,9 +182,9 @@ function ChatWorkspace({ owner, name }: { owner: string; name: string }) {
       void send(draft);
     }
   }
-  return <div className="chat-portal"><ChatSidebar owner={owner} busy={busy || loadingHistory} onSelect={id => void selectConversation(id)} /><main className="chat-page">
+  return <div className="chat-portal"><div id="chat-conversations-panel" className="chat-conversations-panel" hidden={!sidebarOpen}><ChatSidebar owner={owner} busy={busy || loadingHistory} onSelect={id => void selectConversation(id)} /></div><main className="chat-page">
     <header className="chat-heading">
-      <div className="chat-heading-title"><span className="chat-agent-icon"><MessageSquareText size={23} /></span><div><h1>Trợ lý Smart CS</h1><p><span className="status-dot" /> Hỗ trợ khách hàng</p></div></div>
+      <div className="chat-heading-title"><button type="button" className="chat-sidebar-toggle" aria-controls="chat-conversations-panel" aria-expanded={sidebarOpen} aria-label={sidebarOpen ? 'Thu gọn danh sách hội thoại' : 'Mở danh sách hội thoại'} title={sidebarOpen ? 'Thu gọn danh sách hội thoại' : 'Mở danh sách hội thoại'} onClick={() => setSidebarOpen(open => !open)}>{sidebarOpen ? <PanelLeftClose size={21} aria-hidden="true" /> : <PanelLeftOpen size={21} aria-hidden="true" />}</button><span className="chat-agent-icon"><MessageSquareText size={23} /></span><div><h1>Trợ lý Smart CS</h1><p><span className="status-dot" /> Hỗ trợ khách hàng</p></div></div>
 
     </header>
 
@@ -204,7 +206,7 @@ function ChatWorkspace({ owner, name }: { owner: string; name: string }) {
           <span className="message-avatar" aria-hidden="true">{message.role === 'assistant' ? <MessageSquareText size={20} /> : name.charAt(0).toUpperCase()}</span>
           <div className="message-body">
             <div className="message-author"><strong>{message.role === 'assistant' ? 'Smart CS Assistant' : 'Bạn'}</strong><time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</time></div>
-            <div className="message-bubble">{message.content || (message.status === 'streaming' ? <span className="typing-indicator"><i /><i /><i /><span>Đang soạn câu trả lời</span></span> : message.status === 'error' ? 'Không thể tạo câu trả lời. Hãy thử gửi lại câu hỏi.' : 'Câu trả lời đã được dừng.')} {message.status === 'streaming' && message.content && <span className="stream-cursor" aria-hidden="true" />}</div>
+            <div className="message-bubble">{(message.content ? (message.role === 'assistant' ? <ChatMarkdown content={message.content} /> : message.content) : null) || (message.status === 'streaming' ? <span className="typing-indicator"><i /><i /><i /><span>Đang soạn câu trả lời</span></span> : message.status === 'error' ? 'Không thể tạo câu trả lời. Hãy thử gửi lại câu hỏi.' : 'Câu trả lời đã được dừng.')} {message.status === 'streaming' && message.content && <span className="stream-cursor" aria-hidden="true" />}</div>
             <ChatExtras message={message} busy={busy || loadingHistory} />
             {message.status === 'stopped' && <span className="message-note">Đã dừng trả lời</span>}
             {message.status === 'error' && <span className="message-note">Gửi lại câu hỏi để thử lại.</span>}

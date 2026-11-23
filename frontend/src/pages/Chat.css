@@ -116,3 +116,9 @@
 .chat-history-notice{padding:30px;text-align:center}
 @media(max-width:1000px){.conversation-sidebar{width:205px}}
 @media(max-width:700px){.chat-portal{flex-direction:column}.conversation-sidebar{width:auto;max-height:180px;flex-shrink:0;border-right:0;border-bottom:1px solid var(--border);padding:10px}.conversation-sidebar h2{margin:10px 8px}.conversation-sidebar ul{display:flex;gap:6px;overflow-x:auto;padding-bottom:38px}.conversation-sidebar li{min-width:180px;max-width:230px}.conversation-sidebar>p{margin:4px}.chat-heading{padding:8px 14px}}
+
+.chat-conversations-panel { display:contents; }
+.chat-conversations-panel[hidden] { display:none; }
+.chat-sidebar-toggle { display:grid; place-items:center; width:36px; height:36px; flex-shrink:0; padding:0; border:1px solid var(--border); border-radius:9px; background:#fffdfa; color:var(--deep); cursor:pointer; }
+.chat-sidebar-toggle:hover { background:#eee8e1; border-color:#cfb69d; }
+.chat-sidebar-toggle:focus-visible { outline:2px solid #8e6b49; outline-offset:3px; }

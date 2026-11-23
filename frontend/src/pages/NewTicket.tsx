@@ -58,12 +58,12 @@ function NewTicketForm({ user }: { user: TicketIdentity }) {
       },
     });
   }
-  return <main className="dashboard tickets-page">
+  return <main className="dashboard tickets-page ticket-create-page">
     <Link className="ticket-back" to={from}>← Danh sách phiếu</Link>
     <div className="page-heading"><div><span className="section-kicker">YÊU CẦU CỦA BẠN</span><h1>Tạo phiếu thủ công</h1>
       <p>Tiêu đề và mô tả là bắt buộc. Các thông tin khác giúp bộ phận hỗ trợ hiểu vấn đề.</p></div>
     </div>
-    <section className="ticket-panel ticket-form-panel"><form onSubmit={event => { event.preventDefault(); submit(); }}>
+    <div className="ticket-create-layout"><section className="ticket-panel ticket-form-panel"><div className="ticket-section-heading"><span className="ticket-step">01</span><div><h2>Thông tin yêu cầu</h2><p>Mô tả rõ vấn đề để chúng tôi hỗ trợ bạn tốt hơn.</p></div></div><form onSubmit={event => { event.preventDefault(); submit(); }}>
       <TicketFormFields fields={fields} onChange={setFields} disabled={create.isPending} />
       <label>Gắn với cuộc trò chuyện (tùy chọn)
         <select name="conversation_id" value={conversationId} onChange={event => setConversationId(event.target.value)} disabled={create.isPending || conversations.isPending}>
@@ -77,6 +77,6 @@ function NewTicketForm({ user }: { user: TicketIdentity }) {
       <button type="submit" className="primary-button" disabled={create.isPending || !fields.subject.trim() || !fields.description.trim()}>
         {create.isPending ? 'Đang gửi…' : 'Gửi phiếu hỗ trợ'}
       </button>
-    </form></section>
+    </form></section><aside className="ticket-guide"><span className="section-kicker">LUÔN SẴN SÀNG HỖ TRỢ</span><h2>Một yêu cầu rõ ràng.<br />Hỗ trợ dễ dàng hơn.</h2><p>Bổ sung thông tin bạn biết. Bạn không cần điền model hoặc mã lỗi nếu chưa xác định được.</p><ol><li><strong>Mô tả hiện tượng</strong><span>Thiết bị gặp vấn đề gì và bắt đầu từ khi nào?</span></li><li><strong>Ghi lại cách đã thử</strong><span>Giúp nhân viên tiếp tục hỗ trợ mà không hỏi lại.</span></li><li><strong>Theo dõi phản hồi</strong><span>Mở chi tiết phiếu để trao đổi với bộ phận hỗ trợ.</span></li></ol><Link to="/chat">Trao đổi với trợ lý AI →</Link></aside></div>
   </main>;
 }
