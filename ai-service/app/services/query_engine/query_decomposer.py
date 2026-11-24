@@ -17,7 +17,9 @@ def _doc_types_for_intent(intent: IntentType, explicit: list[str]) -> list[str]:
     if intent == IntentType.WARRANTY:
         return list(_WARRANTY_DOC_TYPES)
     if explicit:
-        return [dt for dt in explicit if dt != "warranty_policy"] or list(explicit)
+        non_warranty = [dt for dt in explicit if dt != "warranty_policy"]
+        if non_warranty:
+            return non_warranty
     if intent == IntentType.SPECIFICATION:
         return list(_SPEC_DOC_TYPES)
     if intent == IntentType.COMPARISON:
@@ -79,7 +81,18 @@ def decompose_query(
             query=query,
             intent=intent,
             document_types=doc_types
-            or _doc_types_for_intent(intent, state.extracted_doc_types),
+            or _doc_types_for_intent(
+                intent,
+                (
+                    state.extracted_doc_types
+                    if intent == IntentType.WARRANTY
+                    else [
+                        dt
+                        for dt in state.extracted_doc_types
+                        if dt != "warranty_policy"
+                    ]
+                ),
+            ),
             brand=brand,
             product_model=model,
             error_code=primary_error,
@@ -132,10 +145,23 @@ def decompose_query(
                 _infer_brand_for_model(model, brands, catalog_index),
                 model,
                 general=target == IntentType.WARRANTY,
+                task_entities=[
+                    e
+                    for e in entities
+                    if (e.entity_type == "product_model" and e.canonical_value == model)
+                    or (
+                        e.entity_type == "brand"
+                        and e.canonical_value
+                        == _infer_brand_for_model(model, brands, catalog_index)
+                    )
+                    or e.entity_type == "error_code"
+                ],
             )
             for i, model in enumerate(models[:max_sub_queries])
         ]
-    if len(brands) >= 2 and state.intent == IntentType.COMPARISON:
+    if len(brands) >= 2 and (
+        IntentType.COMPARISON in intents or IntentType.WARRANTY in intents
+    ):
         target = IntentType.WARRANTY if has_warranty else IntentType.COMPARISON
         return [
             task(

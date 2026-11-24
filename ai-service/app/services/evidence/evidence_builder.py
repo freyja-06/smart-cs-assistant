@@ -15,6 +15,10 @@ EXCLUSION_KEYWORDS: tuple[str, ...] = (
     "từ chối bảo hành",
 )
 
+SAFETY_WARNING_DOCUMENT_TYPES = frozenset(
+    {"manual", "guide", "faq", "safety", "error_code", "troubleshooting"}
+)
+
 
 def focus_exclusion_content(content: str, query: str | None = None) -> str:
     """Narrow warranty policy text around exclusion clauses when asked."""
@@ -74,8 +78,23 @@ def extract_safety_warning(
     if not items:
         return None
     code = next((task.error_code for task in sub_tasks if task.error_code), "") or ""
+    tasks_by_id = {task.sub_query_id: task for task in sub_tasks}
+    safety_items = [
+        item
+        for item in items
+        if item.document_type.casefold() != "warranty_policy"
+        and item.sub_query_id in tasks_by_id
+        and tasks_by_id[item.sub_query_id].intent != IntentType.WARRANTY
+        and (
+            tasks_by_id[item.sub_query_id].intent
+            in {IntentType.ERROR_CODE_LOOKUP, IntentType.TROUBLESHOOTING}
+            or item.document_type.casefold() == "safety"
+        )
+    ]
+    if not safety_items:
+        return None
     _, _, safety_notes = extract_structured_error_guidance(
-        code, [{"content": item.content} for item in items]
+        code, [{"content": item.content} for item in safety_items]
     )
     cleaned: list[str] = []
     seen: set[str] = set()

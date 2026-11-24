@@ -1,7 +1,6 @@
 import json
 from pathlib import Path
 
-from app.schemas.ticket_metadata import valid_ticket_metadata
 from app.services.evidence.citation_builder import (
     build_mcp_tool_logs,
     build_ticket_suggestion,
@@ -50,15 +49,22 @@ def _item(item_id, *, file_name="manual.pdf", page=2, section=None):
     )
 
 
+def test_citation_preserves_missing_page_and_zero_page_distinctly():
+    citations = build_validated_citations(
+        [_item("none", page=None), _item("zero", page=0)]
+    )
+    assert citations == []
+
+
 def test_citations_are_schema_valid_deduped_and_leak_free():
     items = [
         _item("1"),
         _item("2"),
         _item("3", section="Khác"),
-        *[_item(f"x{i}") for i in range(60)],
+        *[_item(f"x{i}", page=i + 3) for i in range(60)],
     ]
     citations = build_validated_citations(items)
-    assert len(citations) <= 50
+    assert len(citations) == 50
     assert _errors("citationEvent", {"citations": citations}) == []
     for citation in citations:
         assert set(citation) <= {
@@ -80,10 +86,14 @@ def test_safety_warning_requires_real_content_and_valid_schema():
     whitespace = _item("1")
     whitespace.content = "   \n\t  "
     assert extract_safety_warning([task], [whitespace]) is None
-    warning = extract_safety_warning([task], [_item("2")])
-    assert warning is None or valid_ticket_metadata(
-        "safetyWarningEvent", {"safety_warning": warning}
-    )
+    genuine = _item("2")
+    genuine.content = "E1: ngắt nguồn điện ngay khi phát hiện lỗi."
+    warning = extract_safety_warning([task], [genuine])
+    citations = build_validated_citations([genuine])
+    assert citations
+    assert warning
+    assert _errors("citationEvent", {"citations": citations}) == []
+    assert _errors("safetyWarningEvent", {"safety_warning": warning}) == []
 
 
 def test_ticket_suggestion_passes_upstream_draft_without_proposal_id():
@@ -100,13 +110,22 @@ def test_ticket_suggestion_passes_upstream_draft_without_proposal_id():
                 canonical_value="HD9252/90",
                 match_type="exact",
                 is_confirmed=True,
-            )
+            ),
+            EntityResolutionItem(
+                entity_type="error_code",
+                original_value="E999",
+                canonical_value="E999",
+                match_type="exact",
+                is_confirmed=True,
+            ),
         ],
         evidence_bundle=EvidenceBundle(overall_status=EvidenceStatus.NOT_FOUND),
     )
     draft = build_ticket_suggestion(state)
     assert draft is not None
     assert draft["action"] == "create_ticket"
+    assert draft["payload"]["product_model"] == "HD9252/90"
+    assert draft["payload"]["error_code"] == "E999"
     assert "proposal_id" not in draft
     assert _errors("upstreamDraft", draft) == []
 

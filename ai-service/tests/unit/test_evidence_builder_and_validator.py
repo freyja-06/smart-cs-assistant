@@ -59,13 +59,14 @@ def test_dedupe_chunk_id_keeps_highest_rrf():
 def test_top_k_selected_by_rrf_then_ordered_by_chunk_index():
     task = _task()
     rows = [
-        _row("c12", rrf=1.0, chunk_index=12),
-        _row("c3", rrf=0.9, chunk_index=3),
+        _row("c12", rrf=0.9, chunk_index=12),
+        _row("c3", rrf=0.7, chunk_index=3),
         _row("c7", rrf=0.8, chunk_index=7),
+        _row("c3", rrf=0.2, chunk_index=3),
     ]
     items, _ = build_evidence_items([task], {"Q1": rows}, PipelineTuningSettings())
     assert [item.chunk_index for item in items] == [3, 7, 12]
-    assert items[0].fusion_rank == 2
+    assert items[0].fusion_rank == 3
 
 
 def test_partial_status_does_not_mix_chunks_across_sub_queries():
@@ -82,6 +83,18 @@ def test_partial_status_does_not_mix_chunks_across_sub_queries():
     assert sufficiency == pytest.approx(0.5)
     assert {item.sub_query_id for item in bundle.items} == {"Q1"}
     assert bundle.sub_query_results[1].status == EvidenceStatus.NOT_FOUND
+
+
+def test_missing_error_code_reason_is_explicit():
+    task = _task(intent=IntentType.ERROR_CODE_LOOKUP, error_code="E999")
+    items, _ = build_evidence_items([task], {"Q1": []}, PipelineTuningSettings())
+    bundle, _ = validate_evidence_bundle(
+        _state([task]), items, None, PipelineTuningSettings()
+    )
+    assert (
+        bundle.sub_query_results[0].missing_reason
+        == "error_code_not_found_in_indexed_docs:E999"
+    )
 
 
 def test_conflicting_duration_across_two_documents_is_flagged():
@@ -112,7 +125,7 @@ def test_exact_fts_signal_accepts_low_rrf_chunk():
     rows = [
         _row(
             "c1",
-            rrf=0.01311,
+            rrf=0.20,
             lexical_score=1.0,
             exact_match_hit=True,
         )

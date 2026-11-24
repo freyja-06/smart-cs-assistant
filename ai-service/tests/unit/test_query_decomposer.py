@@ -62,6 +62,66 @@ def test_comparison_of_two_models_isolates_each_scope():
     assert tasks[0].brand == tasks[1].brand == "PHILIPS"
 
 
+def test_comparison_of_two_brands_with_warranty_isolates_warranty_tasks():
+    state = _state(
+        IntentType.COMPARISON,
+        strategy=QueryStrategy.MULTI_SOURCE,
+        secondary=[IntentType.WARRANTY],
+        entities=[_entity("brand", "LG"), _entity("brand", "Panasonic")],
+    )
+    tasks = decompose_query(state)
+    assert [task.brand for task in tasks] == ["LG", "Panasonic"]
+    assert all(task.intent == IntentType.WARRANTY for task in tasks)
+    assert all(task.include_general_docs for task in tasks)
+    assert all(task.document_types == ["warranty_policy"] for task in tasks)
+
+
+def test_warranty_primary_with_comparison_secondary_splits_brands():
+    state = _state(
+        IntentType.WARRANTY,
+        strategy=QueryStrategy.MULTI_SOURCE,
+        secondary=[IntentType.COMPARISON],
+        entities=[_entity("brand", "LG"), _entity("brand", "Panasonic")],
+    )
+    tasks = decompose_query(state)
+    assert [t.brand for t in tasks] == ["LG", "Panasonic"]
+    assert all(t.intent == IntentType.WARRANTY for t in tasks)
+
+
+def test_model_comparison_entities_are_isolated():
+    state = _state(
+        IntentType.COMPARISON,
+        strategy=QueryStrategy.MULTI_SOURCE,
+        entities=[_entity("product_model", "M1"), _entity("product_model", "M2")],
+    )
+    tasks = decompose_query(state)
+    assert [[e.canonical_value for e in t.entities] for t in tasks] == [["M1"], ["M2"]]
+
+
+def test_explicit_warranty_doc_type_does_not_restrict_technical_task():
+    state = _state(
+        IntentType.TROUBLESHOOTING,
+        strategy=QueryStrategy.MULTI_SOURCE,
+        secondary=[IntentType.WARRANTY],
+    )
+    state.extracted_doc_types = ["warranty_policy"]
+    tasks = decompose_query(state)
+    assert "warranty_policy" not in tasks[0].document_types
+    assert tasks[1].document_types == ["warranty_policy"]
+
+
+def test_warranty_primary_comparison_routes_multi_source():
+    from app.services.orchestration.decision_engine import decide_strategy
+
+    state = _state(
+        IntentType.WARRANTY,
+        strategy=QueryStrategy.SINGLE_SOURCE,
+        secondary=[IntentType.COMPARISON],
+        entities=[_entity("brand", "LG"), _entity("brand", "Panasonic")],
+    )
+    assert decide_strategy(state).strategy == QueryStrategy.MULTI_SOURCE
+
+
 def test_sub_query_hard_limit_is_four():
     models = [f"M{i}" for i in range(6)]
     state = _state(

@@ -77,7 +77,10 @@ def _has_cross_doc_type_intents(state: QueryState) -> bool:
 def _is_multi_product_comparison(state: QueryState) -> bool:
     models = _confirmed_entities(state, "product_model")
     brands = _confirmed_entities(state, "brand")
-    if state.intent == IntentType.COMPARISON:
+    if (
+        state.intent == IntentType.COMPARISON
+        or IntentType.COMPARISON in state.secondary_intents
+    ):
         return len(models) >= 2 or len(brands) >= 2
     return len(models) >= 2 and state.intent != IntentType.WARRANTY
 

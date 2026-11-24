@@ -361,7 +361,7 @@ def classify_intent(  # noqa: C901
             scores.get(IntentType.ERROR_CODE_LOOKUP, 0.0), 0.96
         )
 
-    if len(extracted_entities.models) >= 2:
+    if len(extracted_entities.models) >= 2 or len(extracted_entities.brands) >= 2:
         if IntentType.COMPARISON in scores:
             scores[IntentType.COMPARISON] = max(scores[IntentType.COMPARISON], 0.95)
         else:
