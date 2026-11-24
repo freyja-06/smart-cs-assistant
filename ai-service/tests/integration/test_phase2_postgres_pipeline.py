@@ -596,6 +596,7 @@ async def test_phase2_postgres_warranty_model_scoped_general_policy_real_fixture
         assert not outcome.errors, outcome.errors
         rows = outcome.results["q1"]
         assert rows
+        assert all(row["rrf_score"] > 0.0 for row in rows)
         assert {row["document_id"] for row in rows} == {str(document_ids[1])}
         assert all(row["doc_type"] == "warranty_policy" for row in rows)
         assert all("Panasonic" in row["content"] for row in rows)
