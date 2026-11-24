@@ -75,6 +75,7 @@ def decompose_query(
         doc_types=None,
         general=False,
         task_entities=None,
+        error_code=primary_error,
     ):
         return QuerySubTask(
             sub_query_id=f"Q{number}",
@@ -95,7 +96,7 @@ def decompose_query(
             ),
             brand=brand,
             product_model=model,
-            error_code=primary_error,
+            error_code=error_code,
             include_general_docs=general,
             entities=task_entities or list(entities),
         )
@@ -185,7 +186,30 @@ def decompose_query(
         else (_infer_brand_for_model(model, brands, catalog_index) if model else None)
     )
     tasks = []
-    if technical:
+    unique_errors = list(dict.fromkeys(error.upper() for error in errors))
+    if len(unique_errors) >= 2:
+        target = technical[0] if technical else state.intent
+        for error in unique_errors[:max_sub_queries]:
+            tasks.append(
+                task(
+                    len(tasks) + 1,
+                    target,
+                    brand,
+                    model,
+                    error_code=error,
+                    task_entities=[
+                        entity
+                        for entity in entities
+                        if entity.entity_type != "error_code"
+                        or (
+                            entity.is_confirmed
+                            and entity.canonical_value
+                            and entity.canonical_value.upper() == error
+                        )
+                    ],
+                )
+            )
+    elif technical:
         tasks.append(task(1, technical[0], brand, model))
     if has_warranty and len(tasks) < max_sub_queries:
         tasks.append(

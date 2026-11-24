@@ -133,6 +133,44 @@ def test_sub_query_hard_limit_is_four():
     assert len(decompose_query(state, max_sub_queries=6)) == 4
 
 
+def test_multiple_confirmed_error_codes_route_and_decompose_separately():
+    from app.services.orchestration.decision_engine import decide_strategy
+
+    state = _state(
+        IntentType.ERROR_CODE_LOOKUP,
+        strategy=QueryStrategy.SINGLE_SOURCE,
+        entities=[
+            _entity("brand", "LG"),
+            _entity("error_code", "IE"),
+            _entity("error_code", "OE"),
+        ],
+    )
+    decision = decide_strategy(state)
+    assert decision.strategy == QueryStrategy.MULTI_SOURCE
+    assert decision.has_multiple_sub_queries
+    state.strategy = decision.strategy
+    tasks = decompose_query(state)
+    assert [t.error_code for t in tasks] == ["IE", "OE"]
+    assert [[e.canonical_value for e in t.entities] for t in tasks] == [
+        ["LG", "IE"],
+        ["LG", "OE"],
+    ]
+
+
+def test_multiple_errors_keep_model_comparison_precedence():
+    state = _state(
+        IntentType.COMPARISON,
+        strategy=QueryStrategy.MULTI_SOURCE,
+        entities=[
+            _entity("product_model", "M1"),
+            _entity("product_model", "M2"),
+            _entity("error_code", "IE"),
+            _entity("error_code", "OE"),
+        ],
+    )
+    assert [t.product_model for t in decompose_query(state)] == ["M1", "M2"]
+
+
 def test_single_source_keeps_one_sub_task():
     state = _state(
         IntentType.TROUBLESHOOTING,

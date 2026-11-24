@@ -100,6 +100,22 @@ def extract_safety_warning(
     seen: set[str] = set()
     for note in safety_notes:
         text = " ".join(note.split()).strip()
+        strong_markers = (
+            "cảnh báo",
+            "nguy hiểm",
+            "thận trọng",
+            "warning",
+            "caution",
+            "danger",
+            "ngắt nguồn",
+            "rút phích",
+            "điện giật",
+            "cháy nổ",
+            "khóa van",
+        )
+        fragment = text and text[0].islower()
+        if fragment and not any(marker in text.casefold() for marker in strong_markers):
+            continue
         if text and text.casefold() not in seen:
             seen.add(text.casefold())
             cleaned.append(text)
@@ -111,7 +127,7 @@ def extract_safety_warning(
     return combined
 
 
-def build_evidence_items(
+def build_evidence_items(  # noqa: C901
     sub_tasks: list[QuerySubTask],
     raw_results_by_subquery: dict[str, list[dict[str, Any]]],
     tuning: PipelineTuningSettings,
@@ -204,7 +220,21 @@ def build_evidence_items(
             )
 
     if len(built_items) > tuning.max_total_context_chunks:
-        built_items = built_items[: tuning.max_total_context_chunks]
+        ranked_items = sorted(
+            built_items,
+            key=lambda item: (
+                item.fusion_rank or 0,
+                next(
+                    index
+                    for index, task in enumerate(sub_tasks)
+                    if task.sub_query_id == item.sub_query_id
+                ),
+            ),
+        )[: tuning.max_total_context_chunks]
+        selected_ids = {id(item) for item in ranked_items}
+        built_items = [item for item in built_items if id(item) in selected_ids]
+        for index, item in enumerate(built_items, start=1):
+            item.evidence_id = f"EV-{index:03d}"
 
     safety_warning = extract_safety_warning(sub_tasks, built_items)
     return built_items, safety_warning

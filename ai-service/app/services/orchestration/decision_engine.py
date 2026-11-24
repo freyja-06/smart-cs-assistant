@@ -185,7 +185,11 @@ def decide_strategy(  # noqa: C901
             has_multiple_sub_queries=False,
             reason="unscoped_warranty_query",
         )
-    if _has_cross_doc_type_intents(state) or _is_multi_product_comparison(state):
+    if (
+        _has_cross_doc_type_intents(state)
+        or _is_multi_product_comparison(state)
+        or len({error.casefold() for error in errors}) >= 2
+    ):
         return DecisionResult(
             strategy=QueryStrategy.MULTI_SOURCE,
             requires_retrieval=True,

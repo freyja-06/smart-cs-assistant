@@ -97,14 +97,15 @@ _ERROR_ANCHOR_RE = re.compile(
     r"nhấp\s+nháy|nháy|nhay|cảnh\s+báo|lỗi|error\s+code|error|"
     r"tra\s+cứu(?:\s+ý\s+nghĩa)?(?:\s+của)?|ý\s+nghĩa\s+của|"
     r"liên\s+quan\s+đến)\s*[:\"'“”()]*\s*"
-    r"([A-Za-z]{1,3}[A-Za-z0-9]{0,3}(?:(?:\s*(?:,|/|và|hoặc|hay|and|or)\s*)"
-    r"[A-Za-z]{1,3}[A-Za-z0-9]{0,3})*)",
+    r"((?:[A-Za-z]{1,3}[A-Za-z0-9]{0,3}|\d+[Ee]\b)"
+    r"(?:(?:\s*(?:,|/|và|hoặc|hay|and|or)\s*)"
+    r"(?:[A-Za-z]{1,3}[A-Za-z0-9]{0,3}|\d+[Ee]\b))*)",
     re.IGNORECASE | re.UNICODE,
 )
 _ERROR_ANCHOR_RE_FOLDED = compile_folded_regex(_ERROR_ANCHOR_RE)
 _HYPOTHETICAL_EXAMPLE_RE_FOLDED = compile_folded_regex(_HYPOTHETICAL_EXAMPLE_RE)
 _NEGATED_SEGMENT_RE_FOLDED = compile_folded_regex(_NEGATED_SEGMENT_RE)
-_SINGLE_ERROR_TOKEN_RE = re.compile(r"\b([A-Za-z]{1,3}[A-Za-z0-9]{0,3})\b")
+_SINGLE_ERROR_TOKEN_RE = re.compile(r"\b([A-Za-z]{1,3}[A-Za-z0-9]{0,3}|\d+[Ee])\b")
 _MODEL_CANDIDATE_RE = re.compile(
     r"\b([A-Za-z0-9]{2,}(?:[-/][A-Za-z0-9]+)+|"
     r"[A-Za-z]{1,4}\d{3,}[A-Za-z0-9]*|"
