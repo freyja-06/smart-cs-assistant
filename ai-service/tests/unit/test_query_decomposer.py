@@ -157,6 +157,26 @@ def test_multiple_confirmed_error_codes_route_and_decompose_separately():
     ]
 
 
+def test_multiple_error_tasks_remove_other_error_codes_from_query():
+    state = _state(
+        IntentType.ERROR_CODE_LOOKUP,
+        strategy=QueryStrategy.MULTI_SOURCE,
+        entities=[
+            _entity("brand", "LG"),
+            _entity("error_code", "IE"),
+            _entity("error_code", "OE"),
+        ],
+    )
+    state.normalized_query = "Máy giặt LG F2515SNTG báo lỗi IE hoặc OE xử lý sao?"
+
+    first, second = decompose_query(state)
+
+    assert "IE" in first.query
+    assert "OE" not in first.query
+    assert "OE" in second.query
+    assert "IE" not in second.query
+
+
 def test_multiple_errors_keep_model_comparison_precedence():
     state = _state(
         IntentType.COMPARISON,

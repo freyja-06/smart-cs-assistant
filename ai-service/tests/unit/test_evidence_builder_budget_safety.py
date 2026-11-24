@@ -36,6 +36,42 @@ def test_budget_round_robin_selects_best_before_document_ordering():
     assert [item.evidence_id for item in items] == [f"EV-{i:03d}" for i in range(1, 9)]
 
 
+def test_error_code_task_keeps_exact_match_when_vector_score_is_lower():
+    task = QuerySubTask(
+        sub_query_id="Q1",
+        query="lỗi OE",
+        intent=IntentType.ERROR_CODE_LOOKUP,
+        error_code="OE",
+    )
+    rows = [
+        {
+            "chunk_id": "noise",
+            "document_id": "doc",
+            "chunk_index": 1,
+            "content": "no error code here",
+            "rrf_score": 0.0,
+            "vector_score": 0.9,
+        },
+        {
+            "chunk_id": "exact",
+            "document_id": "doc",
+            "chunk_index": 35,
+            "content": "LỖI MẤT CÂN BẰNG ... OE",
+            "rrf_score": 0.0,
+            "vector_score": 0.55,
+            "lexical_score": 1.5,
+            "exact_match_hit": True,
+        },
+    ]
+
+    items, _ = build_evidence_items(
+        [task], {"Q1": rows}, PipelineTuningSettings(max_chunks_per_subquery=1)
+    )
+
+    assert [item.chunk_id for item in items] == ["exact"]
+    assert items[0].fusion_rank == 1
+
+
 def test_safety_drops_lowercase_fragment_but_keeps_explicit_warning():
     task = QuerySubTask(
         sub_query_id="Q1", query="query", intent=IntentType.TROUBLESHOOTING

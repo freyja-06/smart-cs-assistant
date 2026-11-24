@@ -1,5 +1,7 @@
 """Layer 4: deterministic multi-source query decomposition (max 4 sub-tasks)."""
 
+import re
+
 from app.services.document_catalog import CatalogMemoryIndex
 from app.services.orchestration.state import (
     IntentType,
@@ -40,7 +42,7 @@ def _infer_brand_for_model(
     return confirmed_brands[0] if len(confirmed_brands) == 1 else None
 
 
-def decompose_query(
+def decompose_query(  # noqa: C901
     state: QueryState,
     *,
     max_sub_queries: int = 4,
@@ -76,10 +78,11 @@ def decompose_query(
         general=False,
         task_entities=None,
         error_code=primary_error,
+        scoped_query=None,
     ):
         return QuerySubTask(
             sub_query_id=f"Q{number}",
-            query=query,
+            query=scoped_query or query,
             intent=intent,
             document_types=doc_types
             or _doc_types_for_intent(
@@ -190,6 +193,17 @@ def decompose_query(
     if len(unique_errors) >= 2:
         target = technical[0] if technical else state.intent
         for error in unique_errors[:max_sub_queries]:
+            scoped_query = query
+            for other_err in unique_errors:
+                if other_err != error:
+                    pattern = rf"(?<![A-Za-z0-9]){re.escape(other_err)}(?![A-Za-z0-9])"
+                    scoped_query = re.sub(
+                        pattern, " ", scoped_query, flags=re.IGNORECASE
+                    )
+            scoped_query = re.sub(r"\s+", " ", scoped_query).strip()
+            scoped_query = (
+                scoped_query or f"{brand or ''} {model or ''} lỗi {error}".strip()
+            )
             tasks.append(
                 task(
                     len(tasks) + 1,
@@ -197,6 +211,7 @@ def decompose_query(
                     brand,
                     model,
                     error_code=error,
+                    scoped_query=scoped_query,
                     task_entities=[
                         entity
                         for entity in entities

@@ -155,6 +155,7 @@ def build_evidence_items(  # noqa: C901
         ranked_rows = sorted(
             best_by_chunk.values(),
             key=lambda row: (
+                -int(bool(sub_task.error_code) and bool(row.get("exact_match_hit"))),
                 -float(row.get("rrf_score") or 0.0),
                 -float(row.get("vector_score") or row.get("similarity_score") or 0.0),
                 str(row.get("chunk_id") or ""),
