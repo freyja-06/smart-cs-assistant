@@ -128,6 +128,7 @@ class EvidenceItem(BaseModel):
     rrf_score: float | None = None
     fusion_rank: int | None = None
     source_status: str = "completed"
+    exact_match_hit: bool = False
 
 
 class SubQueryEvidenceResult(BaseModel):

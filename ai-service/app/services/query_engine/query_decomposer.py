@@ -1,0 +1,177 @@
+"""Layer 4: deterministic multi-source query decomposition (max 4 sub-tasks)."""
+
+from app.services.document_catalog import CatalogMemoryIndex
+from app.services.orchestration.state import (
+    IntentType,
+    QueryState,
+    QueryStrategy,
+    QuerySubTask,
+)
+
+_MANUAL_DOC_TYPES = ["manual", "guide", "safety", "faq"]
+_SPEC_DOC_TYPES = ["catalog", "dimensions", "manual", "guide"]
+_WARRANTY_DOC_TYPES = ["warranty_policy"]
+
+
+def _doc_types_for_intent(intent: IntentType, explicit: list[str]) -> list[str]:
+    if intent == IntentType.WARRANTY:
+        return list(_WARRANTY_DOC_TYPES)
+    if explicit:
+        return [dt for dt in explicit if dt != "warranty_policy"] or list(explicit)
+    if intent == IntentType.SPECIFICATION:
+        return list(_SPEC_DOC_TYPES)
+    if intent == IntentType.COMPARISON:
+        return ["manual", "catalog", "dimensions", "guide"]
+    return list(_MANUAL_DOC_TYPES)
+
+
+def _infer_brand_for_model(
+    model_code: str,
+    confirmed_brands: list[str],
+    catalog_index: CatalogMemoryIndex | None,
+) -> str | None:
+    if catalog_index is not None:
+        for entry in catalog_index.entries_by_model.get(model_code.casefold(), ()):
+            brand = (entry.brand or entry.manufacturer or "").strip()
+            if brand:
+                return brand
+    return confirmed_brands[0] if len(confirmed_brands) == 1 else None
+
+
+def decompose_query(
+    state: QueryState,
+    *,
+    max_sub_queries: int = 4,
+    catalog_index: CatalogMemoryIndex | None = None,
+) -> list[QuerySubTask]:
+    """Decompose multi-source queries into isolated, scoped sub-tasks."""
+    max_sub_queries = min(max_sub_queries, 4)
+    entities = state.resolved_entities
+    brands = [
+        e.canonical_value
+        for e in entities
+        if e.entity_type == "brand" and e.is_confirmed and e.canonical_value
+    ]
+    models = [
+        e.canonical_value
+        for e in entities
+        if e.entity_type == "product_model" and e.is_confirmed and e.canonical_value
+    ]
+    errors = [
+        e.canonical_value
+        for e in entities
+        if e.entity_type == "error_code" and e.is_confirmed and e.canonical_value
+    ]
+    primary_error = errors[0] if errors else None
+    query = state.normalized_query or state.raw_query
+
+    def task(
+        number,
+        intent,
+        brand=None,
+        model=None,
+        doc_types=None,
+        general=False,
+        task_entities=None,
+    ):
+        return QuerySubTask(
+            sub_query_id=f"Q{number}",
+            query=query,
+            intent=intent,
+            document_types=doc_types
+            or _doc_types_for_intent(intent, state.extracted_doc_types),
+            brand=brand,
+            product_model=model,
+            error_code=primary_error,
+            include_general_docs=general,
+            entities=task_entities or list(entities),
+        )
+
+    if state.strategy != QueryStrategy.MULTI_SOURCE:
+        model = models[0] if models else None
+        brand = (
+            brands[0]
+            if brands
+            else (
+                _infer_brand_for_model(model, brands, catalog_index) if model else None
+            )
+        )
+        return [
+            task(
+                1,
+                state.intent,
+                brand,
+                model,
+                general=state.intent == IntentType.WARRANTY,
+            )
+        ]
+
+    intents = [state.intent, *state.secondary_intents]
+    has_warranty = IntentType.WARRANTY in intents
+    technical = [
+        i
+        for i in intents
+        if i
+        in {
+            IntentType.ERROR_CODE_LOOKUP,
+            IntentType.TROUBLESHOOTING,
+            IntentType.MANUAL_USAGE,
+            IntentType.SPECIFICATION,
+        }
+    ]
+    if len(models) >= 2:
+        target = (
+            technical[0]
+            if technical
+            else (IntentType.WARRANTY if has_warranty else state.intent)
+        )
+        return [
+            task(
+                i + 1,
+                target,
+                _infer_brand_for_model(model, brands, catalog_index),
+                model,
+                general=target == IntentType.WARRANTY,
+            )
+            for i, model in enumerate(models[:max_sub_queries])
+        ]
+    if len(brands) >= 2 and state.intent == IntentType.COMPARISON:
+        target = IntentType.WARRANTY if has_warranty else IntentType.COMPARISON
+        return [
+            task(
+                i + 1,
+                target,
+                brand,
+                general=target == IntentType.WARRANTY,
+                task_entities=[
+                    e
+                    for e in entities
+                    if e.entity_type == "brand" and e.canonical_value == brand
+                ],
+            )
+            for i, brand in enumerate(brands[:max_sub_queries])
+        ]
+
+    model = models[0] if models else None
+    brand = (
+        brands[0]
+        if brands
+        else (_infer_brand_for_model(model, brands, catalog_index) if model else None)
+    )
+    tasks = []
+    if technical:
+        tasks.append(task(1, technical[0], brand, model))
+    if has_warranty and len(tasks) < max_sub_queries:
+        tasks.append(
+            task(
+                len(tasks) + 1,
+                IntentType.WARRANTY,
+                brand,
+                model,
+                doc_types=_WARRANTY_DOC_TYPES,
+                general=True,
+            )
+        )
+    return tasks or [
+        task(1, state.intent, brand, model, general=state.intent == IntentType.WARRANTY)
+    ]
