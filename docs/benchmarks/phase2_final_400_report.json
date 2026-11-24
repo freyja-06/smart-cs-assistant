@@ -1,0 +1,721 @@
+{
+  "top_mismatch_groups": [
+    {
+      "expected_intent": "TROUBLESHOOTING",
+      "actual_intent": "MANUAL_USAGE",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": true,
+      "forbidden_leaked": false,
+      "db_linkage_warning": false,
+      "count": 33,
+      "example_ids": [
+        "P2-068",
+        "P2-071"
+      ]
+    },
+    {
+      "expected_intent": "SPECIFICATION",
+      "actual_intent": "MANUAL_USAGE",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": true,
+      "forbidden_leaked": false,
+      "db_linkage_warning": false,
+      "count": 20,
+      "example_ids": [
+        "P2-198",
+        "P2-199"
+      ]
+    },
+    {
+      "expected_intent": "WARRANTY",
+      "actual_intent": "WARRANTY",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": false,
+      "forbidden_leaked": true,
+      "db_linkage_warning": false,
+      "count": 14,
+      "example_ids": [
+        "P2-236",
+        "P2-238"
+      ]
+    },
+    {
+      "expected_intent": "GENERAL_CHAT",
+      "actual_intent": "UNKNOWN",
+      "should_retrieve": false,
+      "actual_requires_retrieval": false,
+      "source_ok": true,
+      "forbidden_leaked": false,
+      "db_linkage_warning": false,
+      "count": 14,
+      "example_ids": [
+        "P2-353",
+        "P2-354"
+      ]
+    },
+    {
+      "expected_intent": "COMPARISON",
+      "actual_intent": "WARRANTY",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": false,
+      "forbidden_leaked": false,
+      "db_linkage_warning": false,
+      "count": 9,
+      "example_ids": [
+        "P2-318",
+        "P2-319"
+      ]
+    },
+    {
+      "expected_intent": "ERROR_CODE",
+      "actual_intent": "ERROR_CODE",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": false,
+      "forbidden_leaked": true,
+      "db_linkage_warning": true,
+      "count": 8,
+      "example_ids": [
+        "P2-043",
+        "P2-047"
+      ]
+    },
+    {
+      "expected_intent": "WARRANTY",
+      "actual_intent": "WARRANTY",
+      "should_retrieve": true,
+      "actual_requires_retrieval": false,
+      "source_ok": false,
+      "forbidden_leaked": false,
+      "db_linkage_warning": false,
+      "count": 8,
+      "example_ids": [
+        "P2-283",
+        "P2-284"
+      ]
+    },
+    {
+      "expected_intent": "OUT_OF_DOMAIN",
+      "actual_intent": "UNKNOWN",
+      "should_retrieve": false,
+      "actual_requires_retrieval": false,
+      "source_ok": true,
+      "forbidden_leaked": false,
+      "db_linkage_warning": false,
+      "count": 7,
+      "example_ids": [
+        "P2-374",
+        "P2-375"
+      ]
+    },
+    {
+      "expected_intent": "MANUAL_USAGE",
+      "actual_intent": "MANUAL_USAGE",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": false,
+      "forbidden_leaked": true,
+      "db_linkage_warning": true,
+      "count": 6,
+      "example_ids": [
+        "P2-155",
+        "P2-160"
+      ]
+    },
+    {
+      "expected_intent": "WARRANTY",
+      "actual_intent": "MANUAL_USAGE",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": false,
+      "forbidden_leaked": true,
+      "db_linkage_warning": false,
+      "count": 6,
+      "example_ids": [
+        "P2-251",
+        "P2-259"
+      ]
+    },
+    {
+      "expected_intent": "COMPARISON",
+      "actual_intent": "ERROR_CODE",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": true,
+      "forbidden_leaked": false,
+      "db_linkage_warning": false,
+      "count": 4,
+      "example_ids": [
+        "P2-297",
+        "P2-298"
+      ]
+    },
+    {
+      "expected_intent": "COMPARISON",
+      "actual_intent": "COMPARISON",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": false,
+      "forbidden_leaked": false,
+      "db_linkage_warning": true,
+      "count": 4,
+      "example_ids": [
+        "P2-305",
+        "P2-306"
+      ]
+    },
+    {
+      "expected_intent": "ERROR_CODE",
+      "actual_intent": "TROUBLESHOOTING",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": true,
+      "forbidden_leaked": false,
+      "db_linkage_warning": false,
+      "count": 3,
+      "example_ids": [
+        "P2-010",
+        "P2-037"
+      ]
+    },
+    {
+      "expected_intent": "TROUBLESHOOTING",
+      "actual_intent": "MANUAL_USAGE",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": false,
+      "forbidden_leaked": true,
+      "db_linkage_warning": true,
+      "count": 3,
+      "example_ids": [
+        "P2-101",
+        "P2-103"
+      ]
+    },
+    {
+      "expected_intent": "MANUAL_USAGE",
+      "actual_intent": "ERROR_CODE",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": true,
+      "forbidden_leaked": false,
+      "db_linkage_warning": false,
+      "count": 3,
+      "example_ids": [
+        "P2-132",
+        "P2-133"
+      ]
+    }
+  ],
+  "generated_at": "2026-11-24T11:42:08.797503+00:00",
+  "dataset": "C:\\Users\\Nguye\\Documents\\smart-cs-assistant\\ai-service\\tests\\eval\\phase2_final_400.jsonl",
+  "total_cases": 400,
+  "db_inventory": {
+    "total_documents": 13,
+    "retrieval_ready_count": 13,
+    "brands": [
+      "LG",
+      "Panasonic",
+      "Philips"
+    ],
+    "models": [
+      "CU/CS-AU9BKH-8",
+      "CU/CS-U12BKH-8",
+      "CU/CS-XU9BKH-8",
+      "F2515SNTG",
+      "HD9252/90",
+      "HD9270/90",
+      "T2310VBTN",
+      "T2516DX5G"
+    ]
+  },
+  "with_db_retrieval": true,
+  "embedding_mode": "default",
+  "summary": {
+    "intent_accuracy": 0.6725,
+    "should_retrieve_accuracy": 0.94,
+    "false_retrieval_rate": 0.1527777777777778,
+    "entity_macro_f1": 0.9260333333333334,
+    "entity_by_type": {
+      "brand": {
+        "precision": 1.0,
+        "recall": 0.8974,
+        "f1": 0.9459
+      },
+      "product_model": {
+        "precision": 1.0,
+        "recall": 0.8709,
+        "f1": 0.931
+      },
+      "error_code": {
+        "precision": 0.9481,
+        "recall": 0.8588,
+        "f1": 0.9012
+      }
+    },
+    "clean_intent_accuracy": 0.6639118457300276,
+    "noisy_intent_accuracy": 0.7567567567567568,
+    "typo_robustness_gap": -0.0928449110267292,
+    "contrastive_pairs_passed": 17,
+    "contrastive_pairs_total": 38,
+    "contrastive_pair_consistency_rate": 0.4473684210526316,
+    "source_selection_recall": 0.8932926829268293,
+    "source_selection_recall_excl_db_warn": 0.9023569023569024,
+    "forbidden_source_leaks_excl_db_warn": 28,
+    "forbidden_source_leak_rate_excl_db_warn": 0.08832807570977919,
+    "retrieval_error_count": 0,
+    "retrieval_error_samples": [],
+    "forbidden_source_leaks": 52,
+    "forbidden_source_leak_rate": 0.14942528735632185,
+    "unready_document_leaks": 0,
+    "hallucinated_entity_confirmations": 1,
+    "retrieval_doc_recall_excl_db_warn": 0.9326599326599326,
+    "retrieval_chunk_recall_excl_db_warn": 0.3838383838383838,
+    "retrieval_primary_mrr_excl_db_warn": 0.18272005772005784,
+    "retrieval_doc_recall_at_k": 0.9329268292682927,
+    "retrieval_chunk_recall_at_k": 0.38109756097560976,
+    "retrieval_primary_mrr_at_k": 0.1753593205574914,
+    "retrieval_empty_rate": 0.04573170731707317,
+    "mismatch_count": 178
+  },
+  "latency_ms": {
+    "l1_l5_ram": {
+      "p50": 0.89,
+      "p95": 1.227,
+      "max": 10.599
+    },
+    "l6_postgres_hybrid": {
+      "p50": 506.992,
+      "p95": 735.049,
+      "max": 2119.472
+    }
+  },
+  "by_intent": {
+    "ACTION_REQUEST": {
+      "total": 24,
+      "intent_acc": 0.6666666666666666,
+      "should_ret_acc": 0.8333333333333334,
+      "source_recall": null
+    },
+    "COMPARISON": {
+      "total": 36,
+      "intent_acc": 0.6111111111111112,
+      "should_ret_acc": 0.9722222222222222,
+      "source_recall": 0.5555555555555556
+    },
+    "ERROR_CODE": {
+      "total": 68,
+      "intent_acc": 0.9411764705882353,
+      "should_ret_acc": 1.0,
+      "source_recall": 1.0
+    },
+    "GENERAL_CHAT": {
+      "total": 16,
+      "intent_acc": 0.0,
+      "should_ret_acc": 0.875,
+      "source_recall": null
+    },
+    "MANUAL_USAGE": {
+      "total": 64,
+      "intent_acc": 0.921875,
+      "should_ret_acc": 0.953125,
+      "source_recall": 0.953125
+    },
+    "OUT_OF_DOMAIN": {
+      "total": 20,
+      "intent_acc": 0.35,
+      "should_ret_acc": 0.8,
+      "source_recall": null
+    },
+    "SPECIFICATION": {
+      "total": 40,
+      "intent_acc": 0.425,
+      "should_ret_acc": 1.0,
+      "source_recall": 1.0
+    },
+    "TROUBLESHOOTING": {
+      "total": 64,
+      "intent_acc": 0.375,
+      "should_ret_acc": 0.984375,
+      "source_recall": 0.984375
+    },
+    "UNKNOWN": {
+      "total": 12,
+      "intent_acc": 0.9166666666666666,
+      "should_ret_acc": 0.9166666666666666,
+      "source_recall": null
+    },
+    "WARRANTY": {
+      "total": 56,
+      "intent_acc": 0.875,
+      "should_ret_acc": 0.8571428571428571,
+      "source_recall": 0.7321428571428571
+    }
+  },
+  "sample_mismatches": [
+    {
+      "id": "P2-010",
+      "query": "may giat lg t2310vbtn bao loi ue khong vat duoc",
+      "expected_intent": "ERROR_CODE",
+      "actual_intent": "TROUBLESHOOTING",
+      "strategy": "single_source",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": true,
+      "forbidden_leaked": false,
+      "db_linkage_warning": false
+    },
+    {
+      "id": "P2-033",
+      "query": "Máy giặt LG F2515SNTG báo lỗi vs là hỏng cảm biến nào?",
+      "expected_intent": "ERROR_CODE",
+      "actual_intent": "COMPARISON",
+      "strategy": "single_source",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": true,
+      "forbidden_leaked": false,
+      "db_linkage_warning": false
+    },
+    {
+      "id": "P2-037",
+      "query": "Máy giặt LG T2516DX5G hiện mã AE có tự khắc phục được không?",
+      "expected_intent": "ERROR_CODE",
+      "actual_intent": "TROUBLESHOOTING",
+      "strategy": "single_source",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": true,
+      "forbidden_leaked": false,
+      "db_linkage_warning": false
+    },
+    {
+      "id": "P2-042",
+      "query": "Máy báo lỗi OE thì xử lý sao bạn?",
+      "expected_intent": "ERROR_CODE",
+      "actual_intent": "ERROR_CODE",
+      "strategy": "single_source",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": false,
+      "forbidden_leaked": true,
+      "db_linkage_warning": false
+    },
+    {
+      "id": "P2-043",
+      "query": "Điều hòa Panasonic AERO XU báo mã lỗi H99 nghĩa là gì?",
+      "expected_intent": "ERROR_CODE",
+      "actual_intent": "ERROR_CODE",
+      "strategy": "single_source",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": false,
+      "forbidden_leaked": true,
+      "db_linkage_warning": true
+    },
+    {
+      "id": "P2-047",
+      "query": "Điều hòa Panasonic AERO XU hiển thị mã lỗi H58 là lỗi gì?",
+      "expected_intent": "ERROR_CODE",
+      "actual_intent": "ERROR_CODE",
+      "strategy": "single_source",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": false,
+      "forbidden_leaked": true,
+      "db_linkage_warning": true
+    },
+    {
+      "id": "P2-048",
+      "query": "Điều hòa Panasonic AERO XU báo lỗi H67 nghĩa là gì?",
+      "expected_intent": "ERROR_CODE",
+      "actual_intent": "ERROR_CODE",
+      "strategy": "single_source",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": false,
+      "forbidden_leaked": true,
+      "db_linkage_warning": true
+    },
+    {
+      "id": "P2-049",
+      "query": "Điều hòa Panasonic AERO XU báo lỗi H79 là sự cố gì?",
+      "expected_intent": "ERROR_CODE",
+      "actual_intent": "ERROR_CODE",
+      "strategy": "single_source",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": false,
+      "forbidden_leaked": true,
+      "db_linkage_warning": true
+    },
+    {
+      "id": "P2-050",
+      "query": "Điều hòa Panasonic AERO XU hiện mã lỗi F97 là bị gì?",
+      "expected_intent": "ERROR_CODE",
+      "actual_intent": "ERROR_CODE",
+      "strategy": "single_source",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": false,
+      "forbidden_leaked": true,
+      "db_linkage_warning": true
+    },
+    {
+      "id": "P2-051",
+      "query": "Điều hòa Panasonic AERO XU báo mã F98 nghĩa là gì?",
+      "expected_intent": "ERROR_CODE",
+      "actual_intent": "ERROR_CODE",
+      "strategy": "single_source",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": false,
+      "forbidden_leaked": true,
+      "db_linkage_warning": true
+    },
+    {
+      "id": "P2-052",
+      "query": "dieu hoa panasonic aero xu bao loi f99 la bi sao",
+      "expected_intent": "ERROR_CODE",
+      "actual_intent": "ERROR_CODE",
+      "strategy": "single_source",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": false,
+      "forbidden_leaked": true,
+      "db_linkage_warning": true
+    },
+    {
+      "id": "P2-053",
+      "query": "Điều hòa Panasonic AERO XU báo lỗi H24 là hỏng cảm biến nào?",
+      "expected_intent": "ERROR_CODE",
+      "actual_intent": "ERROR_CODE",
+      "strategy": "single_source",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": false,
+      "forbidden_leaked": true,
+      "db_linkage_warning": true
+    },
+    {
+      "id": "P2-063",
+      "query": "Điều hòa Panasonic CU/CS-AU9BKH-8 hiện mã F87 là sự cố gì?",
+      "expected_intent": "ERROR_CODE",
+      "actual_intent": "TROUBLESHOOTING",
+      "strategy": "single_source",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": true,
+      "forbidden_leaked": false,
+      "db_linkage_warning": false
+    },
+    {
+      "id": "P2-068",
+      "query": "Máy giặt LG T2310VBTN bị rò rỉ nước khi giặt thì kiểm tra những chỗ nào?",
+      "expected_intent": "TROUBLESHOOTING",
+      "actual_intent": "MANUAL_USAGE",
+      "strategy": "single_source",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": true,
+      "forbidden_leaked": false,
+      "db_linkage_warning": false
+    },
+    {
+      "id": "P2-071",
+      "query": "Máy giặt LG F2515SNTG không kết nối được mạng Wi-Fi do đâu?",
+      "expected_intent": "TROUBLESHOOTING",
+      "actual_intent": "MANUAL_USAGE",
+      "strategy": "single_source",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": true,
+      "forbidden_leaked": false,
+      "db_linkage_warning": false
+    },
+    {
+      "id": "P2-072",
+      "query": "Máy giặt LG T2516DX5G không kết nối Wi-Fi được, tên SSID có yêu cầu gì không?",
+      "expected_intent": "TROUBLESHOOTING",
+      "actual_intent": "MANUAL_USAGE",
+      "strategy": "single_source",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": true,
+      "forbidden_leaked": false,
+      "db_linkage_warning": false
+    },
+    {
+      "id": "P2-074",
+      "query": "Máy giặt LG T2310VBTN không đổ đầy nước thích hợp phải kiểm tra gì?",
+      "expected_intent": "TROUBLESHOOTING",
+      "actual_intent": "MANUAL_USAGE",
+      "strategy": "single_source",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": true,
+      "forbidden_leaked": false,
+      "db_linkage_warning": false
+    },
+    {
+      "id": "P2-080",
+      "query": "Nước giặt trong máy LG T2310VBTN không thoát hết do ống xả tắc thì làm sao?",
+      "expected_intent": "TROUBLESHOOTING",
+      "actual_intent": "MANUAL_USAGE",
+      "strategy": "single_source",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": true,
+      "forbidden_leaked": false,
+      "db_linkage_warning": false
+    },
+    {
+      "id": "P2-081",
+      "query": "Máy giặt LG F2515SNTG đang giặt tự dừng vài phút rồi chạy lại có bị hỏng không?",
+      "expected_intent": "TROUBLESHOOTING",
+      "actual_intent": "MANUAL_USAGE",
+      "strategy": "single_source",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": true,
+      "forbidden_leaked": false,
+      "db_linkage_warning": false
+    },
+    {
+      "id": "P2-084",
+      "query": "Máy giặt LG F2515SNTG không khởi động được thì kiểm tra cầu dao và cửa thế nào?",
+      "expected_intent": "TROUBLESHOOTING",
+      "actual_intent": "MANUAL_USAGE",
+      "strategy": "single_source",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": true,
+      "forbidden_leaked": false,
+      "db_linkage_warning": false
+    },
+    {
+      "id": "P2-085",
+      "query": "Bột giặt trong máy LG F2515SNTG không được phân phối hết là bị sao?",
+      "expected_intent": "TROUBLESHOOTING",
+      "actual_intent": "MANUAL_USAGE",
+      "strategy": "single_source",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": true,
+      "forbidden_leaked": false,
+      "db_linkage_warning": false
+    },
+    {
+      "id": "P2-086",
+      "query": "Quần áo sau khi giặt bằng LG F2515SNTG bị phai màu và nhăn phải làm sao?",
+      "expected_intent": "TROUBLESHOOTING",
+      "actual_intent": "MANUAL_USAGE",
+      "strategy": "single_source",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": true,
+      "forbidden_leaked": false,
+      "db_linkage_warning": false
+    },
+    {
+      "id": "P2-089",
+      "query": "may giat lg f2515sntg bi mui hoi moc o khay bot giat sua sao",
+      "expected_intent": "TROUBLESHOOTING",
+      "actual_intent": "MANUAL_USAGE",
+      "strategy": "single_source",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": true,
+      "forbidden_leaked": false,
+      "db_linkage_warning": false
+    },
+    {
+      "id": "P2-092",
+      "query": "Quần áo giặt trên máy LG T2516DX5G bị nhăn do đảo ống nước nóng lạnh đúng không?",
+      "expected_intent": "TROUBLESHOOTING",
+      "actual_intent": "MANUAL_USAGE",
+      "strategy": "single_source",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": true,
+      "forbidden_leaked": false,
+      "db_linkage_warning": false
+    },
+    {
+      "id": "P2-094",
+      "query": "Máy giặt LG T2516DX5G tạm ngừng quay giữa chừng khi đang giặt nước nóng là sao?",
+      "expected_intent": "TROUBLESHOOTING",
+      "actual_intent": "MANUAL_USAGE",
+      "strategy": "single_source",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": true,
+      "forbidden_leaked": false,
+      "db_linkage_warning": false
+    },
+    {
+      "id": "P2-098",
+      "query": "Điều hòa Panasonic AERO XU đèn POWER nhấp nháy trước khi máy bật có phải lỗi không?",
+      "expected_intent": "TROUBLESHOOTING",
+      "actual_intent": "ERROR_CODE",
+      "strategy": "single_source",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": false,
+      "forbidden_leaked": true,
+      "db_linkage_warning": true
+    },
+    {
+      "id": "P2-100",
+      "query": "Điều hòa Panasonic AERO XU có nước chảy từ khối ngoài trời là lỗi hay bình thường?",
+      "expected_intent": "TROUBLESHOOTING",
+      "actual_intent": "ERROR_CODE",
+      "strategy": "single_source",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": false,
+      "forbidden_leaked": true,
+      "db_linkage_warning": true
+    },
+    {
+      "id": "P2-101",
+      "query": "Đèn báo mạng LAN không dây trên điều hòa Panasonic AERO XU vẫn sáng khi máy đã tắt là sao?",
+      "expected_intent": "TROUBLESHOOTING",
+      "actual_intent": "MANUAL_USAGE",
+      "strategy": "single_source",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": false,
+      "forbidden_leaked": true,
+      "db_linkage_warning": true
+    },
+    {
+      "id": "P2-102",
+      "query": "Đèn LED chỉ báo không khí sạch trên điều hòa Panasonic AERO XU cứ hiện màu xanh lá liên tục dù phòng bụi là bị gì?",
+      "expected_intent": "TROUBLESHOOTING",
+      "actual_intent": "TROUBLESHOOTING",
+      "strategy": "single_source",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": false,
+      "forbidden_leaked": true,
+      "db_linkage_warning": true
+    },
+    {
+      "id": "P2-103",
+      "query": "Điều khiển điều hòa Panasonic AERO XU bị mất thì bật tắt máy kiểu gì?",
+      "expected_intent": "TROUBLESHOOTING",
+      "actual_intent": "MANUAL_USAGE",
+      "strategy": "single_source",
+      "should_retrieve": true,
+      "actual_requires_retrieval": true,
+      "source_ok": false,
+      "forbidden_leaked": true,
+      "db_linkage_warning": true
+    }
+  ]
+}
