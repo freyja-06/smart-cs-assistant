@@ -5,7 +5,7 @@ from typing import Literal
 
 from app.config import PipelineTuningSettings
 from app.schemas.catalog import DocumentCatalogEntry
-from app.services.document_catalog import DocumentCatalogCache
+from app.services.document_catalog import DocumentCatalogCache, infer_entry_brand
 from app.services.orchestration.state import IntentType, QuerySubTask
 from pydantic import BaseModel, Field
 
@@ -34,8 +34,7 @@ class SourceSelectionOutcome(BaseModel):
 
 
 def _entry_brand(entry: DocumentCatalogEntry) -> str | None:
-    value = (entry.brand or entry.manufacturer or "").strip()
-    return value or None
+    return infer_entry_brand(entry)
 
 
 def _overlap(query: str, entry: DocumentCatalogEntry) -> float:
@@ -46,18 +45,21 @@ def _overlap(query: str, entry: DocumentCatalogEntry) -> float:
 
 
 _CATEGORY_ALIASES = {
-    "fryer": ("nồi chiên", "airfryer", "air fryer"),
+    "fryer": ("nồi chiên", "airfryer", "air fryer", "nồi"),
     "washing_machine": ("máy giặt",),
-    "air_conditioner": ("điều hòa", "điều hoà", "máy lạnh"),
+    "air_conditioner": ("điều hòa", "điều hoà", "máy lạnh", "dàn lạnh"),
 }
 
 
 def _category_from_query(query: str) -> str | None:
     folded = query.casefold()
-    for category, aliases in _CATEGORY_ALIASES.items():
-        if any(alias in folded for alias in aliases):
-            return category
-    return None
+    matches = [
+        (len(alias), category)
+        for category, aliases in _CATEGORY_ALIASES.items()
+        for alias in aliases
+        if alias in folded
+    ]
+    return max(matches)[1] if matches else None
 
 
 def select_catalog_sources(  # noqa: C901

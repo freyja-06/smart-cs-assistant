@@ -6,6 +6,7 @@ import argparse
 import asyncio
 import json
 import math
+import re
 import sys
 import time
 from collections import defaultdict
@@ -465,7 +466,21 @@ def _matched_hints(hints: Iterable[Any], retrieved_files: Iterable[str]) -> list
     return matched
 
 
-def evaluate_case(case: dict[str, Any], actual: dict[str, Any]) -> dict[str, Any]:
+def _query_mentions_brand(query: str, brand: str) -> bool:
+    """Match a brand name with flexible whitespace/hyphen separators."""
+    parts = [re.escape(part) for part in re.split(r"[\s-]+", brand.casefold()) if part]
+    if not parts:
+        return False
+    pattern = r"[\s-]*".join(parts)
+    return bool(re.search(rf"(?<![a-z0-9]){pattern}(?![a-z0-9])", query.casefold()))
+
+
+def evaluate_case(
+    case: dict[str, Any],
+    actual: dict[str, Any],
+    *,
+    catalog_brands: Iterable[str] | None = None,
+) -> dict[str, Any]:
     """Score one case with set-based retrieval and contract checks."""
     category = case["category"]
     context_level = case["context_level"]
@@ -496,19 +511,55 @@ def evaluate_case(case: dict[str, Any], actual: dict[str, Any]) -> dict[str, Any
     actual_strategy = actual.get("strategy")
     actual_requires = actual.get("requires_retrieval")
     folded_query = str(case.get("query") or "").casefold()
-    out_of_catalog = any(brand in folded_query for brand in OUT_OF_CATALOG_BRANDS)
+    catalog_brand_values = [
+        str(brand).strip() for brand in (catalog_brands or ()) if str(brand).strip()
+    ]
+    covered_brand = next(
+        (
+            brand
+            for brand in catalog_brand_values
+            if _query_mentions_brand(folded_query, brand)
+        ),
+        None,
+    )
+    static_out_of_catalog = any(
+        _query_mentions_brand(folded_query, brand) for brand in OUT_OF_CATALOG_BRANDS
+    )
+    catalog_coverage_override = (
+        category == "out_of_scope_ambiguity"
+        and static_out_of_catalog
+        and covered_brand is not None
+        and actual_status in {"sufficient", "partial"}
+    )
+    out_of_catalog = static_out_of_catalog and not catalog_coverage_override
 
     if out_of_catalog:
         retrieval_match = actual_status == "not_found" and not forbidden_brand_leak
+        strategy_match = (
+            not expected_strategies or actual_strategy in expected_strategies
+        )
+        status_match = not expected_statuses or actual_status in expected_statuses
+    elif catalog_coverage_override:
+        # The catalog now covers this brand, so the old "not_found"
+        # expectation is stale. Require a real in-scope retrieval instead.
+        retrieval_match = bool(actual_requires) and not forbidden_brand_leak
+        strategy_match = actual_strategy in {
+            "single_source",
+            "multi_source",
+            "clarification",
+        }
+        status_match = actual_status in {"sufficient", "partial"}
     else:
         retrieval_match = actual_requires == case.get("expected_requires_retrieval")
+        strategy_match = (
+            not expected_strategies or actual_strategy in expected_strategies
+        )
+        status_match = not expected_statuses or actual_status in expected_statuses
 
     checks: dict[str, bool] = {
         "retrieval_match": retrieval_match,
-        "strategy_match": (
-            not expected_strategies or actual_strategy in expected_strategies
-        ),
-        "status_match": (not expected_statuses or actual_status in expected_statuses),
+        "strategy_match": strategy_match,
+        "status_match": status_match,
         "forbidden_brand_leak": not forbidden_brand_leak,
         "retrieval_errors": not actual.get("retrieval_errors"),
     }
@@ -552,6 +603,8 @@ def evaluate_case(case: dict[str, Any], actual: dict[str, Any]) -> dict[str, Any
         "set_recall": doc_recall,
         "any_relevant_hit": any_relevant_hit,
         "forbidden_brand_leak": forbidden_brand_leak,
+        "catalog_coverage_override": catalog_coverage_override,
+        "catalog_covered_brand": covered_brand,
         "leaked_forbidden_hints": leaked_forbidden,
         "actual_intent": actual.get("intent"),
         "actual_strategy": actual_strategy,
@@ -747,6 +800,9 @@ def build_report(  # noqa: C901
         ),
         "forbidden_brand_leak_count": forbidden_leak_count,
         "forbidden_brand_leak_rate": _rate(forbidden_leak_count, total),
+        "catalog_coverage_override_count": sum(
+            1 for result in results if result.get("catalog_coverage_override")
+        ),
         "oos_ambiguity_pass_rate": _rate(
             sum(1 for result in oos if result["passed"]), len(oos)
         ),
@@ -905,6 +961,8 @@ def build_report(  # noqa: C901
                 "any_relevant_hit": result["any_relevant_hit"],
                 "forbidden_brand_leak": result["forbidden_brand_leak"],
                 "leaked_forbidden_hints": result["leaked_forbidden_hints"],
+                "catalog_coverage_override": result.get("catalog_coverage_override"),
+                "catalog_covered_brand": result.get("catalog_covered_brand"),
                 "retrieval_errors": result["retrieval_errors"],
                 "checks": result["checks"],
             }
@@ -1120,7 +1178,11 @@ async def run_benchmark(
                 retry_tracker=retry_tracker,
             )
             latency_ms = round((time.perf_counter() - started) * 1000, 2)
-            evaluation = evaluate_case(case, actual)
+            evaluation = evaluate_case(
+                case,
+                actual,
+                catalog_brands=index.brands_set,
+            )
             evaluation["latency_ms"] = latency_ms
             results.append(evaluation)
             if position % 10 == 0 or position == len(cases):

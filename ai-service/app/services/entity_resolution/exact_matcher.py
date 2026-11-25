@@ -1,9 +1,14 @@
 """Exact and unambiguous normalized/sub-code matching against CatalogMemoryIndex."""
 
+import re
 from typing import Literal
 
 from app.services.document_catalog import CatalogMemoryIndex
 from app.services.orchestration.state import EntityResolutionItem
+
+
+def _compact_key(value: str) -> str:
+    return re.sub(r"[\s-]+", "", value.casefold())
 
 
 def match_exact_or_subcode(
@@ -19,13 +24,23 @@ def match_exact_or_subcode(
 
     if entity_type == "brand":
         canonical = index.brands_casefold_map.get(key)
+        match_type: Literal["exact", "normalized_exact"] = "exact"
+        confidence = 1.0
+        if canonical is None:
+            compact = _compact_key(cleaned)
+            for candidate_key, candidate in index.brands_casefold_map.items():
+                if compact and _compact_key(candidate_key) == compact:
+                    canonical = candidate
+                    match_type = "normalized_exact"
+                    confidence = 0.98
+                    break
         if canonical:
             return EntityResolutionItem(
                 entity_type="brand",
                 original_value=raw_value,
                 canonical_value=canonical,
-                match_type="exact",
-                confidence=1.0,
+                match_type=match_type,
+                confidence=confidence,
                 is_confirmed=True,
             )
         return None

@@ -4,6 +4,12 @@ import re
 
 from app.services.orchestration.state import IntentType
 from app.services.query_engine.entity_extractor import ExtractedEntities
+from app.services.query_engine.input_processor import detect_unsafe_request
+from app.services.query_engine.ood_patterns import (
+    is_contextual_hard_ood,
+    is_invariant_hard_ood,
+    is_soft_ood,
+)
 from app.services.query_engine.query_normalizer import (
     compile_folded_regex,
     fold_query_text,
@@ -87,7 +93,8 @@ _FOLDED_GREETING_RE = re.compile(
 _FOLDED_SOCIAL_OPENER_RE = re.compile(
     r"^(?:"
     r"(?:ad|shop|bot|ban|em|anh|chi)\s+oi"
-    r"|co\s+(?:nhan\s+vien|ai)\s+(?:tu\s+van|ho\s+tro)(?:\s+khong)?"
+    r"|(?:alo\s+)?co\s+(?:nhan\s+vien|ai)\s+(?:tu\s+van|ho\s+tro)(?:\s+khong)?"
+    r"|(?:hello|hi|hey|alo)\s+(?:shop|ad|ban|em|anh|chi|bot)\s+(?:oi|a|nhe|nha)"
     r"|chao\s+buoi\s+(?:sang|chieu|toi)"
     r"|he\s+lo(?:\s+bot\s+oi)?"
     r"|minh\s+moi\s+vao(?:\s+chao\s+ban)?"
@@ -101,6 +108,32 @@ _FOLDED_THANKS_RE = re.compile(
     r"chuc\s+mot\s+ngay\s+tot\s+lanh))*$",
     re.IGNORECASE,
 )
+_FOLDED_SMALLTALK_RE = re.compile(
+    r"^(?:"
+    r"(?:xin\s+chao|chao(?:\s+(?:ban|shop|ad|em|anh|chi|tro\s+ly|bot))?|"
+    r"hello|hi|hey)\b.*?(?:ho\s+tro(?:\s+(?:toi|minh))?\s+(?:nhung\s+)?gi|"
+    r"giup(?:\s+(?:toi|minh))?\s+(?:duoc\s+)?gi|"
+    r"hoi\s+chut\s+ve\s+do\s+gia\s+dung|"
+    r"cam\s+on(?:\s+ban)?(?:\s+(?:nhe|nha|nhieu|lam|roi))*|"
+    r"chao(?:\s+(?:ban|shop))?).*"
+    r"|(?:cam\s+on|thank\s+you|thanks)\b.*"
+    r"|(?:ok\s+)?(?:bye|tam\s+biet|hen\s+gap\s+lai)\b.*"
+    r"|ban\s+la\s+(?:ai|bot|tro\s+ly|nhan\s+vien)\b.*"
+    r"|(?:chao(?:\s+(?:ban|shop|ad))?[\s,]*)?rat\s+vui\s+duoc\s+"
+    r"(?:gap|tro\s+chuyen|noi\s+chuyen)(?:\s+cung\s+(?:tro\s+ly|ban|shop))?.*"
+    r")$",
+    re.IGNORECASE,
+)
+_SMALLTALK_DOMAIN_GUARD_RE = re.compile(
+    r"\b(?:huong\s+dan|cach\s+(?:dung|su\s+dung|giat|ve\s+sinh|bat|tat|"
+    r"ket\s+noi|chinh|dieu\s+chinh|nau|hap|nuong|lam\s+sach|thao|lap|"
+    r"reset|chon|dat|cai)|sua(?:\s+chua)?|khac\s+phuc|kiem\s+tra|"
+    r"loi|ma\s+loi|bao\s+hanh|thong\s+so|ky\s+thuat|ticket|phieu|"
+    r"dat\s+lich|gia\s+ban|bao\s+nhieu\s+tien|khuyen\s+mai|may\s+giat|"
+    r"dieu\s+hoa|may\s+lanh|tu\s+lanh|noi\s+chien|tivi|router|loa|quat|"
+    r"thoi\s+tiet|bai\s+tho|chung\s+khoan|lap\s+trinh|thuat\s+toan)\b",
+    re.IGNORECASE,
+)
 _WARRANTY_POLICY_FRAME_RE = re.compile(
     r"\b(?:chính\s+sách\s+bảo\s+hành|quy\s+định\s+bảo\s+hành|"
     r"điều\s+kiện\s+bảo\s+hành|thời\s+hạn\s+bảo\s+hành|"
@@ -108,7 +141,11 @@ _WARRANTY_POLICY_FRAME_RE = re.compile(
     re.IGNORECASE | re.UNICODE,
 )
 _PRODUCT_TYPE_RE = re.compile(
-    r"\b(?:nồi\s+chiên|air\s*fryer|máy\s+giặt|điều\s+hòa|máy\s+lạnh)\b",
+    r"\b(?:nồi\s+chiên|air\s*fryer|máy\s+giặt|điều\s+hòa|máy\s+lạnh|" r"dàn\s+lạnh)\b",
+    re.IGNORECASE | re.UNICODE,
+)
+_ACCENTED_PRODUCT_TYPE_RE = re.compile(
+    r"\bnồi\b",
     re.IGNORECASE | re.UNICODE,
 )
 _TECHNICAL_SIGNAL_RE = re.compile(
@@ -140,11 +177,53 @@ _CLEAR_MANUAL_ACTION_RE = re.compile(
     re.IGNORECASE | re.UNICODE,
 )
 _WARRANTY_ISSUE_PHRASE_RE = re.compile(
-    r"\b(?:lỗi\s+(?:của\s+)?nhà\s+sản\s+xuất|lỗi\s+kỹ\s+thuật)\b",
+    r"\b(?:lỗi\s+(?:của\s+)?(?:nhà\s+sản\s+xuất|nsx|nhà\s+chế\s+tạo|"
+    r"linh\s+kiện(?:\s+nsx)?)|lỗi\s+kỹ\s+thuật|khuyết\s+tật)\b",
+    re.IGNORECASE | re.UNICODE,
+)
+_WARRANTY_RETURN_CONTEXT_RE = re.compile(
+    r"\b(?:đổi\s+trả|đổi\s+mới|bảo\s+hành|hoàn\s+tiền)\b",
+    re.IGNORECASE | re.UNICODE,
+)
+_CROSS_DOC_MANUAL_SIGNAL_RE = re.compile(
+    r"\b(?:dùng\s+lần\s+đầu|lần\s+đầu\s+sử\s+dụng|làm\s+nóng\s+trước|"
+    r"khóa\s+trẻ\s+em|khóa\s+bảng\s+điều\s+khiển|bảo\s+quản|vệ\s+sinh|"
+    r"cài\s+đặt|tháo\s+lắp|hướng\s+dẫn\s+sử\s+dụng|cách\s+dùng|"
+    r"cách\s+sử\s+dụng)\b",
+    re.IGNORECASE | re.UNICODE,
+)
+_CROSS_DOC_ISSUE_SIGNAL_RE = re.compile(
+    r"\b(?:khói\s+trắng|khói\s+nhẹ|có\s+khói|mùi\s+lạ|tiếng\s+kêu|"
+    r"rung\s+lắc|rò\s+nước|chảy\s+nước)\b",
+    re.IGNORECASE | re.UNICODE,
+)
+_QUAT_DUNG_HOMOGRAPH_RE = re.compile(
+    r"\bquạt\s+đứng\b",
+    re.IGNORECASE | re.UNICODE,
+)
+_STRONG_TROUBLE_SIGNAL_RE = re.compile(
+    r"\b(?:không\s+chạy|không\s+hoạt\s+động|dừng\s+đột\s+ngột|kêu|rung|"
+    r"lạch\s+cạch|tự\s+tắt|tự\s+ngắt|không\s+lên\s+nguồn|mất\s+nguồn|"
+    r"chảy\s+nước|rò\s+nước|không\s+xả|không\s+vắt|không\s+lạnh|"
+    r"không\s+nóng|chập|rò\s+điện)\b",
+    re.IGNORECASE | re.UNICODE,
+)
+_LOI_HOMOGRAPH_RE = re.compile(
+    r"\bquyền\s+lợi\b",
+    re.IGNORECASE | re.UNICODE,
+)
+_ACCENTED_ERROR_MARKER_RE = re.compile(
+    r"\b(?:lỗi|mã\s+lỗi|báo\s+lỗi|error\s+code)\b",
     re.IGNORECASE | re.UNICODE,
 )
 _ERROR_CODE_MARKER_RE = re.compile(
     r"\b(?:mã\s+lỗi|mã|error\s+code)\b",
+    re.IGNORECASE | re.UNICODE,
+)
+_EXPLICIT_COMPARISON_MARKER_RE = re.compile(
+    r"\b(?:so\s+sánh|so\s+kè|khác\s+nhau|khác\s+gì|khác\s+biệt|"
+    r"nên\s+chọn|chọn\s+một\s+trong\s+hai|cái\s+nào\s+hơn|"
+    r"mẫu\s+nào\s+phù\s+hợp\s+hơn|giữa\s+.+\s+và\s+|compare|versus)\b",
     re.IGNORECASE | re.UNICODE,
 )
 _WARRANTY_POLICY_FRAME_RE_FOLDED = compile_folded_regex(_WARRANTY_POLICY_FRAME_RE)
@@ -155,18 +234,26 @@ _COMMERCIAL_RE_FOLDED = compile_folded_regex(_COMMERCIAL_RE)
 _WARRANTY_RIGHTS_RE_FOLDED = compile_folded_regex(_WARRANTY_RIGHTS_RE)
 _CLEAR_MANUAL_ACTION_RE_FOLDED = compile_folded_regex(_CLEAR_MANUAL_ACTION_RE)
 _WARRANTY_ISSUE_PHRASE_RE_FOLDED = compile_folded_regex(_WARRANTY_ISSUE_PHRASE_RE)
+_WARRANTY_RETURN_CONTEXT_RE_FOLDED = compile_folded_regex(_WARRANTY_RETURN_CONTEXT_RE)
+_CROSS_DOC_MANUAL_SIGNAL_RE_FOLDED = compile_folded_regex(_CROSS_DOC_MANUAL_SIGNAL_RE)
+_CROSS_DOC_ISSUE_SIGNAL_RE_FOLDED = compile_folded_regex(_CROSS_DOC_ISSUE_SIGNAL_RE)
+_LOI_HOMOGRAPH_RE_FOLDED = compile_folded_regex(_LOI_HOMOGRAPH_RE)
 _ERROR_CODE_MARKER_RE_FOLDED = compile_folded_regex(_ERROR_CODE_MARKER_RE)
+_EXPLICIT_COMPARISON_MARKER_RE_FOLDED = compile_folded_regex(
+    _EXPLICIT_COMPARISON_MARKER_RE
+)
 
 _INTENT_RULES: dict[IntentType, tuple[tuple[re.Pattern[str], float], ...]] = {
     IntentType.ACTION_REQUEST: (
         (
             re.compile(
-                r"\b(?:tạo\s+(?:giúp\s+tôi\s+)?(?:một\s+)?(?:ticket|phiếu|yêu\s+cầu)|"
+                r"\b(?:tạo\s+(?:giúp\s+(?:tôi|mình|em|anh|chị)\s+)?"
+                r"(?:một\s+)?(?:ticket|phiếu|yêu\s+cầu)|"
                 r"lập\s+(?:giúp\s+(?:tôi|mình)\s+)?(?:một\s+)?"
                 r"(?:ticket|phiếu|yêu\s+cầu(?:\s+(?:hỗ\s+trợ|bảo\s+hành|sửa\s+chữa))?)|"
                 r"đăng\s+ký\s+(?:giúp\s+tôi\s+)?(?:một\s+)?(?:lịch|kỹ\s+thuật\s+viên|sửa\s+chữa|yêu\s+cầu)|"
                 r"nhờ\s+(?:kỹ\s+thuật|trung\s+tâm|nhân\s+viên|chuyển)|"
-                r"chuyển\s+(?:bộ\s+phận|trường\s+hợp|yêu\s+cầu|cuộc\s+trò\s+chuyện|tôi)|"
+                r"chuyển\s+(?:bộ\s+phận|trường\s+hợp|yêu\s+cầu|cuộc\s+trò\s+chuyện|máy|tôi)|"
                 r"báo\s+sự\s+cố\s+với\s+trung\s+tâm|yêu\s+cầu\s+hỗ\s+trợ\s+tại\s+nhà|"
                 r"hỗ\s+trợ\s+trực\s+tiếp\s+từ\s+nhân\s+viên|kỹ\s+thuật\s+đến\s+kiểm\s+tra|"
                 r"người\s+thật\s+tư\s+vấn|sắp\s+xếp\s+người\s+đến\s+kiểm\s+tra|"
@@ -188,7 +275,7 @@ _INTENT_RULES: dict[IntentType, tuple[tuple[re.Pattern[str], float], ...]] = {
                 r"sửa(?:\s+chữa)?|kiểm\s+tra|bảo\s+trì)|"
                 r"khiếu\s+nại(?:\s+(?:về\s+)?dịch\s+vụ)?|"
                 r"nói\s+chuyện\s+với\s+nhân\s+viên|"
-                r"chuyển\s+(?:tôi|cuộc\s+trò\s+chuyện|trường\s+hợp|yêu\s+cầu|sang|cho|"
+                r"chuyển\s+(?:tôi|máy|cuộc\s+trò\s+chuyện|trường\s+hợp|yêu\s+cầu|sang|cho|"
                 r"nhân\s+viên|(?:yêu\s+cầu|trường\s+hợp)?(?:\s+này)?\s*"
                 r"(?:cho|đến)\s+(?:bộ\s+phận(?:\s+(?:kỹ\s+thuật|bảo\s+hành))?|nhân\s+viên))|"
                 r"kết\s+nối\s+(?:tôi\s+)?với\s+(?:tổng\s+đài\s+viên|nhân\s+viên|kỹ\s+thuật)|"
@@ -223,7 +310,7 @@ _INTENT_RULES: dict[IntentType, tuple[tuple[re.Pattern[str], float], ...]] = {
                 r"các\s+triều\s+đại|nhân\s+loại)|"
                 r"giá\s+vàng|tỷ\s+giá|du\s+lịch|nấu\s+ăn|nấu\s+phở|"
                 r"công\s+thức\s+(?:nấu|chế\s+biến|món)|quốc\s+gia|chiến\s+tranh|"
-                r"thế\s+chiến|lập\s+trình|thuật\s+toán|world\s+cup|thể\s+thao)\b",
+                r"lập\s+trình|thuật\s+toán|world\s+cup|thể\s+thao)\b",
                 re.IGNORECASE | re.UNICODE,
             ),
             0.90,
@@ -232,8 +319,10 @@ _INTENT_RULES: dict[IntentType, tuple[tuple[re.Pattern[str], float], ...]] = {
     IntentType.WARRANTY: (
         (
             re.compile(
-                r"\b(?:bảo\s+hành|chính\s+sách\s+bảo\s+hành|đổi\s+mới|đổi\s+trả|"
-                r"hoàn\s+tiền|phí\s+đổi|phí\s+trả|thời\s+hạn\s+bảo\s+hành|warranty)\b",
+                r"\b(?:bảo\s+hành|chính\s+sách\s+bảo\s+hành|ttbh|"
+                r"trung\s+tâm\s+bảo\s+hành|khbhđt|bảo\s+hành\s+điện\s+tử|"
+                r"đổi\s+mới|đổi\s+trả|hoàn\s+tiền|phí\s+đổi|phí\s+trả|"
+                r"thời\s+hạn\s+bảo\s+hành|warranty)\b",
                 re.IGNORECASE | re.UNICODE,
             ),
             0.94,
@@ -268,7 +357,9 @@ _INTENT_RULES: dict[IntentType, tuple[tuple[re.Pattern[str], float], ...]] = {
                 r"không\s+lên\s+nguồn|mất\s+nguồn|không\s+nóng|không\s+làm\s+mát|"
                 r"làm\s+lạnh\s+yếu|không\s+vắt|không\s+nhận\s+điều\s+khiển|"
                 r"mùi\s+khét|nóng\s+bất\s+thường|tiếng\s+bíp|lạch\s+cạch|rung\s+mạnh|"
-                r"dừng\s+đột\s+ngột|chạy\s+yếu|tái\s+diễn|vẫn\s+còn|vẫn\s+vậy|"
+                r"dừng\s+đột\s+ngột|chạy\s+yếu|tái\s+diễn|"
+                r"vẫn\s+còn\s+(?:lỗi|bị|tình\s+trạng|hiện\s+tượng|sự\s+cố|"
+                r"hỏng|chảy|rò|kêu|rung|nước|khói)|vẫn\s+vậy|"
                 r"lại\s+xuất\s+hiện|tình\s+trạng\s+(?:cũ|này)|như\s+lần\s+trước|"
                 r"cách\s+cũ|xử\s+lý\s+(?:tiếp|sao|thế\s+nào)|"
                 r"kiểm\s+tra\s+(?:gì\s+trước|bộ\s+phận\s+nào)|bước\s+tiếp\s+theo|"
@@ -359,11 +450,13 @@ def classify_intent(  # noqa: C901
         return IntentClassificationResult(intent=IntentType.GREETING, confidence=0.98)
     if (
         not has_product_signal
-        and len(greeting_text.split()) <= 12
+        and len(greeting_text.split()) <= 16
+        and not _SMALLTALK_DOMAIN_GUARD_RE.search(greeting_text)
         and (
             _FOLDED_GREETING_RE.match(greeting_text)
             or _FOLDED_SOCIAL_OPENER_RE.match(greeting_text)
             or _FOLDED_THANKS_RE.match(greeting_text)
+            or _FOLDED_SMALLTALK_RE.match(greeting_text)
         )
     ):
         return IntentClassificationResult(intent=IntentType.GREETING, confidence=0.98)
@@ -433,9 +526,24 @@ def classify_intent(  # noqa: C901
             scores.get(IntentType.ERROR_CODE_LOOKUP, 0.0), 0.96
         )
 
+    if (
+        IntentType.COMPARISON in scores
+        and any(code.casefold() == "vs" for code in extracted_entities.error_codes)
+        and len(extracted_entities.models) < 2
+        and len(extracted_entities.brands) < 2
+        and not _matches_guard(
+            _EXPLICIT_COMPARISON_MARKER_RE,
+            _EXPLICIT_COMPARISON_MARKER_RE_FOLDED,
+            normalized_query,
+            folded_query,
+        )
+    ):
+        scores.pop(IntentType.COMPARISON, None)
+
     has_product_type = bool(
         _PRODUCT_TYPE_RE.search(rule_text)
         or _PRODUCT_TYPE_RE_FOLDED.search(folded_rule_text)
+        or _ACCENTED_PRODUCT_TYPE_RE.search(rule_text)
     )
     has_technical_signal = bool(
         _TECHNICAL_SIGNAL_RE.search(rule_text)
@@ -482,6 +590,21 @@ def classify_intent(  # noqa: C901
         )
     if has_product_type and not scores:
         scores[IntentType.MANUAL_USAGE] = 0.80
+
+    if is_invariant_hard_ood(rule_text) or is_invariant_hard_ood(folded_rule_text):
+        return IntentClassificationResult(
+            intent=IntentType.OUT_OF_DOMAIN, confidence=0.99
+        )
+    if not (has_product_signal or has_product_type) and (
+        is_contextual_hard_ood(rule_text) or is_contextual_hard_ood(folded_rule_text)
+    ):
+        return IntentClassificationResult(
+            intent=IntentType.OUT_OF_DOMAIN, confidence=0.99
+        )
+    if detect_unsafe_request(rule_text)[0]:
+        return IntentClassificationResult(
+            intent=IntentType.OUT_OF_DOMAIN, confidence=0.99
+        )
 
     if _PROGRAMMING_RE.search(rule_text) or _PROGRAMMING_RE_FOLDED.search(
         folded_rule_text
@@ -576,6 +699,79 @@ def classify_intent(  # noqa: C901
         )
     ):
         scores.pop(IntentType.OUT_OF_DOMAIN, None)
+
+    if IntentType.OUT_OF_DOMAIN in scores and is_soft_ood(folded_rule_text):
+        if IntentType.WARRANTY in scores and _matches_guard(
+            _WARRANTY_RETURN_CONTEXT_RE,
+            _WARRANTY_RETURN_CONTEXT_RE_FOLDED,
+            rule_text,
+            folded_rule_text,
+        ):
+            scores.pop(IntentType.OUT_OF_DOMAIN, None)
+
+    if (
+        _LOI_HOMOGRAPH_RE.search(rule_text)
+        and not _ACCENTED_ERROR_MARKER_RE.search(rule_text)
+        and not extracted_entities.error_codes
+    ):
+        scores.pop(IntentType.ERROR_CODE_LOOKUP, None)
+    if (
+        _WARRANTY_POLICY_FRAME_RE.search(rule_text)
+        and not extracted_entities.error_codes
+        and not _ACCENTED_ERROR_MARKER_RE.search(rule_text)
+    ):
+        scores[IntentType.WARRANTY] = max(scores.get(IntentType.WARRANTY, 0), 0.94)
+    if (
+        not extracted_entities.error_codes
+        and _matches_guard(
+            _WARRANTY_ISSUE_PHRASE_RE,
+            _WARRANTY_ISSUE_PHRASE_RE_FOLDED,
+            rule_text,
+            folded_rule_text,
+        )
+        and re.search(
+            r"\b(?:miễn\s+phí|mien\s+phi|đổi\s+trả|doi\s+tra|bảo\s+hành|bao\s+hanh)\b",
+            folded_rule_text,
+            re.I,
+        )
+    ):
+        scores[IntentType.WARRANTY] = 0.94
+    if IntentType.WARRANTY in scores:
+        if _QUAT_DUNG_HOMOGRAPH_RE.search(
+            rule_text
+        ) and not _STRONG_TROUBLE_SIGNAL_RE.search(rule_text):
+            scores.pop(IntentType.TROUBLESHOOTING, None)
+        if (
+            _matches_guard(
+                _WARRANTY_ISSUE_PHRASE_RE,
+                _WARRANTY_ISSUE_PHRASE_RE_FOLDED,
+                rule_text,
+                folded_rule_text,
+            )
+            and not extracted_entities.error_codes
+        ):
+            scores.pop(IntentType.ERROR_CODE_LOOKUP, None)
+            scores.pop(IntentType.TROUBLESHOOTING, None)
+        if _matches_guard(
+            _CROSS_DOC_MANUAL_SIGNAL_RE,
+            _CROSS_DOC_MANUAL_SIGNAL_RE_FOLDED,
+            rule_text,
+            folded_rule_text,
+        ):
+            scores[IntentType.MANUAL_USAGE] = max(
+                scores.get(IntentType.MANUAL_USAGE, 0), 0.84
+            )
+        if _matches_guard(
+            _CROSS_DOC_ISSUE_SIGNAL_RE,
+            _CROSS_DOC_ISSUE_SIGNAL_RE_FOLDED,
+            rule_text,
+            folded_rule_text,
+        ):
+            scores[IntentType.TROUBLESHOOTING] = max(
+                scores.get(IntentType.TROUBLESHOOTING, 0), 0.86
+            )
+    if not scores and has_product_type:
+        scores[IntentType.MANUAL_USAGE] = 0.80
 
     if len(extracted_entities.models) >= 2 or len(extracted_entities.brands) >= 2:
         if IntentType.COMPARISON in scores:

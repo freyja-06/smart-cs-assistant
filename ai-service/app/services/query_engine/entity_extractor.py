@@ -1,6 +1,7 @@
 """Layer 2B: collision-safe extraction of brands, models, error codes, doc types."""
 
 import re
+from difflib import SequenceMatcher
 
 from app.services.document_catalog import CatalogMemoryIndex
 from app.services.entity_resolution.alias_matcher import (
@@ -101,6 +102,12 @@ _NEGATED_SEGMENT_RE = re.compile(
     re.IGNORECASE | re.UNICODE,
 )
 
+_ERROR_CODE_ATOM = (
+    r"(?:[A-Za-z]{1,2}[\s-]?\d{1,3}(?:[A-Za-z]{1,2})?|"
+    r"\d{1,2}[A-Za-z]{1,2}\d?|"
+    r"\d+[Ee]|"
+    r"[A-Za-z]{2,3})(?![A-Za-z0-9])"
+)
 _ERROR_ANCHOR_RE = re.compile(
     r"(?<!\w)(?:mã(?:\s+(?:lỗi|sự\s+cố))?|báo(?:\s+mã)?(?:\s+lỗi)?|"
     r"hiển\s+thị(?:\s+(?:mã(?:\s+lỗi)?|lỗi))?|"
@@ -108,20 +115,73 @@ _ERROR_ANCHOR_RE = re.compile(
     r"nhấp\s+nháy|nháy|nhay|cảnh\s+báo|lỗi|error\s+code|error|"
     r"tra\s+cứu(?:\s+ý\s+nghĩa)?(?:\s+của)?|ý\s+nghĩa\s+của|"
     r"liên\s+quan\s+đến)\s*[:\"'“”()]*\s*"
-    r"((?:[A-Za-z]{1,3}[A-Za-z0-9]{0,3}|\d[A-Za-z][A-Za-z0-9]{0,2}|\d+[Ee]\b)"
-    r"(?:(?:\s*(?:,|/|và|hoặc|hay|and|or)\s*)"
-    r"(?:[A-Za-z]{1,3}[A-Za-z0-9]{0,3}|\d[A-Za-z][A-Za-z0-9]{0,2}|\d+[Ee]\b))*)",
+    rf"({_ERROR_CODE_ATOM}"
+    rf"(?:(?:\s*(?:,|/|và|hoặc|hay|and|or)\s*){_ERROR_CODE_ATOM})*)",
     re.IGNORECASE | re.UNICODE,
 )
 _ERROR_ANCHOR_RE_FOLDED = compile_folded_regex(_ERROR_ANCHOR_RE)
 _HYPOTHETICAL_EXAMPLE_RE_FOLDED = compile_folded_regex(_HYPOTHETICAL_EXAMPLE_RE)
 _NEGATED_SEGMENT_RE_FOLDED = compile_folded_regex(_NEGATED_SEGMENT_RE)
 _SINGLE_ERROR_TOKEN_RE = re.compile(
-    r"\b([A-Za-z]{1,3}[A-Za-z0-9]{0,3}|\d[A-Za-z][A-Za-z0-9]{0,2}|\d+[Ee])\b"
+    r"([A-Za-z]{1,2}[\s-]?\d{1,3}(?:[A-Za-z]{1,2})?|"
+    r"\d{1,2}[A-Za-z]{1,2}\d?|"
+    r"\d+[Ee]|"
+    r"[A-Za-z]{2,3})(?![A-Za-z0-9])"
 )
 _ADMIN_ERROR_TOKENS = frozenset({"nsx", "ntd", "bh", "vn", "ktv"})
 _UNIT_ERROR_TOKENS = frozenset(
     {"2v", "5a", "10w", "24h", "2l", "5g", "15kg", "220v", "50hz"}
+)
+_NON_ERROR_CODE_TOKENS = frozenset(
+    {
+        "qr",
+        "pin",
+        "otp",
+        "sku",
+        "sn",
+        "nsx",
+        "id",
+        "ip",
+        "mac",
+        "url",
+        "api",
+        "usb",
+        "led",
+        "lcd",
+        "ai",
+        "wifi",
+        "app",
+        "sim",
+        "sms",
+        "pdf",
+        "doc",
+        "zip",
+    }
+)
+_LOWERCASE_DEVICE_ERROR_CODES = frozenset(
+    {
+        "vs",
+        "oe",
+        "ue",
+        "ie",
+        "de",
+        "dl",
+        "dr",
+        "le",
+        "pe",
+        "fe",
+        "ae",
+        "te",
+        "ff",
+        "pf",
+        "cl",
+        "ps",
+        "cd",
+    }
+)
+_UNIT_RATIO_RE = re.compile(
+    r"^\d+(?:[a-zA-Z]{1,3})?(?:/\d+(?:[a-zA-Z]{1,3})?)+$",
+    re.IGNORECASE,
 )
 _NETWORK_MODEL_RE = re.compile(
     r"^(?:\d+(?:\.\d+)?\s*ghz|wep|wpa2|ssid)$", re.IGNORECASE
@@ -200,14 +260,21 @@ class ExtractedEntities(BaseModel):
     all_brands_requested: bool = False
 
 
-def _is_valid_error_token(token: str) -> bool:
+def _is_valid_error_token(
+    token: str, *, allow_lowercase_device_code: bool = False
+) -> bool:
     if not token or len(token) > 5:
+        return False
+    folded = token.casefold()
+    if folded in _NON_ERROR_CODE_TOKENS:
         return False
     has_digit = any(ch.isdigit() for ch in token)
     has_upper = any(ch.isupper() for ch in token)
     if has_digit:
         return True
-    if token.casefold() in _COMMON_LOWER_STOPWORDS and not has_upper:
+    if folded in _LOWERCASE_DEVICE_ERROR_CODES and allow_lowercase_device_code:
+        return True
+    if folded in _COMMON_LOWER_STOPWORDS and not has_upper:
         return False
     return has_upper and len(token) <= 3
 
@@ -292,8 +359,14 @@ def _extract_catalog_brands(
     for canonical in sorted_brands:
         if len(canonical.strip()) < 2:
             continue
+        parts = [
+            part for part in re.split(r"[\s-]+", canonical.strip()) if part.strip()
+        ]
+        if not parts:
+            continue
+        escaped = r"[\s-]*".join(re.escape(part) for part in parts)
         pattern = re.compile(
-            rf"(?<!\w){re.escape(canonical)}(?!\w)",
+            rf"(?<![A-Za-z0-9]){escaped}(?![A-Za-z0-9])",
             re.IGNORECASE | re.UNICODE,
         )
         match = pattern.search(active_text)
@@ -301,7 +374,7 @@ def _extract_catalog_brands(
             cf = canonical.casefold()
             if cf not in seen_cf:
                 seen_cf.add(cf)
-                found_brands.append(match.group(0))
+                found_brands.append(canonical)
     return found_brands
 
 
@@ -329,26 +402,24 @@ def extract_entities(  # noqa: C901
     error_codes: list[str] = []
     blocked_spans: list[tuple[int, int]] = []
 
-    for anchor_match in _ERROR_ANCHOR_RE_FOLDED.finditer(folded_active):
-        group_start = anchor_match.start(1)
-        group_end = anchor_match.end(1)
-        original_group = active_text[group_start:group_end]
-        for token_match in _SINGLE_ERROR_TOKEN_RE.finditer(original_group):
-            token = token_match.group(1)
-            if (
-                _is_valid_error_token(token)
-                and token.casefold() not in _ADMIN_ERROR_TOKENS
-                and token.casefold() not in _UNIT_ERROR_TOKENS
-            ):
-                if token not in error_codes:
-                    error_codes.append(token)
-                abs_start = group_start + token_match.start(1)
-                abs_end = group_start + token_match.end(1)
-                blocked_spans.append((abs_start, abs_end))
-
     models: list[str] = []
-    if explicit_product_model and explicit_product_model.strip():
-        models.append(explicit_product_model.strip())
+    explicit_value = (explicit_product_model or "").strip()
+    if explicit_value:
+        models.append(explicit_value)
+        explicit_parts = [
+            part for part in re.split(r"[\s-]+", explicit_value) if part.strip()
+        ]
+        if explicit_parts:
+            explicit_escaped = r"[\s-]*".join(
+                re.escape(part) for part in explicit_parts
+            )
+            explicit_pattern = re.compile(
+                rf"(?<![A-Za-z0-9]){explicit_escaped}(?![A-Za-z0-9])",
+                re.IGNORECASE | re.UNICODE,
+            )
+            blocked_spans.extend(
+                match.span(0) for match in explicit_pattern.finditer(active_text)
+            )
 
     catalog_models, catalog_model_spans = _extract_catalog_models(
         active_text, blocked_spans, catalog_index
@@ -358,6 +429,32 @@ def extract_entities(  # noqa: C901
             models.append(model)
     blocked_spans.extend(catalog_model_spans)
 
+    for anchor_match in _ERROR_ANCHOR_RE_FOLDED.finditer(folded_active):
+        group_start = anchor_match.start(1)
+        group_end = anchor_match.end(1)
+        original_group = active_text[group_start:group_end]
+        anchor_text = anchor_match.group(0).casefold()
+        allow_lowercase_device_code = bool(
+            re.search(r"(?:bao|loi|error|hien\s+thi|hien)", anchor_text)
+        )
+        for token_match in _SINGLE_ERROR_TOKEN_RE.finditer(original_group):
+            token = re.sub(r"[\s-]+", "", token_match.group(1))
+            abs_start = group_start + token_match.start(1)
+            abs_end = group_start + token_match.end(1)
+            if _overlaps((abs_start, abs_end), blocked_spans):
+                continue
+            if (
+                _is_valid_error_token(
+                    token,
+                    allow_lowercase_device_code=allow_lowercase_device_code,
+                )
+                and token.casefold() not in _ADMIN_ERROR_TOKENS
+                and token.casefold() not in _UNIT_ERROR_TOKENS
+            ):
+                if token not in error_codes:
+                    error_codes.append(token)
+                blocked_spans.append((abs_start, abs_end))
+
     for match in _MODEL_CANDIDATE_RE.finditer(active_text):
         candidate = match.group(1)
         if _overlaps(match.span(1), blocked_spans):
@@ -365,7 +462,7 @@ def extract_entities(  # noqa: C901
         lowered = candidate.casefold()
         if lowered in FEATURE_BLOCKLIST or _NETWORK_MODEL_RE.fullmatch(candidate):
             continue
-        if _DATE_MODEL_RE.fullmatch(candidate):
+        if _DATE_MODEL_RE.fullmatch(candidate) or _UNIT_RATIO_RE.fullmatch(candidate):
             continue
         if not any(ch.isdigit() for ch in candidate):
             continue
@@ -388,9 +485,29 @@ def extract_entities(  # noqa: C901
 
     for token in re.findall(r"[^\W_]+", active_text, flags=re.UNICODE):
         cf = token.casefold()
-        if cf in _KNOWN_BRAND_TOKENS and cf not in seen_brand_cf:
-            seen_brand_cf.add(cf)
-            brands.append(token)
+        matches = []
+        if catalog_index and token.isascii() and token.isalpha():
+            for canonical in catalog_index.brands_casefold_map.values():
+                candidate = canonical.casefold()
+                if (
+                    len(candidate) >= 5
+                    and candidate.isalpha()
+                    and cf[0] == candidate[0]
+                    and abs(len(cf) - len(candidate)) <= 1
+                ):
+                    ratio = SequenceMatcher(None, cf, candidate).ratio()
+                    if ratio >= 0.84:
+                        matches.append((ratio, canonical))
+        matches.sort(reverse=True)
+        brand = (
+            matches[0][1]
+            if matches and (len(matches) == 1 or matches[0][0] > matches[1][0])
+            else token
+        )
+        brand_cf = brand.casefold()
+        if (matches or cf in _KNOWN_BRAND_TOKENS) and brand_cf not in seen_brand_cf:
+            seen_brand_cf.add(brand_cf)
+            brands.append(brand)
 
     for match in _EXPLICIT_BRAND_PATTERN_RE.finditer(active_text):
         raw_brand = match.group(1).strip()

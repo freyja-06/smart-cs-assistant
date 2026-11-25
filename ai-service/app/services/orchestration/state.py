@@ -185,6 +185,7 @@ class QueryState(BaseModel):
     explicit_product_model: str | None = None
     input_status: Literal["valid", "empty", "too_long", "invalid"] = "valid"
     is_prompt_injection: bool = False
+    is_unsafe_request: bool = False
 
     intent: IntentType = IntentType.UNKNOWN
     secondary_intents: list[IntentType] = Field(default_factory=list)

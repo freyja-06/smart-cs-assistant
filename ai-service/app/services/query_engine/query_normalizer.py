@@ -6,6 +6,7 @@ import unicodedata
 _ZERO_WIDTH_RE = re.compile(r"[\u200B-\u200D\uFEFF\u00AD]")
 _UNICODE_DASH_RE = re.compile(r"[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]")
 _WHITESPACE_RE = re.compile(r"\s+")
+_CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
 
 _VIETNAMESE_ABBREVIATIONS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\bhdsd\b", re.IGNORECASE), "huong dan su dung"),
@@ -27,10 +28,11 @@ _VIETNAMESE_ABBREVIATIONS: tuple[tuple[re.Pattern[str], str], ...] = (
 
 
 def normalize_query_text(raw_query: str) -> str:
-    """Normalize Unicode NFC, strip zero-width chars, unify dashes and whitespace."""
+    """Normalize Unicode NFKC, strip control/zero-width chars, unify dashes."""
     if not isinstance(raw_query, str):
         return ""
-    text = unicodedata.normalize("NFC", raw_query)
+    text = unicodedata.normalize("NFKC", raw_query)
+    text = _CONTROL_CHARS_RE.sub("", text)
     text = _ZERO_WIDTH_RE.sub("", text)
     text = _UNICODE_DASH_RE.sub("-", text)
     text = _WHITESPACE_RE.sub(" ", text).strip()

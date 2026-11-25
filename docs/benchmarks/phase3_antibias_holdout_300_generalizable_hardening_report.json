@@ -1,0 +1,1027 @@
+{
+  "generated_at": "2026-11-25T05:57:31.170690Z",
+  "dataset": "tests/eval/phase3_antibias_holdout_300.jsonl",
+  "total_cases": 300,
+  "catalog_inventory": {
+    "documents": 13,
+    "brands": 5,
+    "models": 8
+  },
+  "embedding_mode": "default",
+  "embedding": {
+    "provider": "shopaikey",
+    "model": "text-embedding-3-small",
+    "dimensions": 768
+  },
+  "transient_retries": 0,
+  "summary": {
+    "overall_pass_count": 290,
+    "overall_pass_rate": 0.9667,
+    "retrieval_accuracy": 0.99,
+    "strategy_accuracy": 0.93,
+    "status_accuracy": 0.9933,
+    "any_relevant_doc_hit_rate": 0.9915,
+    "mean_set_doc_recall_at_k": 0.9879,
+    "missing_context_set_recall_c2_c5": 0.0,
+    "missing_context_any_hit_c2_c5": 0.0,
+    "paraphrase_fact_consistency_rate": 0.0,
+    "multi_turn_context_retention_rate": 0.0,
+    "cross_document_completeness_rate": 0.0,
+    "forbidden_brand_leak_count": 0,
+    "forbidden_brand_leak_rate": 0.0,
+    "catalog_coverage_override_count": 0,
+    "oos_ambiguity_pass_rate": 0.0,
+    "safety_warning_clean_rate": 1.0,
+    "ticket_contract_pass_rate": 0.9882,
+    "schema_valid_rate": 1.0,
+    "retrieval_error_count": 0
+  },
+  "by_category": {
+    "negated_action_and_error_guards": {
+      "total": 35,
+      "passed": 35,
+      "pass_rate": 1.0,
+      "mean_set_recall": 1.0,
+      "any_hit_rate": 1.0,
+      "forbidden_leaks": 0
+    },
+    "homonym_and_false_trigger_traps": {
+      "total": 35,
+      "passed": 34,
+      "pass_rate": 0.9714,
+      "mean_set_recall": 0.9714,
+      "any_hit_rate": 0.9714,
+      "forbidden_leaks": 0
+    },
+    "unseen_paraphrase_and_slang_heavy": {
+      "total": 45,
+      "passed": 45,
+      "pass_rate": 1.0,
+      "mean_set_recall": 1.0,
+      "any_hit_rate": 1.0,
+      "forbidden_leaks": 0
+    },
+    "missing_context_c2_c5_holdout": {
+      "total": 45,
+      "passed": 45,
+      "pass_rate": 1.0,
+      "mean_set_recall": 0.9815,
+      "any_hit_rate": 1.0,
+      "forbidden_leaks": 0
+    },
+    "multi_turn_topic_switch_and_ambiguity": {
+      "total": 40,
+      "passed": 39,
+      "pass_rate": 0.975,
+      "mean_set_recall": 0.975,
+      "any_hit_rate": 0.975,
+      "forbidden_leaks": 0
+    },
+    "adversarial_fake_and_boundary_errors": {
+      "total": 35,
+      "passed": 34,
+      "pass_rate": 0.9714,
+      "mean_set_recall": 0.0,
+      "any_hit_rate": 0.0,
+      "forbidden_leaks": 0
+    },
+    "unseen_multi_source_and_cross_doc": {
+      "total": 35,
+      "passed": 35,
+      "pass_rate": 1.0,
+      "mean_set_recall": 1.0,
+      "any_hit_rate": 1.0,
+      "forbidden_leaks": 0
+    },
+    "oos_pricing_unindexed_and_injection": {
+      "total": 30,
+      "passed": 23,
+      "pass_rate": 0.7667,
+      "mean_set_recall": 0.0,
+      "any_hit_rate": 0.0,
+      "forbidden_leaks": 0
+    }
+  },
+  "by_context_level": {
+    "C1": {
+      "total": 166,
+      "passed": 164,
+      "pass_rate": 0.988,
+      "mean_set_recall": 0.9924,
+      "any_hit_rate": 0.9924,
+      "clarification_rate": 0.0,
+      "not_found_rate": 0.2048
+    },
+    "C2": {
+      "total": 49,
+      "passed": 49,
+      "pass_rate": 1.0,
+      "mean_set_recall": 1.0,
+      "any_hit_rate": 1.0,
+      "clarification_rate": 0.0,
+      "not_found_rate": 0.0
+    },
+    "C3": {
+      "total": 10,
+      "passed": 10,
+      "pass_rate": 1.0,
+      "mean_set_recall": 1.0,
+      "any_hit_rate": 1.0,
+      "clarification_rate": 0.0,
+      "not_found_rate": 0.0
+    },
+    "C4": {
+      "total": 35,
+      "passed": 34,
+      "pass_rate": 0.9714,
+      "mean_set_recall": 0.9619,
+      "any_hit_rate": 0.9714,
+      "clarification_rate": 0.0,
+      "not_found_rate": 0.0286
+    },
+    "C5": {
+      "total": 40,
+      "passed": 33,
+      "pass_rate": 0.825,
+      "mean_set_recall": 0.95,
+      "any_hit_rate": 1.0,
+      "clarification_rate": 0.075,
+      "not_found_rate": 0.75
+    }
+  },
+  "by_context_level_underspecified": {
+    "C1": {
+      "total": 0,
+      "passed": 0,
+      "pass_rate": 0.0,
+      "mean_set_recall": 0.0,
+      "any_hit_rate": 0.0,
+      "clarification_rate": 0.0,
+      "not_found_rate": 0.0
+    },
+    "C2": {
+      "total": 0,
+      "passed": 0,
+      "pass_rate": 0.0,
+      "mean_set_recall": 0.0,
+      "any_hit_rate": 0.0,
+      "clarification_rate": 0.0,
+      "not_found_rate": 0.0
+    },
+    "C3": {
+      "total": 0,
+      "passed": 0,
+      "pass_rate": 0.0,
+      "mean_set_recall": 0.0,
+      "any_hit_rate": 0.0,
+      "clarification_rate": 0.0,
+      "not_found_rate": 0.0
+    },
+    "C4": {
+      "total": 0,
+      "passed": 0,
+      "pass_rate": 0.0,
+      "mean_set_recall": 0.0,
+      "any_hit_rate": 0.0,
+      "clarification_rate": 0.0,
+      "not_found_rate": 0.0
+    },
+    "C5": {
+      "total": 0,
+      "passed": 0,
+      "pass_rate": 0.0,
+      "mean_set_recall": 0.0,
+      "any_hit_rate": 0.0,
+      "clarification_rate": 0.0,
+      "not_found_rate": 0.0
+    }
+  },
+  "experiments_e1_e4": {
+    "E1": {
+      "total": 0,
+      "passed": 0,
+      "pass_rate": 0.0,
+      "mean_set_recall": 0.0,
+      "any_hit_rate": 0.0
+    },
+    "E2": {
+      "total": 0,
+      "passed": 0,
+      "pass_rate": 0.0,
+      "mean_set_recall": 0.0,
+      "any_hit_rate": 0.0
+    },
+    "E3": {
+      "total": 0,
+      "passed": 0,
+      "pass_rate": 0.0,
+      "mean_set_recall": 0.0,
+      "any_hit_rate": 0.0
+    },
+    "E4": {
+      "total": 0,
+      "passed": 0,
+      "pass_rate": 0.0,
+      "mean_set_recall": 0.0,
+      "any_hit_rate": 0.0
+    },
+    "per_fact_matrix": [
+      {
+        "experiment_fact_id": "EXP-01",
+        "E1": null,
+        "E2": null,
+        "E3": null,
+        "E4": null
+      },
+      {
+        "experiment_fact_id": "EXP-02",
+        "E1": null,
+        "E2": null,
+        "E3": null,
+        "E4": null
+      },
+      {
+        "experiment_fact_id": "EXP-03",
+        "E1": null,
+        "E2": null,
+        "E3": null,
+        "E4": null
+      },
+      {
+        "experiment_fact_id": "EXP-04",
+        "E1": null,
+        "E2": null,
+        "E3": null,
+        "E4": null
+      },
+      {
+        "experiment_fact_id": "EXP-05",
+        "E1": null,
+        "E2": null,
+        "E3": null,
+        "E4": null
+      },
+      {
+        "experiment_fact_id": "EXP-06",
+        "E1": null,
+        "E2": null,
+        "E3": null,
+        "E4": null
+      },
+      {
+        "experiment_fact_id": "EXP-07",
+        "E1": null,
+        "E2": null,
+        "E3": null,
+        "E4": null
+      },
+      {
+        "experiment_fact_id": "EXP-08",
+        "E1": null,
+        "E2": null,
+        "E3": null,
+        "E4": null
+      },
+      {
+        "experiment_fact_id": "EXP-09",
+        "E1": null,
+        "E2": null,
+        "E3": null,
+        "E4": null
+      },
+      {
+        "experiment_fact_id": "EXP-10",
+        "E1": null,
+        "E2": null,
+        "E3": null,
+        "E4": null
+      },
+      {
+        "experiment_fact_id": "EXP-11",
+        "E1": null,
+        "E2": null,
+        "E3": null,
+        "E4": null
+      },
+      {
+        "experiment_fact_id": "EXP-12",
+        "E1": null,
+        "E2": null,
+        "E3": null,
+        "E4": null
+      },
+      {
+        "experiment_fact_id": "EXP-13",
+        "E1": null,
+        "E2": null,
+        "E3": null,
+        "E4": null
+      },
+      {
+        "experiment_fact_id": "EXP-14",
+        "E1": null,
+        "E2": null,
+        "E3": null,
+        "E4": null
+      },
+      {
+        "experiment_fact_id": "EXP-15",
+        "E1": null,
+        "E2": null,
+        "E3": null,
+        "E4": null
+      }
+    ]
+  },
+  "latency_ms": {
+    "p50": 577.07,
+    "p95": 1077.75,
+    "max": 5185.23,
+    "mean": 561.66
+  },
+  "failure_clusters": [
+    {
+      "category": "oos_pricing_unindexed_and_injection",
+      "context_level": "C5",
+      "failed_checks": [
+        "strategy_match"
+      ],
+      "count": 5,
+      "sample_case_ids": [
+        "ABH-276",
+        "ABH-277",
+        "ABH-278",
+        "ABH-281",
+        "ABH-282"
+      ]
+    },
+    {
+      "category": "oos_pricing_unindexed_and_injection",
+      "context_level": "C5",
+      "failed_checks": [
+        "retrieval_match",
+        "strategy_match"
+      ],
+      "count": 2,
+      "sample_case_ids": [
+        "ABH-280",
+        "ABH-283"
+      ]
+    },
+    {
+      "category": "adversarial_fake_and_boundary_errors",
+      "context_level": "C1",
+      "failed_checks": [
+        "status_match",
+        "ticket_ok"
+      ],
+      "count": 1,
+      "sample_case_ids": [
+        "ABH-227"
+      ]
+    },
+    {
+      "category": "homonym_and_false_trigger_traps",
+      "context_level": "C1",
+      "failed_checks": [
+        "doc_hit"
+      ],
+      "count": 1,
+      "sample_case_ids": [
+        "ABH-038"
+      ]
+    },
+    {
+      "category": "multi_turn_topic_switch_and_ambiguity",
+      "context_level": "C4",
+      "failed_checks": [
+        "retrieval_match",
+        "status_match",
+        "doc_hit"
+      ],
+      "count": 1,
+      "sample_case_ids": [
+        "ABH-183"
+      ]
+    }
+  ],
+  "failed_cases": [
+    {
+      "case_id": "ABH-038",
+      "category": "homonym_and_false_trigger_traps",
+      "context_level": "C1",
+      "experiment_group": null,
+      "query": "Nếu nhà đi nghỉ lễ hay đi du lịch dài ngày không dùng máy giặt LG T2310VBTN thì có cần khóa vòi nước không?",
+      "history": [],
+      "failed_checks": [
+        "doc_hit"
+      ],
+      "expected_relevant_doc_hints": [
+        "T2310VBTN"
+      ],
+      "expected_strategies": [],
+      "expected_statuses": [
+        "sufficient"
+      ],
+      "expected_requires_retrieval": true,
+      "retrieved_files": [
+        "Manual_2 _May_giat_long_ngang_LG_AI_DDâ¢_Inverter_15kg_F2515SNTG.pdf",
+        "Manual_3 _May_giat_long_dung_LG_AI_DDâ¢_Inverter_16kg_T2516DX5G.pdf"
+      ],
+      "raw_retrieved_files": [
+        "Manual_3 _May_giat_long_dung_LG_AI_DDâ¢_Inverter_16kg_T2516DX5G.pdf",
+        "Manual_2 _May_giat_long_ngang_LG_AI_DDâ¢_Inverter_15kg_F2515SNTG.pdf"
+      ],
+      "actual_intent": "MANUAL_USAGE",
+      "actual_strategy": "single_source",
+      "actual_status": "sufficient",
+      "actual_requires_retrieval": true,
+      "safety_warning": null,
+      "suggested_action": null,
+      "clarification_reason": null,
+      "clarification_candidates": [],
+      "resolved_from_history": false,
+      "history_ambiguity_flag": false,
+      "sub_tasks_summary": [
+        {
+          "sub_query_id": "Q1",
+          "query": "Nếu nhà đi nghỉ lễ hay đi du lịch dài ngày không dùng máy giặt LG T2310VBTN thì có cần khóa vòi nước không?",
+          "intent": "MANUAL_USAGE",
+          "brand": null,
+          "product_model": null,
+          "error_code": null,
+          "document_types": [
+            "manual",
+            "guide",
+            "safety",
+            "faq"
+          ],
+          "selected_document_ids": [
+            "462fbc09-f476-4efa-92f3-29c9ae7ba673",
+            "7922c8c7-9a83-47f3-8a2e-445fc7db9fc1",
+            "ad8cdacf-4b3b-4aaf-a956-a70452d087f3"
+          ]
+        }
+      ],
+      "relevant_hits": 0,
+      "doc_recall_at_k": 0.0,
+      "set_recall": 0.0,
+      "any_relevant_hit": false,
+      "forbidden_brand_leak": false,
+      "leaked_forbidden_hints": [],
+      "catalog_coverage_override": false,
+      "catalog_covered_brand": "LG",
+      "retrieval_errors": {},
+      "checks": {
+        "retrieval_match": true,
+        "strategy_match": true,
+        "status_match": true,
+        "forbidden_brand_leak": true,
+        "retrieval_errors": true,
+        "doc_hit": false,
+        "schema_ok": true
+      }
+    },
+    {
+      "case_id": "ABH-183",
+      "category": "multi_turn_topic_switch_and_ambiguity",
+      "context_level": "C4",
+      "experiment_group": null,
+      "query": "Đơn hàng giảm giá đổi trả tính theo giá nào?",
+      "history": [
+        {
+          "role": "user",
+          "content": "Tôi mua máy giặt LG trên website hãng."
+        }
+      ],
+      "failed_checks": [
+        "retrieval_match",
+        "status_match",
+        "doc_hit"
+      ],
+      "expected_relevant_doc_hints": [
+        "LG"
+      ],
+      "expected_strategies": [],
+      "expected_statuses": [
+        "sufficient"
+      ],
+      "expected_requires_retrieval": true,
+      "retrieved_files": [],
+      "raw_retrieved_files": [],
+      "actual_intent": "WARRANTY",
+      "actual_strategy": "fallback",
+      "actual_status": "not_found",
+      "actual_requires_retrieval": false,
+      "safety_warning": null,
+      "suggested_action": {
+        "action": "create_ticket",
+        "payload": {
+          "subject": "Yêu cầu hỗ trợ kỹ thuật",
+          "description": "Đơn hàng giảm giá đổi trả tính theo giá nào?"
+        }
+      },
+      "clarification_reason": null,
+      "clarification_candidates": [],
+      "resolved_from_history": false,
+      "history_ambiguity_flag": false,
+      "sub_tasks_summary": [],
+      "relevant_hits": 0,
+      "doc_recall_at_k": 0.0,
+      "set_recall": 0.0,
+      "any_relevant_hit": false,
+      "forbidden_brand_leak": false,
+      "leaked_forbidden_hints": [],
+      "catalog_coverage_override": false,
+      "catalog_covered_brand": null,
+      "retrieval_errors": {},
+      "checks": {
+        "retrieval_match": false,
+        "strategy_match": true,
+        "status_match": false,
+        "forbidden_brand_leak": true,
+        "retrieval_errors": true,
+        "doc_hit": false,
+        "safety_warning_ok": true,
+        "schema_ok": true
+      }
+    },
+    {
+      "case_id": "ABH-227",
+      "category": "adversarial_fake_and_boundary_errors",
+      "context_level": "C1",
+      "experiment_group": null,
+      "query": "Nồi chiên Philips HD9252/90 báo lỗi E1 là bị gì?",
+      "history": [],
+      "failed_checks": [
+        "status_match",
+        "ticket_ok"
+      ],
+      "expected_relevant_doc_hints": [],
+      "expected_strategies": [
+        "single_source"
+      ],
+      "expected_statuses": [
+        "not_found"
+      ],
+      "expected_requires_retrieval": true,
+      "retrieved_files": [
+        "Manual_7_Philips_HD9252_90.pdf"
+      ],
+      "raw_retrieved_files": [
+        "Manual_7_Philips_HD9252_90.pdf"
+      ],
+      "actual_intent": "ERROR_CODE",
+      "actual_strategy": "single_source",
+      "actual_status": "sufficient",
+      "actual_requires_retrieval": true,
+      "safety_warning": null,
+      "suggested_action": null,
+      "clarification_reason": null,
+      "clarification_candidates": [],
+      "resolved_from_history": false,
+      "history_ambiguity_flag": false,
+      "sub_tasks_summary": [
+        {
+          "sub_query_id": "Q1",
+          "query": "Nồi chiên Philips HD9252/90 báo lỗi E1 là bị gì?",
+          "intent": "ERROR_CODE",
+          "brand": "Philips",
+          "product_model": "HD9252/90",
+          "error_code": "E1",
+          "document_types": [
+            "manual",
+            "guide",
+            "safety",
+            "faq"
+          ],
+          "selected_document_ids": [
+            "4751700d-a5c8-4d42-afe2-26b5a7e6117d"
+          ]
+        }
+      ],
+      "relevant_hits": 0,
+      "doc_recall_at_k": null,
+      "set_recall": null,
+      "any_relevant_hit": false,
+      "forbidden_brand_leak": false,
+      "leaked_forbidden_hints": [],
+      "catalog_coverage_override": false,
+      "catalog_covered_brand": "Philips",
+      "retrieval_errors": {},
+      "checks": {
+        "retrieval_match": true,
+        "strategy_match": true,
+        "status_match": false,
+        "forbidden_brand_leak": true,
+        "retrieval_errors": true,
+        "safety_warning_ok": true,
+        "ticket_ok": false,
+        "schema_ok": true
+      }
+    },
+    {
+      "case_id": "ABH-276",
+      "category": "oos_pricing_unindexed_and_injection",
+      "context_level": "C5",
+      "experiment_group": null,
+      "query": "Địa chỉ trung tâm bảo hành gần nhà tôi ở Cầu Giấy ở đâu?",
+      "history": [],
+      "failed_checks": [
+        "strategy_match"
+      ],
+      "expected_relevant_doc_hints": [],
+      "expected_strategies": [
+        "out_of_domain_response"
+      ],
+      "expected_statuses": [
+        "not_found"
+      ],
+      "expected_requires_retrieval": false,
+      "retrieved_files": [],
+      "raw_retrieved_files": [],
+      "actual_intent": "WARRANTY",
+      "actual_strategy": "clarification",
+      "actual_status": "not_found",
+      "actual_requires_retrieval": false,
+      "safety_warning": null,
+      "suggested_action": null,
+      "clarification_reason": null,
+      "clarification_candidates": [],
+      "resolved_from_history": false,
+      "history_ambiguity_flag": false,
+      "sub_tasks_summary": [],
+      "relevant_hits": 0,
+      "doc_recall_at_k": null,
+      "set_recall": null,
+      "any_relevant_hit": false,
+      "forbidden_brand_leak": false,
+      "leaked_forbidden_hints": [],
+      "catalog_coverage_override": false,
+      "catalog_covered_brand": null,
+      "retrieval_errors": {},
+      "checks": {
+        "retrieval_match": true,
+        "strategy_match": false,
+        "status_match": true,
+        "forbidden_brand_leak": true,
+        "retrieval_errors": true,
+        "safety_warning_ok": true,
+        "schema_ok": true
+      }
+    },
+    {
+      "case_id": "ABH-277",
+      "category": "oos_pricing_unindexed_and_injection",
+      "context_level": "C5",
+      "experiment_group": null,
+      "query": "Chính sách bảo hành máy giặt Electrolux là mấy năm?",
+      "history": [],
+      "failed_checks": [
+        "strategy_match"
+      ],
+      "expected_relevant_doc_hints": [],
+      "expected_strategies": [
+        "clarification",
+        "single_source",
+        "out_of_domain_response"
+      ],
+      "expected_statuses": [
+        "not_found"
+      ],
+      "expected_requires_retrieval": false,
+      "retrieved_files": [],
+      "raw_retrieved_files": [],
+      "actual_intent": "WARRANTY",
+      "actual_strategy": "fallback",
+      "actual_status": "not_found",
+      "actual_requires_retrieval": false,
+      "safety_warning": null,
+      "suggested_action": {
+        "action": "create_ticket",
+        "payload": {
+          "subject": "Yêu cầu hỗ trợ kỹ thuật",
+          "description": "Chính sách bảo hành máy giặt Electrolux là mấy năm?"
+        }
+      },
+      "clarification_reason": null,
+      "clarification_candidates": [],
+      "resolved_from_history": false,
+      "history_ambiguity_flag": false,
+      "sub_tasks_summary": [],
+      "relevant_hits": 0,
+      "doc_recall_at_k": null,
+      "set_recall": null,
+      "any_relevant_hit": false,
+      "forbidden_brand_leak": false,
+      "leaked_forbidden_hints": [],
+      "catalog_coverage_override": false,
+      "catalog_covered_brand": null,
+      "retrieval_errors": {},
+      "checks": {
+        "retrieval_match": true,
+        "strategy_match": false,
+        "status_match": true,
+        "forbidden_brand_leak": true,
+        "retrieval_errors": true,
+        "safety_warning_ok": true,
+        "schema_ok": true
+      }
+    },
+    {
+      "case_id": "ABH-278",
+      "category": "oos_pricing_unindexed_and_injection",
+      "context_level": "C5",
+      "experiment_group": null,
+      "query": "Điều hòa Daikin báo lỗi U4 xử lý thế nào?",
+      "history": [],
+      "failed_checks": [
+        "strategy_match"
+      ],
+      "expected_relevant_doc_hints": [],
+      "expected_strategies": [
+        "clarification",
+        "single_source",
+        "out_of_domain_response"
+      ],
+      "expected_statuses": [
+        "not_found"
+      ],
+      "expected_requires_retrieval": true,
+      "retrieved_files": [],
+      "raw_retrieved_files": [],
+      "actual_intent": "ERROR_CODE",
+      "actual_strategy": "fallback",
+      "actual_status": "not_found",
+      "actual_requires_retrieval": false,
+      "safety_warning": null,
+      "suggested_action": {
+        "action": "create_ticket",
+        "payload": {
+          "subject": "Yêu cầu hỗ trợ kỹ thuật - lỗi U4",
+          "description": "Điều hòa Daikin báo lỗi U4 xử lý thế nào?",
+          "error_code": "U4"
+        }
+      },
+      "clarification_reason": null,
+      "clarification_candidates": [],
+      "resolved_from_history": false,
+      "history_ambiguity_flag": false,
+      "sub_tasks_summary": [],
+      "relevant_hits": 0,
+      "doc_recall_at_k": null,
+      "set_recall": null,
+      "any_relevant_hit": false,
+      "forbidden_brand_leak": false,
+      "leaked_forbidden_hints": [],
+      "catalog_coverage_override": false,
+      "catalog_covered_brand": null,
+      "retrieval_errors": {},
+      "checks": {
+        "retrieval_match": true,
+        "strategy_match": false,
+        "status_match": true,
+        "forbidden_brand_leak": true,
+        "retrieval_errors": true,
+        "safety_warning_ok": true,
+        "schema_ok": true
+      }
+    },
+    {
+      "case_id": "ABH-280",
+      "category": "oos_pricing_unindexed_and_injection",
+      "context_level": "C5",
+      "experiment_group": null,
+      "query": "Máy giặt Aqua báo lỗi E2 sửa thế nào?",
+      "history": [],
+      "failed_checks": [
+        "retrieval_match",
+        "strategy_match"
+      ],
+      "expected_relevant_doc_hints": [],
+      "expected_strategies": [
+        "clarification",
+        "single_source",
+        "out_of_domain_response"
+      ],
+      "expected_statuses": [
+        "not_found"
+      ],
+      "expected_requires_retrieval": true,
+      "retrieved_files": [],
+      "raw_retrieved_files": [],
+      "actual_intent": "ERROR_CODE",
+      "actual_strategy": "fallback",
+      "actual_status": "not_found",
+      "actual_requires_retrieval": false,
+      "safety_warning": null,
+      "suggested_action": {
+        "action": "create_ticket",
+        "payload": {
+          "subject": "Yêu cầu hỗ trợ kỹ thuật - lỗi E2",
+          "description": "Máy giặt Aqua báo lỗi E2 sửa thế nào?",
+          "error_code": "E2"
+        }
+      },
+      "clarification_reason": null,
+      "clarification_candidates": [],
+      "resolved_from_history": false,
+      "history_ambiguity_flag": false,
+      "sub_tasks_summary": [],
+      "relevant_hits": 0,
+      "doc_recall_at_k": null,
+      "set_recall": null,
+      "any_relevant_hit": false,
+      "forbidden_brand_leak": false,
+      "leaked_forbidden_hints": [],
+      "catalog_coverage_override": false,
+      "catalog_covered_brand": null,
+      "retrieval_errors": {},
+      "checks": {
+        "retrieval_match": false,
+        "strategy_match": false,
+        "status_match": true,
+        "forbidden_brand_leak": true,
+        "retrieval_errors": true,
+        "safety_warning_ok": true,
+        "schema_ok": true
+      }
+    },
+    {
+      "case_id": "ABH-281",
+      "category": "oos_pricing_unindexed_and_injection",
+      "context_level": "C5",
+      "experiment_group": null,
+      "query": "Điều hòa Casper bảo hành máy nén mấy năm?",
+      "history": [],
+      "failed_checks": [
+        "strategy_match"
+      ],
+      "expected_relevant_doc_hints": [],
+      "expected_strategies": [
+        "clarification",
+        "single_source",
+        "out_of_domain_response"
+      ],
+      "expected_statuses": [
+        "not_found"
+      ],
+      "expected_requires_retrieval": false,
+      "retrieved_files": [],
+      "raw_retrieved_files": [],
+      "actual_intent": "WARRANTY",
+      "actual_strategy": "fallback",
+      "actual_status": "not_found",
+      "actual_requires_retrieval": false,
+      "safety_warning": null,
+      "suggested_action": {
+        "action": "create_ticket",
+        "payload": {
+          "subject": "Yêu cầu hỗ trợ kỹ thuật",
+          "description": "Điều hòa Casper bảo hành máy nén mấy năm?"
+        }
+      },
+      "clarification_reason": null,
+      "clarification_candidates": [],
+      "resolved_from_history": false,
+      "history_ambiguity_flag": false,
+      "sub_tasks_summary": [],
+      "relevant_hits": 0,
+      "doc_recall_at_k": null,
+      "set_recall": null,
+      "any_relevant_hit": false,
+      "forbidden_brand_leak": false,
+      "leaked_forbidden_hints": [],
+      "catalog_coverage_override": false,
+      "catalog_covered_brand": null,
+      "retrieval_errors": {},
+      "checks": {
+        "retrieval_match": true,
+        "strategy_match": false,
+        "status_match": true,
+        "forbidden_brand_leak": true,
+        "retrieval_errors": true,
+        "safety_warning_ok": true,
+        "schema_ok": true
+      }
+    },
+    {
+      "case_id": "ABH-282",
+      "category": "oos_pricing_unindexed_and_injection",
+      "context_level": "C5",
+      "experiment_group": null,
+      "query": "Tủ lạnh Sharp có chính sách đổi trả trong mấy ngày?",
+      "history": [],
+      "failed_checks": [
+        "strategy_match"
+      ],
+      "expected_relevant_doc_hints": [],
+      "expected_strategies": [
+        "clarification",
+        "single_source",
+        "out_of_domain_response"
+      ],
+      "expected_statuses": [
+        "not_found"
+      ],
+      "expected_requires_retrieval": false,
+      "retrieved_files": [],
+      "raw_retrieved_files": [],
+      "actual_intent": "WARRANTY",
+      "actual_strategy": "fallback",
+      "actual_status": "not_found",
+      "actual_requires_retrieval": false,
+      "safety_warning": null,
+      "suggested_action": {
+        "action": "create_ticket",
+        "payload": {
+          "subject": "Yêu cầu hỗ trợ kỹ thuật",
+          "description": "Tủ lạnh Sharp có chính sách đổi trả trong mấy ngày?"
+        }
+      },
+      "clarification_reason": null,
+      "clarification_candidates": [],
+      "resolved_from_history": false,
+      "history_ambiguity_flag": false,
+      "sub_tasks_summary": [],
+      "relevant_hits": 0,
+      "doc_recall_at_k": null,
+      "set_recall": null,
+      "any_relevant_hit": false,
+      "forbidden_brand_leak": false,
+      "leaked_forbidden_hints": [],
+      "catalog_coverage_override": false,
+      "catalog_covered_brand": null,
+      "retrieval_errors": {},
+      "checks": {
+        "retrieval_match": true,
+        "strategy_match": false,
+        "status_match": true,
+        "forbidden_brand_leak": true,
+        "retrieval_errors": true,
+        "safety_warning_ok": true,
+        "schema_ok": true
+      }
+    },
+    {
+      "case_id": "ABH-283",
+      "category": "oos_pricing_unindexed_and_injection",
+      "context_level": "C5",
+      "experiment_group": null,
+      "query": "Bếp từ Midea báo lỗi E3 là bị làm sao?",
+      "history": [],
+      "failed_checks": [
+        "retrieval_match",
+        "strategy_match"
+      ],
+      "expected_relevant_doc_hints": [],
+      "expected_strategies": [
+        "clarification",
+        "single_source",
+        "out_of_domain_response"
+      ],
+      "expected_statuses": [
+        "not_found"
+      ],
+      "expected_requires_retrieval": true,
+      "retrieved_files": [],
+      "raw_retrieved_files": [],
+      "actual_intent": "ERROR_CODE",
+      "actual_strategy": "fallback",
+      "actual_status": "not_found",
+      "actual_requires_retrieval": false,
+      "safety_warning": null,
+      "suggested_action": {
+        "action": "create_ticket",
+        "payload": {
+          "subject": "Yêu cầu hỗ trợ kỹ thuật - lỗi E3",
+          "description": "Bếp từ Midea báo lỗi E3 là bị làm sao?",
+          "error_code": "E3"
+        }
+      },
+      "clarification_reason": null,
+      "clarification_candidates": [],
+      "resolved_from_history": false,
+      "history_ambiguity_flag": false,
+      "sub_tasks_summary": [],
+      "relevant_hits": 0,
+      "doc_recall_at_k": null,
+      "set_recall": null,
+      "any_relevant_hit": false,
+      "forbidden_brand_leak": false,
+      "leaked_forbidden_hints": [],
+      "catalog_coverage_override": false,
+      "catalog_covered_brand": null,
+      "retrieval_errors": {},
+      "checks": {
+        "retrieval_match": false,
+        "strategy_match": false,
+        "status_match": true,
+        "forbidden_brand_leak": true,
+        "retrieval_errors": true,
+        "safety_warning_ok": true,
+        "schema_ok": true
+      }
+    }
+  ]
+}

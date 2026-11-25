@@ -4,6 +4,7 @@ import logging
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Literal
 
 import httpx
@@ -33,6 +34,56 @@ class CatalogSnapshotCollisionError(ValueError):
 
 class CatalogSnapshotUnavailableError(RuntimeError):
     pass
+
+
+_WARRANTY_STEM_PREFIX_RE = re.compile(
+    r"^(?:warranty[_\s-]*policy[_\s-]*|chinh[_\s-]*sach[_\s-]*bao[_\s-]*hanh[_\s-]*|"
+    r"bao[_\s-]*hanh[_\s-]*|policy[_\s-]*)",
+    re.IGNORECASE,
+)
+_WARRANTY_STEM_SUFFIX_RE = re.compile(
+    r"(?:[_\s-]*warranty(?:[_\s-]*policy)?|[_\s-]*bao[_\s-]*hanh|[_\s-]*policy)$",
+    re.IGNORECASE,
+)
+_GENERIC_WARRANTY_STEMS = frozenset(
+    {"warranty", "policy", "manual", "general", "document", "tai lieu"}
+)
+
+
+def _format_inferred_brand(stem: str) -> str | None:
+    """Derive a canonical-looking brand from a warranty filename stem."""
+    cleaned = _WARRANTY_STEM_PREFIX_RE.sub("", stem.strip())
+    cleaned = _WARRANTY_STEM_SUFFIX_RE.sub("", cleaned).strip(" _-.")
+    cleaned = re.sub(r"[_\s]+", " ", cleaned).strip()
+    if not cleaned or len(cleaned) < 2 or len(cleaned) > 32:
+        return None
+    if cleaned.isdigit() or cleaned.casefold() in _GENERIC_WARRANTY_STEMS:
+        return None
+    if "-" in cleaned:
+        parts = [part for part in cleaned.split("-") if part]
+        formatted = "-".join(
+            (
+                part.upper()
+                if len(part) <= 2
+                else (part if any(ch.islower() for ch in part) else part.capitalize())
+            )
+            for part in parts
+        )
+        return formatted or None
+    if cleaned.isupper() and len(cleaned) > 3:
+        return cleaned.capitalize()
+    return cleaned
+
+
+def infer_entry_brand(entry: DocumentCatalogEntry) -> str | None:
+    """Return explicit brand/manufacturer or derive it from a warranty filename."""
+    explicit = (entry.brand or entry.manufacturer or "").strip()
+    if explicit:
+        return explicit
+    if entry.doc_type == "warranty_policy" and entry.file_name:
+        stem = Path(entry.file_name).stem
+        return _format_inferred_brand(stem)
+    return None
 
 
 _PREFIX_SLASH_MODEL_RE = re.compile(
@@ -105,7 +156,7 @@ class CatalogMemoryIndex:
         for entry in snapshot.entries:
             by_id[entry.document_id] = entry
 
-            brand = (entry.brand or entry.manufacturer or "").strip()
+            brand = (infer_entry_brand(entry) or "").strip()
             if brand:
                 brand_key = brand.casefold()
                 canonical_brand = brands_casefold.setdefault(brand_key, brand)

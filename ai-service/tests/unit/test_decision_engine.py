@@ -38,10 +38,10 @@ def test_action_without_context_clarifies():
     )
 
 
-def test_unresolved_extracted_brand_warranty_clarifies():
+def test_unresolved_extracted_brand_warranty_falls_back():
     unresolved = EntityResolutionItem(
         entity_type="brand",
-        original_value="Toshiba",
+        original_value="Casper",
         canonical_value=None,
         match_type="none",
         confidence=0.0,
@@ -50,11 +50,11 @@ def test_unresolved_extracted_brand_warranty_clarifies():
     result = decide_strategy(
         state(
             intent=IntentType.WARRANTY,
-            extracted_brands=["Toshiba"],
+            extracted_brands=["Casper"],
             resolved_entities=[unresolved],
         )
     )
-    assert result.strategy == QueryStrategy.CLARIFICATION
+    assert result.strategy == QueryStrategy.FALLBACK
     assert result.requires_retrieval is False
 
 

@@ -5,6 +5,7 @@ import re
 from app.config import PipelineTuningSettings
 from app.services.entity_resolution.alias_matcher import is_all_brands_query
 from app.services.orchestration.state import IntentType, QueryState, QueryStrategy
+from app.services.query_engine.ood_patterns import is_hard_ood
 from app.services.query_engine.query_normalizer import (
     compile_folded_regex,
     fold_query_text,
@@ -123,7 +124,7 @@ def decide_strategy(  # noqa: C901
             has_multiple_sub_queries=False,
             reason=f"input_status={state.input_status}",
         )
-    if state.is_prompt_injection:
+    if state.is_prompt_injection or state.is_unsafe_request:
         return DecisionResult(
             strategy=QueryStrategy.SAFE_RESPONSE,
             requires_retrieval=False,
@@ -153,6 +154,8 @@ def decide_strategy(  # noqa: C901
     if state.intent == IntentType.OUT_OF_DOMAIN and (
         (not brands and not models and not errors)
         or _is_commercial_ood(state.normalized_query)
+        or is_hard_ood(state.normalized_query)
+        or is_hard_ood(fold_query_text(state.normalized_query))
     ):
         return DecisionResult(
             strategy=QueryStrategy.OUT_OF_DOMAIN_RESPONSE,
@@ -187,6 +190,21 @@ def decide_strategy(  # noqa: C901
             requires_retrieval=False,
             has_multiple_sub_queries=False,
             reason="action_request_confirmed",
+        )
+    if (
+        state.extracted_brands
+        and not brands
+        and not models
+        and not (
+            state.clarification_reason in {"ambiguous_model", "ambiguous_brand"}
+            and state.clarification_candidates
+        )
+    ):
+        return DecisionResult(
+            strategy=QueryStrategy.FALLBACK,
+            requires_retrieval=False,
+            has_multiple_sub_queries=False,
+            reason="unindexed_brand_fail_closed",
         )
     if state.requires_clarification or state.history_ambiguity_flag:
         return DecisionResult(

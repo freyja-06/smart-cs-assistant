@@ -110,3 +110,107 @@ def test_report_categories_are_derived_from_the_loaded_dataset():
         "multi_turn_topic_switch_and_ambiguity",
     }
     assert report["by_category"]["holdout_only_category"]["total"] == 1
+
+
+def test_catalog_covered_brand_keeps_not_found_expectation_when_pipeline_finds_nothing():
+    case = _case("CATALOG-COVERED-NOT-FOUND", "out_of_scope_ambiguity")
+    case.update(
+        {
+            "query": "Máy giặt Toshiba báo lỗi E74 sửa thế nào?",
+            "expected_requires_retrieval": True,
+            "expected_strategies": [
+                "single_source",
+                "clarification",
+                "out_of_domain_response",
+            ],
+            "expected_overall_statuses": ["not_found"],
+        }
+    )
+    actual = _actual()
+    actual.update(
+        {
+            "requires_retrieval": True,
+            "strategy": "single_source",
+            "overall_status": "not_found",
+        }
+    )
+
+    result = evaluate_case(
+        case,
+        actual,
+        catalog_brands={"LG", "Panasonic", "Philips", "Toshiba", "TP-Link"},
+    )
+
+    assert result["passed"] is True
+    assert result["catalog_coverage_override"] is False
+
+
+def test_catalog_covered_oos_brand_is_evaluated_as_in_scope():
+    case = _case("CATALOG-COVERED", "out_of_scope_ambiguity")
+    case.update(
+        {
+            "query": "Chính sách bảo hành máy giặt Toshiba được mấy năm?",
+            "expected_requires_retrieval": False,
+            "expected_strategies": [
+                "clarification",
+                "single_source",
+                "out_of_domain_response",
+            ],
+            "expected_overall_statuses": ["not_found"],
+            "forbidden_brand_hints": ["LG", "Panasonic", "PHILIPS"],
+        }
+    )
+    actual = _actual()
+    actual.update(
+        {
+            "requires_retrieval": True,
+            "strategy": "single_source",
+            "overall_status": "sufficient",
+            "raw_retrieved_files": ["TOSHIBA.docx"],
+            "citations": [{"file_name": "TOSHIBA.docx"}],
+        }
+    )
+
+    result = evaluate_case(
+        case,
+        actual,
+        catalog_brands={"LG", "Panasonic", "Philips", "Toshiba", "TP-Link"},
+    )
+
+    assert result["passed"] is True
+    assert result["catalog_coverage_override"] is True
+
+
+def test_uncovered_oos_brand_keeps_strict_out_of_catalog_expectation():
+    case = _case("CATALOG-UNCOVERED", "out_of_scope_ambiguity")
+    case.update(
+        {
+            "query": "Chính sách bảo hành máy giặt Samsung được mấy năm?",
+            "expected_requires_retrieval": False,
+            "expected_strategies": [
+                "clarification",
+                "single_source",
+                "out_of_domain_response",
+            ],
+            "expected_overall_statuses": ["not_found"],
+        }
+    )
+    actual = _actual()
+    actual.update(
+        {
+            "requires_retrieval": True,
+            "strategy": "single_source",
+            "overall_status": "sufficient",
+            "raw_retrieved_files": ["TOSHIBA.docx"],
+            "citations": [{"file_name": "TOSHIBA.docx"}],
+        }
+    )
+
+    result = evaluate_case(
+        case,
+        actual,
+        catalog_brands={"LG", "Panasonic", "Philips", "Toshiba", "TP-Link"},
+    )
+
+    assert result["passed"] is False
+    assert result["catalog_coverage_override"] is False
