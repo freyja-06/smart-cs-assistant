@@ -53,6 +53,13 @@ _PRODUCT_INTENTS: frozenset[IntentType] = frozenset(
         IntentType.COMPARISON,
     }
 )
+_NON_INHERITING_INTENTS: frozenset[IntentType] = frozenset(
+    {
+        IntentType.GREETING,
+        IntentType.OUT_OF_DOMAIN,
+        IntentType.ACTION_REQUEST,
+    }
+)
 
 
 class ConversationResolutionUpdate(BaseModel):
@@ -95,6 +102,9 @@ def resolve_conversation_context(  # noqa: C901
             extracted_models=models,
         )
 
+    if state.intent in _NON_INHERITING_INTENTS:
+        return ConversationResolutionUpdate()
+
     if not state.history:
         if state.intent in {
             IntentType.TROUBLESHOOTING,
@@ -128,7 +138,9 @@ def resolve_conversation_context(  # noqa: C901
         or _ORPHAN_REFERENCE_RE.search(state.normalized_query)
         or _ORPHAN_REFERENCE_RE_FOLDED.search(folded_query)
     )
-    needs_product_context = state.intent in _PRODUCT_INTENTS
+    needs_product_context = (
+        state.intent in _PRODUCT_INTENTS or state.intent is IntentType.UNKNOWN
+    )
     if not has_ref_marker and not needs_product_context:
         return ConversationResolutionUpdate()
 
@@ -169,7 +181,7 @@ def resolve_conversation_context(  # noqa: C901
         inherited_codes = list(state.extracted_error_codes) or history_error_codes
         inherited_intent = state.intent
         if state.intent is IntentType.UNKNOWN:
-            inherited_intent = IntentType.TROUBLESHOOTING
+            inherited_intent = IntentType.MANUAL_USAGE
         return ConversationResolutionUpdate(
             extracted_brands=history_brands[:1],
             extracted_models=history_models[:1],

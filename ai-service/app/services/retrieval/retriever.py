@@ -8,6 +8,7 @@ from app.config import PipelineTuningSettings
 from app.core.database import AsyncSessionLocal
 from app.core.hybrid_search import execute_hybrid_rrf_search
 from app.services.base import BaseEmbeddingService
+from app.services.evidence.evidence_validator import compute_effective_min_rrf
 from app.services.orchestration.state import RetrievalRequest
 from app.services.retrieval.reranker import rerank_candidates
 from pydantic import BaseModel, Field
@@ -23,6 +24,8 @@ class RetrievalBatchOutcome(BaseModel):
 def _select_min_similarity(
     request: RetrievalRequest, tuning: PipelineTuningSettings
 ) -> float:
+    if request.include_general_docs and "warranty_policy" in request.document_types:
+        return tuning.min_sim_warranty_general
     if request.product_model or request.document_ids:
         return tuning.min_sim_model_scoped
     if request.brand:
@@ -70,6 +73,7 @@ async def execute_retrieval_requests(
                             rrf_k=tuning.rrf_k,
                             exact_keyword_boost=tuning.rrf_exact_keyword_boost,
                             min_similarity=_select_min_similarity(request, tuning),
+                            min_rrf_score=compute_effective_min_rrf(tuning),
                             iterative_scan_mode=tuning.pgvector_iterative_scan,
                             max_scan_tuples=tuning.pgvector_max_scan_tuples,
                         )

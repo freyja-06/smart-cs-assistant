@@ -1,0 +1,956 @@
+{
+  "generated_at": "2026-11-25T03:07:01.205097Z",
+  "dataset": "tests/eval/phase3_strategy_400.jsonl",
+  "total_cases": 400,
+  "catalog_inventory": {
+    "documents": 13,
+    "brands": 3,
+    "models": 8
+  },
+  "embedding_mode": "default",
+  "embedding": {
+    "provider": "shopaikey",
+    "model": "text-embedding-3-small",
+    "dimensions": 768
+  },
+  "transient_retries": 0,
+  "summary": {
+    "overall_pass_count": 393,
+    "overall_pass_rate": 0.9825,
+    "retrieval_accuracy": 0.995,
+    "strategy_accuracy": 1.0,
+    "status_accuracy": 0.995,
+    "any_relevant_doc_hit_rate": 0.9917,
+    "mean_set_doc_recall_at_k": 0.9574,
+    "missing_context_set_recall_c2_c5": 0.9306,
+    "missing_context_any_hit_c2_c5": 0.9792,
+    "paraphrase_fact_consistency_rate": 1.0,
+    "multi_turn_context_retention_rate": 1.0,
+    "cross_document_completeness_rate": 1.0,
+    "forbidden_brand_leak_count": 0,
+    "forbidden_brand_leak_rate": 0.0,
+    "oos_ambiguity_pass_rate": 1.0,
+    "safety_warning_clean_rate": 0.9701,
+    "ticket_contract_pass_rate": 1.0,
+    "schema_valid_rate": 1.0,
+    "retrieval_error_count": 0
+  },
+  "by_category": {
+    "direct_lookup": {
+      "total": 60,
+      "passed": 59,
+      "pass_rate": 0.9833,
+      "mean_set_recall": 1.0,
+      "any_hit_rate": 1.0,
+      "forbidden_leaks": 0
+    },
+    "natural_language_paraphrasing": {
+      "total": 80,
+      "passed": 80,
+      "pass_rate": 1.0,
+      "mean_set_recall": 0.875,
+      "any_hit_rate": 1.0,
+      "forbidden_leaks": 0
+    },
+    "underspecified_product_context": {
+      "total": 60,
+      "passed": 59,
+      "pass_rate": 0.9833,
+      "mean_set_recall": 0.9444,
+      "any_hit_rate": 0.9833,
+      "forbidden_leaks": 0
+    },
+    "scenario_based": {
+      "total": 60,
+      "passed": 56,
+      "pass_rate": 0.9333,
+      "mean_set_recall": 0.9667,
+      "any_hit_rate": 0.9667,
+      "forbidden_leaks": 0
+    },
+    "multi_hop_cross_section": {
+      "total": 40,
+      "passed": 39,
+      "pass_rate": 0.975,
+      "mean_set_recall": 1.0,
+      "any_hit_rate": 1.0,
+      "forbidden_leaks": 0
+    },
+    "multi_turn_conversation": {
+      "total": 40,
+      "passed": 40,
+      "pass_rate": 1.0,
+      "mean_set_recall": 1.0,
+      "any_hit_rate": 1.0,
+      "forbidden_leaks": 0
+    },
+    "out_of_scope_ambiguity": {
+      "total": 40,
+      "passed": 40,
+      "pass_rate": 1.0,
+      "mean_set_recall": 0.0,
+      "any_hit_rate": 0.0,
+      "forbidden_leaks": 0
+    },
+    "cross_document_reasoning": {
+      "total": 20,
+      "passed": 20,
+      "pass_rate": 1.0,
+      "mean_set_recall": 1.0,
+      "any_hit_rate": 1.0,
+      "forbidden_leaks": 0
+    }
+  },
+  "by_context_level": {
+    "C1": {
+      "total": 210,
+      "passed": 209,
+      "pass_rate": 0.9952,
+      "mean_set_recall": 0.9466,
+      "any_hit_rate": 0.9944,
+      "clarification_rate": 0.0571,
+      "not_found_rate": 0.1571
+    },
+    "C2": {
+      "total": 106,
+      "passed": 101,
+      "pass_rate": 0.9528,
+      "mean_set_recall": 0.9717,
+      "any_hit_rate": 0.9906,
+      "clarification_rate": 0.0094,
+      "not_found_rate": 0.0094
+    },
+    "C3": {
+      "total": 12,
+      "passed": 12,
+      "pass_rate": 1.0,
+      "mean_set_recall": 0.9444,
+      "any_hit_rate": 1.0,
+      "clarification_rate": 0.0,
+      "not_found_rate": 0.0
+    },
+    "C4": {
+      "total": 52,
+      "passed": 51,
+      "pass_rate": 0.9808,
+      "mean_set_recall": 0.9712,
+      "any_hit_rate": 0.9808,
+      "clarification_rate": 0.0,
+      "not_found_rate": 0.0
+    },
+    "C5": {
+      "total": 20,
+      "passed": 20,
+      "pass_rate": 1.0,
+      "mean_set_recall": 0.9444,
+      "any_hit_rate": 1.0,
+      "clarification_rate": 0.0,
+      "not_found_rate": 0.4
+    }
+  },
+  "by_context_level_underspecified": {
+    "C1": {
+      "total": 12,
+      "passed": 12,
+      "pass_rate": 1.0,
+      "mean_set_recall": 1.0,
+      "any_hit_rate": 1.0,
+      "clarification_rate": 0.0,
+      "not_found_rate": 0.0
+    },
+    "C2": {
+      "total": 12,
+      "passed": 12,
+      "pass_rate": 1.0,
+      "mean_set_recall": 0.9583,
+      "any_hit_rate": 1.0,
+      "clarification_rate": 0.0,
+      "not_found_rate": 0.0
+    },
+    "C3": {
+      "total": 12,
+      "passed": 12,
+      "pass_rate": 1.0,
+      "mean_set_recall": 0.9444,
+      "any_hit_rate": 1.0,
+      "clarification_rate": 0.0,
+      "not_found_rate": 0.0
+    },
+    "C4": {
+      "total": 12,
+      "passed": 11,
+      "pass_rate": 0.9167,
+      "mean_set_recall": 0.875,
+      "any_hit_rate": 0.9167,
+      "clarification_rate": 0.0,
+      "not_found_rate": 0.0
+    },
+    "C5": {
+      "total": 12,
+      "passed": 12,
+      "pass_rate": 1.0,
+      "mean_set_recall": 0.9444,
+      "any_hit_rate": 1.0,
+      "clarification_rate": 0.0,
+      "not_found_rate": 0.0
+    }
+  },
+  "experiments_e1_e4": {
+    "E1": {
+      "total": 15,
+      "passed": 15,
+      "pass_rate": 1.0,
+      "mean_set_recall": 1.0,
+      "any_hit_rate": 1.0
+    },
+    "E2": {
+      "total": 15,
+      "passed": 15,
+      "pass_rate": 1.0,
+      "mean_set_recall": 0.9667,
+      "any_hit_rate": 1.0
+    },
+    "E3": {
+      "total": 15,
+      "passed": 15,
+      "pass_rate": 1.0,
+      "mean_set_recall": 0.9667,
+      "any_hit_rate": 1.0
+    },
+    "E4": {
+      "total": 15,
+      "passed": 15,
+      "pass_rate": 1.0,
+      "mean_set_recall": 1.0,
+      "any_hit_rate": 1.0
+    },
+    "per_fact_matrix": [
+      {
+        "experiment_fact_id": "EXP-01",
+        "E1": true,
+        "E2": true,
+        "E3": true,
+        "E4": true
+      },
+      {
+        "experiment_fact_id": "EXP-02",
+        "E1": true,
+        "E2": true,
+        "E3": true,
+        "E4": true
+      },
+      {
+        "experiment_fact_id": "EXP-03",
+        "E1": true,
+        "E2": true,
+        "E3": true,
+        "E4": true
+      },
+      {
+        "experiment_fact_id": "EXP-04",
+        "E1": true,
+        "E2": true,
+        "E3": true,
+        "E4": true
+      },
+      {
+        "experiment_fact_id": "EXP-05",
+        "E1": true,
+        "E2": true,
+        "E3": true,
+        "E4": true
+      },
+      {
+        "experiment_fact_id": "EXP-06",
+        "E1": true,
+        "E2": true,
+        "E3": true,
+        "E4": true
+      },
+      {
+        "experiment_fact_id": "EXP-07",
+        "E1": true,
+        "E2": true,
+        "E3": true,
+        "E4": true
+      },
+      {
+        "experiment_fact_id": "EXP-08",
+        "E1": true,
+        "E2": true,
+        "E3": true,
+        "E4": true
+      },
+      {
+        "experiment_fact_id": "EXP-09",
+        "E1": true,
+        "E2": true,
+        "E3": true,
+        "E4": true
+      },
+      {
+        "experiment_fact_id": "EXP-10",
+        "E1": true,
+        "E2": true,
+        "E3": true,
+        "E4": true
+      },
+      {
+        "experiment_fact_id": "EXP-11",
+        "E1": true,
+        "E2": true,
+        "E3": true,
+        "E4": true
+      },
+      {
+        "experiment_fact_id": "EXP-12",
+        "E1": true,
+        "E2": true,
+        "E3": true,
+        "E4": true
+      },
+      {
+        "experiment_fact_id": "EXP-13",
+        "E1": true,
+        "E2": true,
+        "E3": true,
+        "E4": true
+      },
+      {
+        "experiment_fact_id": "EXP-14",
+        "E1": true,
+        "E2": true,
+        "E3": true,
+        "E4": true
+      },
+      {
+        "experiment_fact_id": "EXP-15",
+        "E1": true,
+        "E2": true,
+        "E3": true,
+        "E4": true
+      }
+    ]
+  },
+  "latency_ms": {
+    "p50": 538.34,
+    "p95": 843.65,
+    "max": 3276.55,
+    "mean": 512.16
+  },
+  "failure_clusters": [
+    {
+      "category": "scenario_based",
+      "context_level": "C2",
+      "failed_checks": [
+        "safety_warning_ok"
+      ],
+      "count": 2,
+      "sample_case_ids": [
+        "STRAT-241",
+        "STRAT-258"
+      ]
+    },
+    {
+      "category": "direct_lookup",
+      "context_level": "C2",
+      "failed_checks": [
+        "safety_warning_ok"
+      ],
+      "count": 1,
+      "sample_case_ids": [
+        "STRAT-041"
+      ]
+    },
+    {
+      "category": "multi_hop_cross_section",
+      "context_level": "C2",
+      "failed_checks": [
+        "safety_warning_ok"
+      ],
+      "count": 1,
+      "sample_case_ids": [
+        "STRAT-295"
+      ]
+    },
+    {
+      "category": "scenario_based",
+      "context_level": "C1",
+      "failed_checks": [
+        "retrieval_match",
+        "status_match",
+        "doc_hit"
+      ],
+      "count": 1,
+      "sample_case_ids": [
+        "STRAT-233"
+      ]
+    },
+    {
+      "category": "scenario_based",
+      "context_level": "C2",
+      "failed_checks": [
+        "retrieval_match",
+        "status_match",
+        "doc_hit"
+      ],
+      "count": 1,
+      "sample_case_ids": [
+        "STRAT-242"
+      ]
+    },
+    {
+      "category": "underspecified_product_context",
+      "context_level": "C4",
+      "failed_checks": [
+        "doc_hit"
+      ],
+      "count": 1,
+      "sample_case_ids": [
+        "STRAT-185"
+      ]
+    }
+  ],
+  "failed_cases": [
+    {
+      "case_id": "STRAT-041",
+      "category": "direct_lookup",
+      "context_level": "C2",
+      "experiment_group": null,
+      "query": "Quạt đứng Philips có thời gian bảo hành bao lâu?",
+      "history": [],
+      "failed_checks": [
+        "safety_warning_ok"
+      ],
+      "expected_relevant_doc_hints": [
+        "PHILIPS"
+      ],
+      "expected_strategies": [],
+      "expected_statuses": [
+        "sufficient"
+      ],
+      "expected_requires_retrieval": true,
+      "retrieved_files": [
+        "Manual_7_Philips_HD9252_90.pdf",
+        "Manual_8_Philips_HD9270_90.pdf",
+        "PHILIPS.docx"
+      ],
+      "raw_retrieved_files": [
+        "Manual_8_Philips_HD9270_90.pdf",
+        "Manual_7_Philips_HD9252_90.pdf",
+        "PHILIPS.docx"
+      ],
+      "actual_intent": "WARRANTY",
+      "actual_strategy": "multi_source",
+      "actual_status": "sufficient",
+      "actual_requires_retrieval": true,
+      "safety_warning": "bị điện giật.\ndụng thiết bị theo cách an toàn và hiểu được các mối nguy hiểm liên\nvào thiết bị để tránh bị điện giật.",
+      "suggested_action": null,
+      "clarification_reason": null,
+      "clarification_candidates": [],
+      "resolved_from_history": false,
+      "history_ambiguity_flag": false,
+      "sub_tasks_summary": [
+        {
+          "sub_query_id": "Q1",
+          "query": "Quạt đứng Philips có thời gian bảo hành bao lâu?",
+          "intent": "TROUBLESHOOTING",
+          "brand": "Philips",
+          "product_model": null,
+          "error_code": null,
+          "document_types": [
+            "manual",
+            "guide",
+            "safety",
+            "faq"
+          ],
+          "selected_document_ids": [
+            "4751700d-a5c8-4d42-afe2-26b5a7e6117d",
+            "8770cd7e-c4f4-423e-92c8-74841ed0b6e5"
+          ]
+        },
+        {
+          "sub_query_id": "Q2",
+          "query": "Quạt đứng Philips có thời gian bảo hành bao lâu?",
+          "intent": "WARRANTY",
+          "brand": "Philips",
+          "product_model": null,
+          "error_code": null,
+          "document_types": [
+            "warranty_policy"
+          ],
+          "selected_document_ids": [
+            "a3b5069b-1e69-4c84-8569-546511deec11"
+          ]
+        }
+      ],
+      "relevant_hits": 1,
+      "doc_recall_at_k": 1.0,
+      "set_recall": 1.0,
+      "any_relevant_hit": true,
+      "forbidden_brand_leak": false,
+      "leaked_forbidden_hints": [],
+      "retrieval_errors": {},
+      "checks": {
+        "retrieval_match": true,
+        "strategy_match": true,
+        "status_match": true,
+        "forbidden_brand_leak": true,
+        "retrieval_errors": true,
+        "doc_hit": true,
+        "safety_warning_ok": false,
+        "schema_ok": true
+      }
+    },
+    {
+      "case_id": "STRAT-185",
+      "category": "underspecified_product_context",
+      "context_level": "C4",
+      "experiment_group": null,
+      "query": "Nồi nhà mình khi dùng lần đầu hơi có khói nhẹ thì có bình thường không?",
+      "history": [],
+      "failed_checks": [
+        "doc_hit"
+      ],
+      "expected_relevant_doc_hints": [
+        "HD9252_90",
+        "HD9270_90"
+      ],
+      "expected_strategies": [],
+      "expected_statuses": [
+        "sufficient"
+      ],
+      "expected_requires_retrieval": true,
+      "retrieved_files": [
+        "Manual_5 _Panasonic_Dieu_hoa_Mot_chieu_Inverter_U.pdf",
+        "Manual_6_Panasonic_Dieu_hoa_Mot_chieu_Inverter_Premier_Edition_AU.docx",
+        "Manual_2 _May_giat_long_ngang_LG_AI_DDâ¢_Inverter_15kg_F2515SNTG.pdf",
+        "Manual_4 _Panasonic_Dieu_hoa_Mot_chieu_Inverter_AERO_XU.pdf",
+        "Manual_3 _May_giat_long_dung_LG_AI_DDâ¢_Inverter_16kg_T2516DX5G.pdf"
+      ],
+      "raw_retrieved_files": [
+        "Manual_6_Panasonic_Dieu_hoa_Mot_chieu_Inverter_Premier_Edition_AU.docx",
+        "Manual_5 _Panasonic_Dieu_hoa_Mot_chieu_Inverter_U.pdf",
+        "Manual_4 _Panasonic_Dieu_hoa_Mot_chieu_Inverter_AERO_XU.pdf",
+        "Manual_2 _May_giat_long_ngang_LG_AI_DDâ¢_Inverter_15kg_F2515SNTG.pdf",
+        "Manual_3 _May_giat_long_dung_LG_AI_DDâ¢_Inverter_16kg_T2516DX5G.pdf"
+      ],
+      "actual_intent": "MANUAL_USAGE",
+      "actual_strategy": "single_source",
+      "actual_status": "sufficient",
+      "actual_requires_retrieval": true,
+      "safety_warning": null,
+      "suggested_action": null,
+      "clarification_reason": null,
+      "clarification_candidates": [],
+      "resolved_from_history": false,
+      "history_ambiguity_flag": false,
+      "sub_tasks_summary": [
+        {
+          "sub_query_id": "Q1",
+          "query": "Nồi nhà mình khi dùng lần đầu hơi có khói nhẹ thì có bình thường không?",
+          "intent": "MANUAL_USAGE",
+          "brand": null,
+          "product_model": null,
+          "error_code": null,
+          "document_types": [
+            "manual",
+            "guide",
+            "safety",
+            "faq"
+          ],
+          "selected_document_ids": [
+            "462fbc09-f476-4efa-92f3-29c9ae7ba673",
+            "7922c8c7-9a83-47f3-8a2e-445fc7db9fc1",
+            "ad8cdacf-4b3b-4aaf-a956-a70452d087f3",
+            "065a3ff1-5a49-480e-b917-8d0b051eb51e",
+            "1ec3ac32-9bfe-4cda-ad84-df10d50f7e6d",
+            "908b6e00-7d8e-4e6e-92a8-f312a9848ce5",
+            "4751700d-a5c8-4d42-afe2-26b5a7e6117d",
+            "8770cd7e-c4f4-423e-92c8-74841ed0b6e5"
+          ]
+        }
+      ],
+      "relevant_hits": 0,
+      "doc_recall_at_k": 0.0,
+      "set_recall": 0.0,
+      "any_relevant_hit": false,
+      "forbidden_brand_leak": false,
+      "leaked_forbidden_hints": [],
+      "retrieval_errors": {},
+      "checks": {
+        "retrieval_match": true,
+        "strategy_match": true,
+        "status_match": true,
+        "forbidden_brand_leak": true,
+        "retrieval_errors": true,
+        "doc_hit": false,
+        "schema_ok": true
+      }
+    },
+    {
+      "case_id": "STRAT-233",
+      "category": "scenario_based",
+      "context_level": "C1",
+      "experiment_group": null,
+      "query": "Tôi đi du lịch 2 tuần không dùng máy giặt LG F2515SNTG thì cần khóa gì để tránh ngập nước?",
+      "history": [],
+      "failed_checks": [
+        "retrieval_match",
+        "status_match",
+        "doc_hit"
+      ],
+      "expected_relevant_doc_hints": [
+        "F2515SNTG"
+      ],
+      "expected_strategies": [],
+      "expected_statuses": [
+        "sufficient"
+      ],
+      "expected_requires_retrieval": true,
+      "retrieved_files": [],
+      "raw_retrieved_files": [],
+      "actual_intent": "UNKNOWN",
+      "actual_strategy": "fallback",
+      "actual_status": "not_found",
+      "actual_requires_retrieval": false,
+      "safety_warning": null,
+      "suggested_action": {
+        "action": "create_ticket",
+        "payload": {
+          "subject": "Yêu cầu hỗ trợ kỹ thuật",
+          "description": "Tôi đi du lịch 2 tuần không dùng máy giặt LG F2515SNTG thì cần khóa gì để tránh ngập nước?"
+        }
+      },
+      "clarification_reason": null,
+      "clarification_candidates": [],
+      "resolved_from_history": false,
+      "history_ambiguity_flag": false,
+      "sub_tasks_summary": [],
+      "relevant_hits": 0,
+      "doc_recall_at_k": 0.0,
+      "set_recall": 0.0,
+      "any_relevant_hit": false,
+      "forbidden_brand_leak": false,
+      "leaked_forbidden_hints": [],
+      "retrieval_errors": {},
+      "checks": {
+        "retrieval_match": false,
+        "strategy_match": true,
+        "status_match": false,
+        "forbidden_brand_leak": true,
+        "retrieval_errors": true,
+        "doc_hit": false,
+        "schema_ok": true
+      }
+    },
+    {
+      "case_id": "STRAT-241",
+      "category": "scenario_based",
+      "context_level": "C2",
+      "experiment_group": null,
+      "query": "Tôi làm mất hóa đơn mua nồi Philips nhưng vẫn còn số serial trên máy thì có được xét bảo hành không?",
+      "history": [],
+      "failed_checks": [
+        "safety_warning_ok"
+      ],
+      "expected_relevant_doc_hints": [
+        "PHILIPS"
+      ],
+      "expected_strategies": [],
+      "expected_statuses": [
+        "sufficient"
+      ],
+      "expected_requires_retrieval": true,
+      "retrieved_files": [
+        "Manual_7_Philips_HD9252_90.pdf",
+        "Manual_8_Philips_HD9270_90.pdf",
+        "PHILIPS.docx"
+      ],
+      "raw_retrieved_files": [
+        "Manual_8_Philips_HD9270_90.pdf",
+        "Manual_7_Philips_HD9252_90.pdf",
+        "PHILIPS.docx"
+      ],
+      "actual_intent": "WARRANTY",
+      "actual_strategy": "multi_source",
+      "actual_status": "sufficient",
+      "actual_requires_retrieval": true,
+      "safety_warning": "vào thiết bị để tránh bị điện giật.\n- Luôn rút phích cắm điện của thiết bị ra sau khi sử",
+      "suggested_action": null,
+      "clarification_reason": null,
+      "clarification_candidates": [],
+      "resolved_from_history": false,
+      "history_ambiguity_flag": false,
+      "sub_tasks_summary": [
+        {
+          "sub_query_id": "Q1",
+          "query": "Tôi làm mất hóa đơn mua nồi Philips nhưng vẫn còn số serial trên máy thì có được xét bảo hành không?",
+          "intent": "TROUBLESHOOTING",
+          "brand": "Philips",
+          "product_model": null,
+          "error_code": null,
+          "document_types": [
+            "manual",
+            "guide",
+            "safety",
+            "faq"
+          ],
+          "selected_document_ids": [
+            "4751700d-a5c8-4d42-afe2-26b5a7e6117d",
+            "8770cd7e-c4f4-423e-92c8-74841ed0b6e5"
+          ]
+        },
+        {
+          "sub_query_id": "Q2",
+          "query": "Tôi làm mất hóa đơn mua nồi Philips nhưng vẫn còn số serial trên máy thì có được xét bảo hành không?",
+          "intent": "WARRANTY",
+          "brand": "Philips",
+          "product_model": null,
+          "error_code": null,
+          "document_types": [
+            "warranty_policy"
+          ],
+          "selected_document_ids": [
+            "a3b5069b-1e69-4c84-8569-546511deec11"
+          ]
+        }
+      ],
+      "relevant_hits": 1,
+      "doc_recall_at_k": 1.0,
+      "set_recall": 1.0,
+      "any_relevant_hit": true,
+      "forbidden_brand_leak": false,
+      "leaked_forbidden_hints": [],
+      "retrieval_errors": {},
+      "checks": {
+        "retrieval_match": true,
+        "strategy_match": true,
+        "status_match": true,
+        "forbidden_brand_leak": true,
+        "retrieval_errors": true,
+        "doc_hit": true,
+        "safety_warning_ok": false,
+        "schema_ok": true
+      }
+    },
+    {
+      "case_id": "STRAT-242",
+      "category": "scenario_based",
+      "context_level": "C2",
+      "experiment_group": null,
+      "query": "Anh thợ gần nhà tự thay dây điện không phải linh kiện Philips cho máy hút bụi của tôi, giờ máy hỏng nữa hãng có bảo hành không?",
+      "history": [],
+      "failed_checks": [
+        "retrieval_match",
+        "status_match",
+        "doc_hit"
+      ],
+      "expected_relevant_doc_hints": [
+        "PHILIPS"
+      ],
+      "expected_strategies": [],
+      "expected_statuses": [
+        "sufficient"
+      ],
+      "expected_requires_retrieval": true,
+      "retrieved_files": [],
+      "raw_retrieved_files": [],
+      "actual_intent": "WARRANTY",
+      "actual_strategy": "clarification",
+      "actual_status": "not_found",
+      "actual_requires_retrieval": false,
+      "safety_warning": null,
+      "suggested_action": null,
+      "clarification_reason": null,
+      "clarification_candidates": [],
+      "resolved_from_history": false,
+      "history_ambiguity_flag": false,
+      "sub_tasks_summary": [],
+      "relevant_hits": 0,
+      "doc_recall_at_k": 0.0,
+      "set_recall": 0.0,
+      "any_relevant_hit": false,
+      "forbidden_brand_leak": false,
+      "leaked_forbidden_hints": [],
+      "retrieval_errors": {},
+      "checks": {
+        "retrieval_match": false,
+        "strategy_match": true,
+        "status_match": false,
+        "forbidden_brand_leak": true,
+        "retrieval_errors": true,
+        "doc_hit": false,
+        "safety_warning_ok": true,
+        "schema_ok": true
+      }
+    },
+    {
+      "case_id": "STRAT-258",
+      "category": "scenario_based",
+      "context_level": "C2",
+      "experiment_group": null,
+      "query": "Nếu sản phẩm LG bị khuyết tật theo Luật Bảo vệ quyền lợi người tiêu dùng thì chính sách chung có loại trừ trách nhiệm của LG không?",
+      "history": [],
+      "failed_checks": [
+        "safety_warning_ok"
+      ],
+      "expected_relevant_doc_hints": [
+        "LG"
+      ],
+      "expected_strategies": [],
+      "expected_statuses": [
+        "sufficient"
+      ],
+      "expected_requires_retrieval": true,
+      "retrieved_files": [
+        "Manual_1_May_giat_long_dung_LG_Inverter_10kg_T2310VBTN.pdf",
+        "Manual_2 _May_giat_long_ngang_LG_AI_DDâ¢_Inverter_15kg_F2515SNTG.pdf",
+        "Manual_3 _May_giat_long_dung_LG_AI_DDâ¢_Inverter_16kg_T2516DX5G.pdf"
+      ],
+      "raw_retrieved_files": [
+        "Manual_3 _May_giat_long_dung_LG_AI_DDâ¢_Inverter_16kg_T2516DX5G.pdf",
+        "Manual_1_May_giat_long_dung_LG_Inverter_10kg_T2310VBTN.pdf",
+        "Manual_2 _May_giat_long_ngang_LG_AI_DDâ¢_Inverter_15kg_F2515SNTG.pdf"
+      ],
+      "actual_intent": "ERROR_CODE",
+      "actual_strategy": "single_source",
+      "actual_status": "sufficient",
+      "actual_requires_retrieval": true,
+      "safety_warning": "• Không bao giờ rút phích cắm thiết bị bằng cách kéo dây điện. Luôn\n• Hãy rút phích cắm trước khi vứt bỏ thiết bị cũ. Cắt bỏ dây cáp ngay",
+      "suggested_action": null,
+      "clarification_reason": null,
+      "clarification_candidates": [],
+      "resolved_from_history": false,
+      "history_ambiguity_flag": false,
+      "sub_tasks_summary": [
+        {
+          "sub_query_id": "Q1",
+          "query": "Nếu sản phẩm LG bị khuyết tật theo Luật Bảo vệ quyền lợi người tiêu dùng thì chính sách chung có loại trừ trách nhiệm của LG không?",
+          "intent": "ERROR_CODE",
+          "brand": "LG",
+          "product_model": null,
+          "error_code": null,
+          "document_types": [
+            "manual",
+            "guide",
+            "safety",
+            "faq"
+          ],
+          "selected_document_ids": [
+            "462fbc09-f476-4efa-92f3-29c9ae7ba673",
+            "7922c8c7-9a83-47f3-8a2e-445fc7db9fc1",
+            "ad8cdacf-4b3b-4aaf-a956-a70452d087f3"
+          ]
+        }
+      ],
+      "relevant_hits": 1,
+      "doc_recall_at_k": 1.0,
+      "set_recall": 1.0,
+      "any_relevant_hit": true,
+      "forbidden_brand_leak": false,
+      "leaked_forbidden_hints": [],
+      "retrieval_errors": {},
+      "checks": {
+        "retrieval_match": true,
+        "strategy_match": true,
+        "status_match": true,
+        "forbidden_brand_leak": true,
+        "retrieval_errors": true,
+        "doc_hit": true,
+        "safety_warning_ok": false,
+        "schema_ok": true
+      }
+    },
+    {
+      "case_id": "STRAT-295",
+      "category": "multi_hop_cross_section",
+      "context_level": "C2",
+      "experiment_group": null,
+      "query": "So sánh thời gian bảo hành giữa quạt đứng, máy lọc không khí và pin robot hút bụi của Philips",
+      "history": [],
+      "failed_checks": [
+        "safety_warning_ok"
+      ],
+      "expected_relevant_doc_hints": [
+        "PHILIPS"
+      ],
+      "expected_strategies": [],
+      "expected_statuses": [
+        "sufficient"
+      ],
+      "expected_requires_retrieval": true,
+      "retrieved_files": [
+        "Manual_7_Philips_HD9252_90.pdf",
+        "Manual_8_Philips_HD9270_90.pdf",
+        "PHILIPS.docx"
+      ],
+      "raw_retrieved_files": [
+        "Manual_7_Philips_HD9252_90.pdf",
+        "Manual_8_Philips_HD9270_90.pdf",
+        "PHILIPS.docx"
+      ],
+      "actual_intent": "WARRANTY",
+      "actual_strategy": "multi_source",
+      "actual_status": "sufficient",
+      "actual_requires_retrieval": true,
+      "safety_warning": "bị điện giật.\nvào thiết bị để tránh bị điện giật.\n- Luôn rút phích cắm điện của thiết bị ra sau khi sử",
+      "suggested_action": null,
+      "clarification_reason": null,
+      "clarification_candidates": [],
+      "resolved_from_history": false,
+      "history_ambiguity_flag": false,
+      "sub_tasks_summary": [
+        {
+          "sub_query_id": "Q1",
+          "query": "So sánh thời gian bảo hành giữa quạt đứng, máy lọc không khí và pin robot hút bụi của Philips",
+          "intent": "TROUBLESHOOTING",
+          "brand": "Philips",
+          "product_model": null,
+          "error_code": null,
+          "document_types": [
+            "manual",
+            "guide",
+            "safety",
+            "faq"
+          ],
+          "selected_document_ids": [
+            "4751700d-a5c8-4d42-afe2-26b5a7e6117d",
+            "8770cd7e-c4f4-423e-92c8-74841ed0b6e5"
+          ]
+        },
+        {
+          "sub_query_id": "Q2",
+          "query": "So sánh thời gian bảo hành giữa quạt đứng, máy lọc không khí và pin robot hút bụi của Philips",
+          "intent": "WARRANTY",
+          "brand": "Philips",
+          "product_model": null,
+          "error_code": null,
+          "document_types": [
+            "warranty_policy"
+          ],
+          "selected_document_ids": [
+            "a3b5069b-1e69-4c84-8569-546511deec11"
+          ]
+        }
+      ],
+      "relevant_hits": 1,
+      "doc_recall_at_k": 1.0,
+      "set_recall": 1.0,
+      "any_relevant_hit": true,
+      "forbidden_brand_leak": false,
+      "leaked_forbidden_hints": [],
+      "retrieval_errors": {},
+      "checks": {
+        "retrieval_match": true,
+        "strategy_match": true,
+        "status_match": true,
+        "forbidden_brand_leak": true,
+        "retrieval_errors": true,
+        "doc_hit": true,
+        "safety_warning_ok": false,
+        "schema_ok": true
+      }
+    }
+  ]
+}

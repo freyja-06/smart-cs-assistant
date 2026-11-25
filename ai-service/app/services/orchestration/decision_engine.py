@@ -18,6 +18,31 @@ _MANUAL_DOC_INTENTS = {
     IntentType.SPECIFICATION,
 }
 
+_COMMERCIAL_OOD_RE = re.compile(
+    r"\b(?:giá\s+bán|giá\s+bao\s+nhiêu|bao\s+nhiêu\s+tiền|"
+    r"khuyến\s+mãi|giảm\s+giá|mua\s+ở\s+đâu|"
+    r"địa\s+chỉ\s+trung\s+tâm|trung\s+tâm\s+bảo\s+hành\s+gần)\b",
+    re.IGNORECASE | re.UNICODE,
+)
+_COMMERCIAL_OOD_RE_FOLDED = compile_folded_regex(_COMMERCIAL_OOD_RE)
+_WARRANTY_RETURN_GUARD_RE = re.compile(
+    r"\b(?:đổi\s+trả|bảo\s+hành|hoàn\s+tiền)\b",
+    re.IGNORECASE | re.UNICODE,
+)
+_WARRANTY_RETURN_GUARD_RE_FOLDED = compile_folded_regex(_WARRANTY_RETURN_GUARD_RE)
+
+
+def _is_commercial_ood(normalized_query: str) -> bool:
+    folded = fold_query_text(normalized_query)
+    if _WARRANTY_RETURN_GUARD_RE.search(
+        normalized_query
+    ) or _WARRANTY_RETURN_GUARD_RE_FOLDED.search(folded):
+        return False
+    return bool(
+        _COMMERCIAL_OOD_RE.search(normalized_query)
+        or _COMMERCIAL_OOD_RE_FOLDED.search(folded)
+    )
+
 
 class DecisionResult(BaseModel):
     strategy: QueryStrategy
@@ -125,11 +150,9 @@ def decide_strategy(  # noqa: C901
             has_multiple_sub_queries=False,
             reason="general_chat_greeting",
         )
-    if (
-        state.intent == IntentType.OUT_OF_DOMAIN
-        and not brands
-        and not models
-        and not errors
+    if state.intent == IntentType.OUT_OF_DOMAIN and (
+        (not brands and not models and not errors)
+        or _is_commercial_ood(state.normalized_query)
     ):
         return DecisionResult(
             strategy=QueryStrategy.OUT_OF_DOMAIN_RESPONSE,
@@ -176,7 +199,6 @@ def decide_strategy(  # noqa: C901
         state.intent == IntentType.WARRANTY
         and not brands
         and not models
-        and not state.extracted_brands
         and not is_all_brands_query(state.normalized_query)
     ):
         return DecisionResult(

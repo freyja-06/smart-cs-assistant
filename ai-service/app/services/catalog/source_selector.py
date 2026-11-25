@@ -45,6 +45,21 @@ def _overlap(query: str, entry: DocumentCatalogEntry) -> float:
     return len(q & tokens) / max(1, len(q))
 
 
+_CATEGORY_ALIASES = {
+    "fryer": ("nồi chiên", "airfryer", "air fryer"),
+    "washing_machine": ("máy giặt",),
+    "air_conditioner": ("điều hòa", "điều hoà", "máy lạnh"),
+}
+
+
+def _category_from_query(query: str) -> str | None:
+    folded = query.casefold()
+    for category, aliases in _CATEGORY_ALIASES.items():
+        if any(alias in folded for alias in aliases):
+            return category
+    return None
+
+
 def select_catalog_sources(  # noqa: C901
     sub_task: QuerySubTask,
     catalog_cache: DocumentCatalogCache,
@@ -124,6 +139,13 @@ def select_catalog_sources(  # noqa: C901
         pool = list(index.entries_by_brand.get(brand_key, ()))
     else:
         pool = list(index.entries_by_id.values())
+
+    if not model_key and not brand_key:
+        category = _category_from_query(sub_task.query)
+        if category:
+            category_pool = [e for e in pool if e.category == category]
+            if category_pool:
+                pool = category_pool
 
     if types:
         typed = [e for e in pool if e.doc_type in types]

@@ -110,6 +110,28 @@ async def test_subcode_resolves_panasonic_cs_to_cu_cs():
 
 
 @pytest.mark.anyio
+async def test_catalog_suffix_alias_resolves_short_model_code():
+    cache = await _make_catalog()
+    q = "dieu hoa pana xu9bkh bao loi H11"
+    norm = normalize_query_text(q)
+    ent = extract_entities(q, norm, catalog_index=cache.get_memory_index())
+    assert "xu9bkh" in [model.casefold() for model in ent.models]
+    state = QueryState(
+        trace_id="t-pan-suffix",
+        raw_query=q,
+        normalized_query=norm,
+        extracted_brands=ent.brands,
+        extracted_models=ent.models,
+        extracted_error_codes=ent.error_codes,
+    )
+    out = resolve_entities(state, cache, PipelineTuningSettings())
+    models = [e for e in out["resolved_entities"] if e.entity_type == "product_model"]
+    assert len(models) == 1
+    assert models[0].canonical_value == "CU/CS-XU9BKH-8"
+    assert models[0].is_confirmed is True
+
+
+@pytest.mark.anyio
 async def test_brand_aliases_and_fuzzy_vs_unknown_brand():
     cache = await _make_catalog()
     tuning = PipelineTuningSettings()

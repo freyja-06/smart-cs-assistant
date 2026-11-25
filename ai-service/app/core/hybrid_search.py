@@ -10,6 +10,7 @@ from app.core.dependencies import get_embedding_service
 from app.core.ingest_service import _validate_batch_vectors
 from app.core.telemetry import trace_span
 from app.services.base import BaseEmbeddingService
+from app.services.query_engine.query_normalizer import error_code_token_pattern
 from sqlalchemy import Boolean, Text, bindparam, text
 from sqlalchemy.dialects.postgresql import ARRAY as PG_ARRAY
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
@@ -97,6 +98,22 @@ def build_lexical_tsquery(
     return " & ".join(parts) or None
 
 
+def _passes_similarity_gate(
+    *,
+    vector_score: float,
+    threshold: float,
+    exact_keyword: str | None,
+    rrf_score: float,
+    min_rrf_score: float | None,
+) -> bool:
+    """Accept exact hits, vector hits, or fusion hits above the RRF floor."""
+    if exact_keyword:
+        return True
+    if vector_score >= threshold:
+        return True
+    return min_rrf_score is not None and rrf_score >= min_rrf_score
+
+
 async def execute_hybrid_rrf_search(
     query_text: str,
     *,
@@ -116,6 +133,7 @@ async def execute_hybrid_rrf_search(
     rrf_k: int = RRF_K,
     exact_keyword_boost: float = 1.5,
     min_similarity: float | None = None,
+    min_rrf_score: float | None = None,
     iterative_scan_mode: Literal["off", "relaxed_order", "strict_order"] = "off",
     max_scan_tuples: int = 20_000,
 ) -> list[dict[str, Any]]:
@@ -133,8 +151,17 @@ async def execute_hybrid_rrf_search(
     query_vec = "[" + ",".join(f"{float(v):.8f}" for v in validated[0]) + "]"
     candidate_pool = max(top_k * 4, 20)
 
-    def token_pattern(value: str | None) -> str | None:
-        return rf"(^|[^[:alnum:]]){re.escape(value)}($|[^[:alnum:]])" if value else None
+    def token_pattern(
+        value: str | None, *, allow_error_separator: bool = False
+    ) -> str | None:
+        if not value:
+            return None
+        body = (
+            error_code_token_pattern(value)
+            if allow_error_separator
+            else re.escape(value)
+        )
+        return rf"(^|[^[:alnum:]]){body}($|[^[:alnum:]])"
 
     raw_sql = """
     WITH filtered_chunks AS (
@@ -159,7 +186,7 @@ async def execute_hybrid_rrf_search(
       FROM filtered_chunks WHERE (CAST(:fts_query AS text) IS NOT NULL AND fts_vec @@ to_tsquery('simple', CAST(:fts_query AS text))) OR (CAST(:exact_pattern AS text) IS NOT NULL AND content ~* CAST(:exact_pattern AS text))
     ), fts_ranked AS (SELECT id, fts_score, exact_match_hit, row_number() OVER (ORDER BY fts_score DESC) AS fts_rank FROM fts_candidates WHERE fts_score > 0 ORDER BY fts_score DESC LIMIT :candidate_pool),
     combined AS (SELECT coalesce(v.id,f.id) AS id, coalesce(v.vector_sim,0.0) AS vector_sim, coalesce(f.fts_score,0.0) AS fts_score, coalesce(f.exact_match_hit,FALSE) AS exact_match_hit, v.vec_rank, f.fts_rank, CASE WHEN v.vec_rank IS NOT NULL THEN CAST(:vec_weight AS double precision) / CAST(:rrf_k + v.vec_rank AS double precision) ELSE 0.0 END + CASE WHEN f.fts_rank IS NOT NULL THEN CAST(:fts_weight AS double precision) / CAST(:rrf_k + f.fts_rank AS double precision) ELSE 0.0 END AS rrf_score FROM vector_ranked v FULL OUTER JOIN fts_ranked f ON v.id=f.id)
-    SELECT fc.id, fc.document_id, fc.chunk_index, fc.content, fc.metadata, fc.source_status, c.vector_sim, c.fts_score, c.exact_match_hit, c.rrf_score FROM combined c JOIN filtered_chunks fc ON fc.id=c.id ORDER BY c.exact_match_hit DESC, c.rrf_score DESC, c.vector_sim DESC LIMIT :top_k
+    SELECT fc.id, fc.document_id, fc.chunk_index, fc.content, fc.metadata, fc.source_status, c.vector_sim, c.fts_score, c.exact_match_hit, c.rrf_score FROM combined c JOIN filtered_chunks fc ON fc.id=c.id ORDER BY CASE WHEN CAST(:exact_pattern AS text) IS NOT NULL AND c.exact_match_hit THEN 1 ELSE 0 END DESC, CASE WHEN CAST(:exact_pattern AS text) IS NULL THEN c.vector_sim ELSE c.rrf_score END DESC, c.vector_sim DESC LIMIT :top_k
     """
     sql = text(raw_sql).bindparams(
         bindparam("has_document_ids", type_=Boolean),
@@ -173,7 +200,7 @@ async def execute_hybrid_rrf_search(
         "product_model": product_model,
         "brand": brand,
         "brand_pattern": token_pattern(brand),
-        "exact_pattern": token_pattern(exact_keyword),
+        "exact_pattern": token_pattern(exact_keyword, allow_error_separator=True),
         "include_general": include_general_docs,
         "query_vec": query_vec,
         "query_text": query_text,
@@ -217,7 +244,14 @@ async def execute_hybrid_rrf_search(
         for row in rows:
             meta = dict(row["metadata"] or {})
             vec = max(0.0, min(1.0, float(row["vector_sim"] or 0.0)))
-            if vec < threshold and not exact_keyword:
+            rrf = float(row["rrf_score"] or 0.0)
+            if not _passes_similarity_gate(
+                vector_score=vec,
+                threshold=threshold,
+                exact_keyword=exact_keyword,
+                rrf_score=rrf,
+                min_rrf_score=min_rrf_score,
+            ):
                 continue
             result.append(
                 {

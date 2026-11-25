@@ -110,6 +110,22 @@ def test_explicit_warranty_doc_type_does_not_restrict_technical_task():
     assert tasks[1].document_types == ["warranty_policy"]
 
 
+def test_specification_dimensions_union_with_spec_doc_types():
+    state = _state(
+        IntentType.SPECIFICATION,
+        strategy=QueryStrategy.SINGLE_SOURCE,
+        entities=[_entity("product_model", "F2515SNTG")],
+    )
+    state.extracted_doc_types = ["dimensions"]
+    tasks = decompose_query(state)
+    assert set(tasks[0].document_types) == {
+        "catalog",
+        "dimensions",
+        "manual",
+        "guide",
+    }
+
+
 def test_warranty_primary_comparison_routes_multi_source():
     from app.services.orchestration.decision_engine import decide_strategy
 

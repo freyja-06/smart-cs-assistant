@@ -18,10 +18,15 @@ _WARRANTY_DOC_TYPES = ["warranty_policy"]
 def _doc_types_for_intent(intent: IntentType, explicit: list[str]) -> list[str]:
     if intent == IntentType.WARRANTY:
         return list(_WARRANTY_DOC_TYPES)
+    explicit_non_warranty: list[str] = []
     if explicit:
-        non_warranty = [dt for dt in explicit if dt != "warranty_policy"]
-        if non_warranty:
-            return non_warranty
+        explicit_non_warranty = [dt for dt in explicit if dt != "warranty_policy"]
+        if intent == IntentType.SPECIFICATION:
+            return list(dict.fromkeys([*_SPEC_DOC_TYPES, *explicit_non_warranty]))
+        if "safety" in explicit_non_warranty:
+            return list(dict.fromkeys([*_MANUAL_DOC_TYPES, *explicit_non_warranty]))
+        if explicit_non_warranty:
+            return explicit_non_warranty
     if intent == IntentType.SPECIFICATION:
         return list(_SPEC_DOC_TYPES)
     if intent == IntentType.COMPARISON:

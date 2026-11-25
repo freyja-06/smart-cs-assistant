@@ -26,10 +26,22 @@ from app.services.query_engine.input_processor import process_input
 from app.services.query_engine.intent_classifier import classify_intent
 from app.services.query_engine.query_normalizer import (
     compile_folded_regex,
+    error_code_token_pattern,
     fold_query_text,
     normalize_query_text,
     strip_vietnamese_diacritics,
 )
+
+
+def test_error_code_pattern_allows_optional_separator():
+    pattern = error_code_token_pattern("H99")
+    for text in ("mã H99", "mã H 99", "mã H-99"):
+        assert re.search(
+            rf"(?<![A-Za-z0-9]){pattern}(?![A-Za-z0-9])", text, re.IGNORECASE
+        ), text
+    assert not re.search(
+        rf"(?<![A-Za-z0-9]){pattern}(?![A-Za-z0-9])", "mã H999", re.IGNORECASE
+    )
 
 
 def _catalog_cache() -> DocumentCatalogCache:

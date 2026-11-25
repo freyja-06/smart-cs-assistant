@@ -17,6 +17,7 @@ from app.services.orchestration.state import (
     QuerySubTask,
     SubQueryEvidenceResult,
 )
+from app.services.query_engine.query_normalizer import error_code_token_pattern
 
 _DURATION_PATTERN = re.compile(
     r"\b(\d{1,3})\s*(tháng|năm|ngày)\b",
@@ -34,6 +35,8 @@ def compute_effective_min_rrf(tuning: PipelineTuningSettings) -> float:
 def _scope_similarity_floor(
     sub_task: QuerySubTask, tuning: PipelineTuningSettings
 ) -> float:
+    if sub_task.include_general_docs and "warranty_policy" in sub_task.document_types:
+        return tuning.min_sim_warranty_general
     if sub_task.product_model or sub_task.selected_document_ids:
         return tuning.min_sim_model_scoped
     if sub_task.brand:
@@ -53,7 +56,8 @@ def _has_integrity(item: EvidenceItem) -> bool:
 
 
 def _contains_exact_error_code(content: str, error_code: str) -> bool:
-    pattern = rf"(?<![A-Za-z0-9]){re.escape(error_code)}(?![A-Za-z0-9])"
+    body = error_code_token_pattern(error_code)
+    pattern = rf"(?<![A-Za-z0-9]){body}(?![A-Za-z0-9])"
     return bool(re.search(pattern, content, flags=re.IGNORECASE))
 
 

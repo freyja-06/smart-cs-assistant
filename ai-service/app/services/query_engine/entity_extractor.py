@@ -83,6 +83,16 @@ _BRAND_CAPTURE_STOPWORDS: frozenset[str] = frozenset(
         "như",
         "với",
         "để",
+        "bị",
+        "trong",
+        "cho",
+        "vào",
+        "ra",
+        "đang",
+        "hàng",
+        "mua",
+        "trên",
+        "website",
     }
 )
 _NEGATED_SEGMENT_RE = re.compile(
@@ -92,20 +102,31 @@ _NEGATED_SEGMENT_RE = re.compile(
 )
 
 _ERROR_ANCHOR_RE = re.compile(
-    r"(?:mã(?:\s+(?:lỗi|sự\s+cố))?|báo(?:\s+mã)?(?:\s+lỗi)?|"
-    r"hiển\s+thị(?:\s+(?:mã\s+)?lỗi)?|hiện(?:\s+(?:mã\s+)?lỗi)?|"
+    r"(?<!\w)(?:mã(?:\s+(?:lỗi|sự\s+cố))?|báo(?:\s+mã)?(?:\s+lỗi)?|"
+    r"hiển\s+thị(?:\s+(?:mã(?:\s+lỗi)?|lỗi))?|"
+    r"\bhiện(?:\s+(?:mã(?:\s+lỗi)?|lỗi))?|"
     r"nhấp\s+nháy|nháy|nhay|cảnh\s+báo|lỗi|error\s+code|error|"
     r"tra\s+cứu(?:\s+ý\s+nghĩa)?(?:\s+của)?|ý\s+nghĩa\s+của|"
     r"liên\s+quan\s+đến)\s*[:\"'“”()]*\s*"
-    r"((?:[A-Za-z]{1,3}[A-Za-z0-9]{0,3}|\d+[Ee]\b)"
+    r"((?:[A-Za-z]{1,3}[A-Za-z0-9]{0,3}|\d[A-Za-z][A-Za-z0-9]{0,2}|\d+[Ee]\b)"
     r"(?:(?:\s*(?:,|/|và|hoặc|hay|and|or)\s*)"
-    r"(?:[A-Za-z]{1,3}[A-Za-z0-9]{0,3}|\d+[Ee]\b))*)",
+    r"(?:[A-Za-z]{1,3}[A-Za-z0-9]{0,3}|\d[A-Za-z][A-Za-z0-9]{0,2}|\d+[Ee]\b))*)",
     re.IGNORECASE | re.UNICODE,
 )
 _ERROR_ANCHOR_RE_FOLDED = compile_folded_regex(_ERROR_ANCHOR_RE)
 _HYPOTHETICAL_EXAMPLE_RE_FOLDED = compile_folded_regex(_HYPOTHETICAL_EXAMPLE_RE)
 _NEGATED_SEGMENT_RE_FOLDED = compile_folded_regex(_NEGATED_SEGMENT_RE)
-_SINGLE_ERROR_TOKEN_RE = re.compile(r"\b([A-Za-z]{1,3}[A-Za-z0-9]{0,3}|\d+[Ee])\b")
+_SINGLE_ERROR_TOKEN_RE = re.compile(
+    r"\b([A-Za-z]{1,3}[A-Za-z0-9]{0,3}|\d[A-Za-z][A-Za-z0-9]{0,2}|\d+[Ee])\b"
+)
+_ADMIN_ERROR_TOKENS = frozenset({"nsx", "ntd", "bh", "vn", "ktv"})
+_UNIT_ERROR_TOKENS = frozenset(
+    {"2v", "5a", "10w", "24h", "2l", "5g", "15kg", "220v", "50hz"}
+)
+_NETWORK_MODEL_RE = re.compile(
+    r"^(?:\d+(?:\.\d+)?\s*ghz|wep|wpa2|ssid)$", re.IGNORECASE
+)
+_DATE_MODEL_RE = re.compile(r"^(?:\d{1,2}/\d{1,2}/\d{4}|\d{1,2}/\d{4})$")
 _MODEL_CANDIDATE_RE = re.compile(
     r"\b([A-Za-z0-9]{2,}(?:[-/][A-Za-z0-9]+)+|"
     r"[A-Za-z]{1,4}\d{3,}[A-Za-z0-9]*|"
@@ -226,15 +247,20 @@ def _extract_catalog_models(
     found_models: list[str] = []
     matched_spans: list[tuple[int, int]] = []
     seen_models: set[str] = set()
-    sorted_canonical = sorted(
-        catalog_index.models_casefold_map.values(),
-        key=lambda model: (-len(model), model.casefold()),
+    search_terms: dict[str, str] = {}
+    for canonical in catalog_index.models_casefold_map.values():
+        search_terms.setdefault(canonical.casefold(), canonical)
+    for alias in catalog_index.model_subcodes_map:
+        search_terms.setdefault(alias, alias)
+    sorted_terms = sorted(
+        search_terms.values(),
+        key=lambda term: (-len(term), term.casefold()),
     )
-    for canonical in sorted_canonical:
-        if len(canonical.strip()) < 2:
+    for term in sorted_terms:
+        if len(term.strip()) < 2:
             continue
         pattern = re.compile(
-            rf"(?<![A-Za-z0-9]){re.escape(canonical)}(?![A-Za-z0-9])",
+            rf"(?<![A-Za-z0-9]){re.escape(term)}(?![A-Za-z0-9])",
             re.IGNORECASE | re.UNICODE,
         )
         for match in pattern.finditer(active_text):
@@ -309,7 +335,11 @@ def extract_entities(  # noqa: C901
         original_group = active_text[group_start:group_end]
         for token_match in _SINGLE_ERROR_TOKEN_RE.finditer(original_group):
             token = token_match.group(1)
-            if _is_valid_error_token(token):
+            if (
+                _is_valid_error_token(token)
+                and token.casefold() not in _ADMIN_ERROR_TOKENS
+                and token.casefold() not in _UNIT_ERROR_TOKENS
+            ):
                 if token not in error_codes:
                     error_codes.append(token)
                 abs_start = group_start + token_match.start(1)
@@ -333,7 +363,9 @@ def extract_entities(  # noqa: C901
         if _overlaps(match.span(1), blocked_spans):
             continue
         lowered = candidate.casefold()
-        if lowered in FEATURE_BLOCKLIST:
+        if lowered in FEATURE_BLOCKLIST or _NETWORK_MODEL_RE.fullmatch(candidate):
+            continue
+        if _DATE_MODEL_RE.fullmatch(candidate):
             continue
         if not any(ch.isdigit() for ch in candidate):
             continue

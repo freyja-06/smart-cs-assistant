@@ -2,6 +2,8 @@ import pytest
 from app.config import PipelineTuningSettings
 from app.services.evidence.evidence_builder import build_evidence_items
 from app.services.evidence.evidence_validator import (
+    _contains_exact_error_code,
+    _scope_similarity_floor,
     compute_effective_min_rrf,
     validate_evidence_bundle,
 )
@@ -43,6 +45,23 @@ def _row(chunk_id, *, rrf=1.0, document_id="doc-a", chunk_index=0, **extra):
     }
     row.update(extra)
     return row
+
+
+def test_warranty_general_doc_floor_is_relaxed():
+    task = _task(
+        intent=IntentType.WARRANTY,
+        include_general_docs=True,
+        product_model="F2515SNTG",
+        document_types=["warranty_policy"],
+    )
+    tuning = PipelineTuningSettings()
+    assert _scope_similarity_floor(task, tuning) == tuning.min_sim_warranty_general
+
+
+def test_exact_error_code_accepts_optional_separator():
+    assert _contains_exact_error_code("Mã lỗi H 99 trên remote", "H99")
+    assert _contains_exact_error_code("Mã lỗi H-41 trên remote", "H41")
+    assert not _contains_exact_error_code("Mã lỗi H999", "H99")
 
 
 def test_dedupe_chunk_id_keeps_highest_rrf():

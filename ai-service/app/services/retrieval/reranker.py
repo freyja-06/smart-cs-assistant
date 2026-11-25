@@ -5,14 +5,14 @@ from typing import Any
 
 from app.config import PipelineTuningSettings
 from app.services.orchestration.state import RetrievalRequest
+from app.services.query_engine.query_normalizer import error_code_token_pattern
 
 
 def _has_exact_token(text: str, token: str | None) -> bool:
     if not text or not token:
         return False
-    return bool(
-        re.search(rf"(?<![A-Za-z0-9]){re.escape(token)}(?![A-Za-z0-9])", text, re.I)
-    )
+    body = error_code_token_pattern(token)
+    return bool(re.search(rf"(?<![A-Za-z0-9]){body}(?![A-Za-z0-9])", text, re.I))
 
 
 def rerank_candidates(

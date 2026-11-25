@@ -247,6 +247,24 @@ def test_displayed_error_is_not_a_second_model():
     assert result.error_codes == ["E999"]
 
 
+def test_product_noun_chien_is_not_an_error_anchor():
+    query = "noi chien hd9252/90 co rua gio bang may rua bat dc ko shop?"
+    result = extract_entities(query, normalize_query_text(query))
+    assert result.error_codes == []
+    assert "hd9252/90" in {model.casefold() for model in result.models}
+
+
+def test_explicit_brand_capture_rejects_function_words():
+    query = "Máy giặt LG mua trên website chính hãng bị lỗi nhà sản xuất."
+    brands = extract_entities(query, normalize_query_text(query)).brands
+    assert "LG" in brands
+    assert "bị" not in {brand.casefold() for brand in brands}
+
+    query = "chinh sach doi tra hang trong bao nhieu ngay?"
+    brands = extract_entities(query, normalize_query_text(query)).brands
+    assert "trong" not in {brand.casefold() for brand in brands}
+
+
 @pytest.mark.parametrize("symptom", ["không nóng", "làm lạnh yếu"])
 def test_action_workflow_recognizes_specific_symptoms(symptom):
     query = f"Philips HD9252/90 {symptom}; hãy tạo ticket."

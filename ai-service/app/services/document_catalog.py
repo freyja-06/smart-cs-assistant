@@ -44,9 +44,9 @@ _SUFFIX_SLASH_MODEL_RE = re.compile(
 
 
 def extract_model_subcodes(model_code: str) -> list[str]:
-    """Extract unambiguous lowercased sub-codes from slash-delimited models."""
+    """Extract lowercased sub-codes and numeric suffix aliases from model codes."""
     cleaned = model_code.strip()
-    if not cleaned or "/" not in cleaned:
+    if not cleaned:
         return []
 
     subcodes: list[str] = []
@@ -55,12 +55,14 @@ def extract_model_subcodes(model_code: str) -> list[str]:
         p1, p2, body = prefix_match.groups()
         subcodes.append(f"{p2}{body}".casefold())
         subcodes.append(f"{p1}{body}".casefold())
-        return list(dict.fromkeys(subcodes))
+    else:
+        suffix_match = _SUFFIX_SLASH_MODEL_RE.match(cleaned)
+        if suffix_match:
+            subcodes.append(suffix_match.group(1).casefold())
 
-    suffix_match = _SUFFIX_SLASH_MODEL_RE.match(cleaned)
-    if suffix_match:
-        base_code = suffix_match.group(1)
-        subcodes.append(base_code.casefold())
+    for chunk in re.split(r"[^A-Za-z0-9]+", cleaned):
+        if len(chunk) >= 4 and any(char.isdigit() for char in chunk):
+            subcodes.append(chunk.casefold())
     return list(dict.fromkeys(subcodes))
 
 

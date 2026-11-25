@@ -58,3 +58,13 @@ def compile_folded_regex(pattern: re.Pattern[str]) -> re.Pattern[str]:
     """Compile an accentless twin of an existing regex without duplicating rules."""
     folded_src = strip_vietnamese_diacritics(pattern.pattern)
     return re.compile(folded_src, pattern.flags)
+
+
+def error_code_token_pattern(value: str) -> str:
+    """Escape a code while allowing an optional space/hyphen at alpha-digit seams."""
+    escaped = re.escape(value)
+    return re.sub(
+        r"(?<=[A-Za-z])(?=[0-9])|(?<=[0-9])(?=[A-Za-z])",
+        lambda _: r"[\s-]?",
+        escaped,
+    )

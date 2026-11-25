@@ -32,6 +32,7 @@ class PipelineTuningSettings(BaseModel):
     min_sim_model_scoped: float = Field(default=0.45, ge=0.0, le=1.0)
     min_sim_brand_scoped: float = Field(default=0.50, ge=0.0, le=1.0)
     min_sim_unscoped: float = Field(default=0.65, ge=0.0, le=1.0)
+    min_sim_warranty_general: float = Field(default=0.35, ge=0.0, le=1.0)
     pgvector_iterative_scan: Literal["off", "relaxed_order", "strict_order"] = "off"
     pgvector_max_scan_tuples: int = Field(default=20_000, ge=100, le=200_000)
     min_evidence_rrf_score: float = Field(default=0.015, ge=0.0, le=1.0)
