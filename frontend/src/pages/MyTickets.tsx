@@ -67,7 +67,7 @@ export function TicketListPage() {
         <tbody>{query.data.data.map(ticket => <tr key={ticket.id}>
           <td><Link to={`${base}/${encodeURIComponent(ticket.id)}`} state={{ from }}>#{ticket.ticketCode || ticket.id}</Link></td>
           <td>{ticket.subject}</td>{admin && <td>{ticket.userId ?? '—'}</td>}
-          <td><span className="subtle-badge">{ticketStatusLabels[ticket.status]}</span></td>
+          <td><span className={`ticket-status ticket-status-${ticket.status}`}>{ticketStatusLabels[ticket.status]}</span></td>
           <td>{Number.isNaN(Date.parse(ticket.createdAt)) ? '—' : <time dateTime={ticket.createdAt}>{new Date(ticket.createdAt).toLocaleString('vi-VN')}</time>}</td>
         </tr>)}</tbody>
       </table></div>}
