@@ -169,7 +169,7 @@ class QueryState(BaseModel):
         str, _immutable_guard("tenant_scope", initial_default="default")
     ] = Field(default="default", frozen=True)
     conversation_state_version: Annotated[
-        int, _immutable_guard("conversation_state_version", initial_default=1)
+        int, _immutable_guard("conversation_state_version", initial_default=0)
     ] = Field(default=1, frozen=True)
     catalog_version: Annotated[str | None, _immutable_guard("catalog_version")] = Field(
         default=None, frozen=True
@@ -208,9 +208,15 @@ class QueryState(BaseModel):
 
     sub_tasks: list[QuerySubTask] = Field(default_factory=list)
     source_selection_warnings: list[str] = Field(default_factory=list)
+    raw_retrieval_results: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
+    retrieval_errors: dict[str, str] = Field(default_factory=dict)
     evidence_bundle: EvidenceBundle = Field(default_factory=EvidenceBundle)
 
     tool_logs: list[dict[str, str]] = Field(default_factory=list)
     suggested_action: dict[str, Any] | None = None
+    requested_model: str | None = None
+    requested_temperature: float | None = None
+    model_used: str | None = None
+    usage: dict[str, Any] | None = None
     final_answer: str = ""
     response_mode: Literal["template", "llm_stream"] = "llm_stream"

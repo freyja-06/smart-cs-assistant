@@ -1,0 +1,21 @@
+{
+  "metrics": {
+    "intent_accuracy": 0.85,
+    "model_accuracy": 0.9375,
+    "error_accuracy": 1.0,
+    "recall_at_5": 0.9091,
+    "mrr_at_5": 0.8485,
+    "ndcg_at_5": 0.8644,
+    "false_sufficient_rate": 0.0,
+    "brand_cross_contamination_rate": 0.0,
+    "retrieval_error_rate": 0.0,
+    "cases": 80,
+    "retrieval_cases": 33,
+    "fake_error_cases": 10
+  },
+  "ttft": {
+    "ttft_template_ms": 19.23,
+    "ttft_happy_path_ms": 60.56,
+    "internal_template_render_ms": 0.0019
+  }
+}

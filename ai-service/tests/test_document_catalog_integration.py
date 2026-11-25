@@ -1,37 +1,16 @@
+"""Catalog snapshot integration with deterministic source selection."""
+
+from datetime import datetime, timezone
+
 import pytest
-
-pytest.skip(
-    "Replaced by deterministic pipeline tests in Phases 1-4",
-    allow_module_level=True,
-)
-from datetime import datetime, timezone  # noqa: E402
-
-import pytest  # noqa: E402
-from app.core.dependencies import get_document_catalog_cache  # noqa: E402
-from app.mcp.server import call_mcp_tool  # noqa: E402
-from app.schemas.catalog import DocumentCatalogSnapshot  # noqa: E402
+from app.config import PipelineTuningSettings
+from app.schemas.catalog import DocumentCatalogSnapshot
+from app.services.catalog.source_selector import select_catalog_sources
+from app.services.document_catalog import DocumentCatalogCache
+from app.services.orchestration.state import IntentType, QuerySubTask
 
 
-def source_entry(document_id: str):
-    return {
-        "document_id": document_id,
-        "file_name": "LG_Washer_Manual.pdf",
-        "normalized_file_name": "lg washer manual",
-        "doc_type": "manual",
-        "manufacturer": "LG",
-        "brand": "LG",
-        "product_model": "T2310VBTN",
-        "category": "Washing Machine",
-        "section_titles": ["Troubleshooting"],
-        "total_chunks": 2,
-        "indexed_chunks": 2,
-        "status": "completed",
-        "retrieval_ready": True,
-    }
-
-
-def published_snapshot() -> DocumentCatalogSnapshot:
-    entries = [source_entry("doc-new")]
+def _snapshot() -> DocumentCatalogSnapshot:
     return DocumentCatalogSnapshot.model_validate(
         {
             "version": "txid:700",
@@ -39,25 +18,64 @@ def published_snapshot() -> DocumentCatalogSnapshot:
             "total_documents": 1,
             "retrieval_ready_count": 1,
             "operational_counts": {"pending": 0, "processing": 0, "failed": 0},
-            "entries": entries,
+            "entries": [
+                {
+                    "document_id": "doc-new",
+                    "file_name": "LG_Washer_Manual.pdf",
+                    "normalized_file_name": "lg washer manual",
+                    "doc_type": "manual",
+                    "manufacturer": "LG",
+                    "brand": "LG",
+                    "product_model": "T2310VBTN",
+                    "category": "Washing Machine",
+                    "section_titles": ["Troubleshooting"],
+                    "total_chunks": 2,
+                    "indexed_chunks": 2,
+                    "status": "completed",
+                    "retrieval_ready": True,
+                }
+            ],
         }
     )
 
 
-@pytest.mark.asyncio
-async def test_published_snapshot_flows_to_context_and_metadata_discovery_without_sql():
-    get_document_catalog_cache.cache_clear()
-    cache = get_document_catalog_cache()
-    await cache.accept(published_snapshot())
+@pytest.mark.anyio
+async def test_published_snapshot_flows_to_deterministic_source_selection():
+    cache = DocumentCatalogCache()
+    await cache.accept(_snapshot())
 
-    context = await cache.get_compact_context(query="LG washer")
-    result = await call_mcp_tool(
-        "search_knowledge_sources",
-        {"query": "LG washer", "product_model": "T2310VBTN"},
+    task = QuerySubTask(
+        sub_query_id="Q1",
+        query="Máy giặt LG T2310VBTN báo lỗi IE",
+        intent=IntentType.ERROR_CODE_LOOKUP,
+        document_types=["manual"],
+        brand="LG",
+        product_model="T2310VBTN",
+        error_code="IE",
+    )
+    outcome = select_catalog_sources(
+        task,
+        cache,
+        tenant_scope="default",
+        tuning=PipelineTuningSettings(),
     )
 
-    assert "Catalog version: txid:700" in context
-    assert result["candidates"][0]["document_id"] == "doc-new"
-    assert "content" not in result["candidates"][0]
-    assert "citation" not in result["candidates"][0]
-    assert "evidence" in result["message"].lower()
+    assert outcome.catalog_state == "populated"
+    assert outcome.selected_document_ids == ["doc-new"]
+    assert outcome.source_selection_confidence > 0
+    assert outcome.matched_doc_types == ["manual"]
+
+
+@pytest.mark.anyio
+async def test_published_snapshot_is_visible_without_sql_and_keeps_catalog_version():
+    cache = DocumentCatalogCache()
+    await cache.accept(_snapshot())
+
+    snapshot = await cache.get_catalog()
+
+    assert snapshot is not None
+    assert snapshot.version == "txid:700"
+    assert cache.get_memory_index().version == "txid:700"
+    assert cache.get_memory_index().entries_by_model["t2310vbtn"][0].document_id == (
+        "doc-new"
+    )

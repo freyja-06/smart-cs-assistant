@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   # PostgreSQL with pgvector
   postgres:
@@ -30,7 +28,8 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
     env_file:
-      - ./ai-service/.env
+      - path: ./ai-service/.env
+        required: false
     environment:
       # Runtime/container settings intentionally override values from ai-service/.env.
       - DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/smart_cs_db

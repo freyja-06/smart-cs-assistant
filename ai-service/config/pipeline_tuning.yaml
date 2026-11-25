@@ -1,0 +1,27 @@
+pipeline_tuning:
+  max_query_chars: 10000
+  conversation_history_window: 6
+  brand_fuzzy_auto_threshold: 0.88
+  brand_ambiguity_margin: 0.12
+  model_fuzzy_candidate_threshold: 0.78
+  max_sub_queries: 4
+  rrf_k: 60
+  rrf_vector_weight: 1.0
+  rrf_fts_weight: 0.8
+  rrf_exact_keyword_boost: 1.5
+  min_sim_model_scoped: 0.45
+  min_sim_brand_scoped: 0.50
+  min_sim_unscoped: 0.65
+  min_sim_warranty_general: 0.35
+  min_evidence_rrf_score: 0.015
+  rrf_scale_reference_k: 60
+  max_chunks_per_subquery: 5
+  max_total_context_chunks: 8
+  conflict_detection_enabled: true
+  max_selected_sources: 10
+  max_concurrent_retrievals: 4
+  retrieval_timeout_seconds: 8.0
+  pgvector_iterative_scan: relaxed_order
+  pgvector_max_scan_tuples: 20000
+  allowed_tenant_scopes:
+    - default

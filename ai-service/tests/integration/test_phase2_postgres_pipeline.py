@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 import pytest
 from app.config import get_settings
 from app.core.database import AsyncSessionLocal, engine
+from app.core.hybrid_search import execute_hybrid_rrf_search
 from app.schemas.catalog import (
     CatalogOperationalCounts,
     DocumentCatalogEntry,
@@ -613,6 +614,140 @@ async def test_phase2_postgres_warranty_model_scoped_general_policy_real_fixture
             await session.execute(
                 text("DELETE FROM products WHERE id = ANY(:ids)"),
                 {"ids": [pan_product_id, lg_product_id]},
+            )
+            await session.execute(
+                text("DELETE FROM users WHERE id = :id"), {"id": user_id}
+            )
+            await session.commit()
+        await engine.dispose()
+
+
+@pytest.mark.anyio
+async def test_hybrid_rrf_without_exact_keyword_keeps_vector_order_real_fixture():
+    """Without an exact error keyword, vector relevance must lead fusion order."""
+    settings = get_settings()
+    require = os.getenv("REQUIRE_POSTGRES_INTEGRATION") == "1"
+    try:
+        async with engine.connect() as conn:
+            result = await conn.execute(
+                text("""SELECT table_name FROM information_schema.tables
+                    WHERE table_schema='public' AND table_name IN
+                    ('users','products','knowledge_documents','document_chunks')""")
+            )
+            missing = {
+                "users",
+                "products",
+                "knowledge_documents",
+                "document_chunks",
+            } - {row[0] for row in result}
+        if missing:
+            message = f"missing PostgreSQL tables: {sorted(missing)}"
+            if require:
+                pytest.fail(message)
+            pytest.skip(message)
+    except Exception as exc:
+        if require:
+            pytest.fail(f"PostgreSQL integration unavailable: {exc}")
+        pytest.skip(f"PostgreSQL integration unavailable: {exc}")
+
+    suffix = uuid.uuid4().hex[:10]
+    user_id = uuid.uuid4()
+    product_id = uuid.uuid4()
+    model = f"RRF-{suffix}"
+    document_ids = [uuid.uuid4() for _ in range(4)]
+    chunk_ids = [uuid.uuid4() for _ in range(4)]
+    contents = [
+        "nội dung hoàn toàn không chứa từ khóa truy vấn",
+        "alpha hướng dẫn lắp đặt",
+        "alpha hướng dẫn vệ sinh",
+        "alpha hướng dẫn bảo trì",
+    ]
+    query_vector = [1.0] + [0.0] * 767
+    vectors = [
+        query_vector,
+        [0.80, 0.60] + [0.0] * 766,
+        [0.70, 0.71414284] + [0.0] * 766,
+        [0.60, 0.80] + [0.0] * 766,
+    ]
+    embedding = DeterministicLocalEmbeddingService(settings)
+    try:
+        async with AsyncSessionLocal() as session:
+            await session.execute(
+                text("""INSERT INTO users (id,email,password_hash,role,full_name)
+                    VALUES (:id,:email,'x','user','RRF Ordering')"""),
+                {"id": user_id, "email": f"rrf-{suffix}@example.test"},
+            )
+            await session.execute(
+                text("""INSERT INTO products
+                    (id,model_code,name,category,manufacturer)
+                    VALUES (:id,:model,:model,'air_conditioner','TestBrand')"""),
+                {"id": product_id, "model": model},
+            )
+            for doc_id in document_ids:
+                await session.execute(
+                    text(
+                        """INSERT INTO knowledge_documents
+                        (id,product_id,doc_type,file_name,file_path,status,progress,uploaded_by)
+                        VALUES (:id,:product,'manual',:file,:path,'completed',100,:user)"""
+                    ),
+                    {
+                        "id": doc_id,
+                        "product": product_id,
+                        "file": f"rrf-{doc_id}.pdf",
+                        "path": f"/tmp/rrf-{doc_id}.pdf",
+                        "user": user_id,
+                    },
+                )
+            for chunk_id, doc_id, content, vector in zip(
+                chunk_ids, document_ids, contents, vectors
+            ):
+                await session.execute(
+                    text("""INSERT INTO document_chunks
+                        (id,document_id,chunk_index,content,embedding,metadata)
+                        VALUES (:id,:doc,0,:content,CAST(:embedding AS vector),
+                        CAST(:metadata AS jsonb))"""),
+                    {
+                        "id": chunk_id,
+                        "doc": doc_id,
+                        "content": content,
+                        "embedding": "[" + ",".join(map(str, vector)) + "]",
+                        "metadata": json.dumps(
+                            {
+                                "doc_type": "manual",
+                                "product_model": model,
+                                "file_name": f"rrf-{doc_id}.pdf",
+                                "page_number": 1,
+                            }
+                        ),
+                    },
+                )
+            await session.commit()
+
+        rows = await execute_hybrid_rrf_search(
+            "alpha",
+            product_model=model,
+            document_ids=[str(doc_id) for doc_id in document_ids],
+            exact_keyword=None,
+            top_k=1,
+            min_similarity=0.0,
+            embedding_service=embedding,
+            query_embedding=query_vector,
+        )
+        assert rows
+        assert rows[0]["chunk_id"] == str(chunk_ids[0])
+        assert rows[0]["vector_score"] == 1.0
+    finally:
+        async with AsyncSessionLocal() as session:
+            await session.execute(
+                text("DELETE FROM document_chunks WHERE id = ANY(:ids)"),
+                {"ids": chunk_ids},
+            )
+            await session.execute(
+                text("DELETE FROM knowledge_documents WHERE id = ANY(:ids)"),
+                {"ids": document_ids},
+            )
+            await session.execute(
+                text("DELETE FROM products WHERE id = :id"), {"id": product_id}
             )
             await session.execute(
                 text("DELETE FROM users WHERE id = :id"), {"id": user_id}
