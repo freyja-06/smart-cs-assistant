@@ -94,6 +94,12 @@ class DeterministicAgentService(AgentService):
         )
         return state, context
 
+    async def _ensure_catalog(self) -> None:
+        """Retry the backend catalog sync lazily if startup raced the backend."""
+        if self._catalog_cache.get_memory_index().version is not None:
+            return
+        await self._catalog_cache.synchronize_from_backend(self._deps.settings)
+
     def _extract_validated_metadata(self, final_state: QueryState) -> dict[str, Any]:
         events: dict[str, Any] = {}
         bundle = final_state.evidence_bundle
@@ -118,6 +124,7 @@ class DeterministicAgentService(AgentService):
 
     async def invoke(self, message: str, **kwargs: Any) -> dict:
         started = time.perf_counter()
+        await self._ensure_catalog()
         reset_current_spans()
         initial_state, run_context = self._build_initial_state_and_context(
             message,
@@ -171,6 +178,7 @@ class DeterministicAgentService(AgentService):
     async def stream(  # noqa: C901
         self, message: str, **kwargs: Any
     ) -> AsyncIterator[str | AgentStreamMetadata]:
+        await self._ensure_catalog()
         reset_current_spans()
         initial_state, run_context = self._build_initial_state_and_context(
             message,
