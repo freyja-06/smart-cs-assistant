@@ -35,12 +35,23 @@ chmod +x scripts/setup-dev.sh
 
 ### Step 2: Configure API Keys (1 minute)
 
-Edit `.env` file and add your OpenAI-compatible API key:
+Edit `ai-service/.env` and add your OpenAI-compatible API credentials:
 ```env
-OTHER_API_KEY=your-actual-api-key-here
+# LLM
+OTHER_API_KEY=your-llm-api-key-here
 OTHER_BASE_URL=https://api.shopaikey.com/v1
 OTHER_MODEL=gpt-4o-mini
+
+# DeepSeek reasoning: none | low | medium | high | max | xhigh
+# Empty = provider default. none disables thinking mode.
+LLM_REASONING_EFFORT=none
+
+# Embedding (independent from the LLM)
+EMBEDDING_API_KEY=your-embedding-api-key-here
+EMBEDDING_BASE_URL=https://api.shopaikey.com/v1
 ```
+
+Nếu bỏ trống `EMBEDDING_API_KEY`/`EMBEDDING_BASE_URL`, embedding sẽ fallback về `OTHER_*` kèm cảnh báo trong log.
 
 Hoặc dùng Ollama local (không cần API key): set `LLM_PROVIDER=ollama`.
 

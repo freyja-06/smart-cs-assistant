@@ -21,6 +21,7 @@ pipeline_tuning:
   max_selected_sources: 10
   max_concurrent_retrievals: 4
   retrieval_timeout_seconds: 8.0
+  retrieval_retry_attempts: 2
   pgvector_iterative_scan: relaxed_order
   pgvector_max_scan_tuples: 20000
   allowed_tenant_scopes:

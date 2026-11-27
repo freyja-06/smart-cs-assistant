@@ -68,19 +68,35 @@ class OllamaEmbeddingService(BaseEmbeddingService):
 
 
 class ShopaikeyEmbeddingService(BaseEmbeddingService):
-    """OpenAI-compatible embedding.
+    """OpenAI-compatible embedding with credentials independent from the LLM.
 
-    Dùng lại settings.other_api_key / other_base_url.
+    Reads EMBEDDING_API_KEY / EMBEDDING_BASE_URL. Missing values fall back to
+    OTHER_API_KEY / OTHER_BASE_URL so existing deployments keep working.
     """
 
     def __init__(self, settings: Settings) -> None:
         super().__init__(settings)
-        if not settings.other_api_key.strip():
-            raise ValueError(
-                "OTHER_API_KEY is required when " "EMBEDDING_PROVIDER=shopaikey."
+        api_key = settings.embedding_api_key.strip()
+        base_url = settings.embedding_base_url.strip()
+        missing: list[str] = []
+        if not api_key:
+            api_key = settings.other_api_key.strip()
+            missing.append("EMBEDDING_API_KEY")
+        if not base_url:
+            base_url = settings.other_base_url.strip()
+            missing.append("EMBEDDING_BASE_URL")
+        if missing:
+            logger.warning(
+                "Embedding credentials not set; falling back to OTHER_* variables",
+                extra={"missing": missing},
             )
-        self.api_key = settings.other_api_key
-        self.base_url = settings.other_base_url.rstrip("/")
+        if not api_key:
+            raise ValueError(
+                "EMBEDDING_API_KEY is required when EMBEDDING_PROVIDER=shopaikey "
+                "(or set OTHER_API_KEY as a fallback)."
+            )
+        self.api_key = api_key
+        self.base_url = base_url.rstrip("/")
         self.model_name = settings.shopaikey_embedding_model
         self._client: httpx.AsyncClient | None = None
 

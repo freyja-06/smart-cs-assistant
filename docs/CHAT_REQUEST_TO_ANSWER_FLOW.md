@@ -2411,7 +2411,7 @@ Các test quan trọng:
 - Provider hiện hành cần kiểm tra từ `EMBEDDING_PROVIDER` (`shopaikey`, `ollama`, `local`); `local` là embedding giả lập cho test/CI.
 - `INGEST_BATCH_SIZE` mặc định `32` áp dụng cho cả trigger worker và direct ingest.
 - Embedding schema/validator cố định 768. Đổi model/provider không chỉ là re-embed: provider mới phải phát cùng không gian embedding và 768 chiều; nếu đổi dimension phải migrate validator, cột/index và re-embed toàn corpus cùng query.
-- Hai model cùng 768 chiều vẫn không dùng chung vector nếu khác không gian/model. Khi debug kiểm tra provider/model thực tế và `OTHER_API_KEY` nếu dùng provider `shopaikey`.
+- Hai model cùng 768 chiều vẫn không dùng chung vector nếu khác không gian/model. Khi debug kiểm tra provider/model thực tế và `EMBEDDING_API_KEY` (hoặc `OTHER_API_KEY` khi dùng fallback) nếu dùng provider `shopaikey`.
 - Progress broadcaster giữ state trong memory và giới hạn latest-state cache.
 - Commit theo batch làm cho trạng thái partial embedding có thể tồn tại trong thời gian xử lý.
 - Cleanup lỗi cần kiểm tra thủ công.
