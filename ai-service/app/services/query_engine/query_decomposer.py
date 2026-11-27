@@ -118,6 +118,13 @@ def decompose_query(  # noqa: C901
                 _infer_brand_for_model(model, brands, catalog_index) if model else None
             )
         )
+        scoped_query = query
+        if primary_error and not re.search(
+            rf"(?<![A-Za-z0-9]){re.escape(primary_error)}(?![A-Za-z0-9])",
+            query,
+            flags=re.IGNORECASE,
+        ):
+            scoped_query = f"{query} lỗi {primary_error}"
         return [
             task(
                 1,
@@ -125,6 +132,7 @@ def decompose_query(  # noqa: C901
                 brand,
                 model,
                 general=state.intent == IntentType.WARRANTY,
+                scoped_query=scoped_query,
             )
         ]
 

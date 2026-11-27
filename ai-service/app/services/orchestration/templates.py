@@ -84,8 +84,8 @@ def _clarification_response(state: QueryState) -> str:
         bullets = "\n".join(f"- {value}" for value in state.clarification_candidates)
         return (
             "Mình cần xác nhận đúng hãng/model trước khi tra cứu để tránh lẫn tài liệu. "
-            "Bạn chọn một trong các ứng viên sau:\n"
-            f"{bullets}\n"
+            "Bạn chọn một trong các ứng viên sau:\n\n"
+            f"{bullets}\n\n"
             "Nếu không có ứng viên đúng, bạn gửi giúp mình mã model in trên nhãn máy."
         )
     if reason == "ambiguous_history_models":
