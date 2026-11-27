@@ -60,6 +60,9 @@ Hoặc dùng Ollama local (không cần API key): set `LLM_PROVIDER=ollama`.
 
 ```bash
 docker-compose up --build
+
+# use when you change .env and wanna disable docker cache env
+docker compose up -d --force-recreate 
 ```
 
 Wait ~2 minutes for all services to start.
