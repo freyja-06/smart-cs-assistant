@@ -84,8 +84,8 @@ def _clarification_response(state: QueryState) -> str:
         bullets = "\n".join(f"- {value}" for value in state.clarification_candidates)
         return (
             "Mình cần xác nhận đúng hãng/model trước khi tra cứu để tránh lẫn tài liệu. "
-            "Bạn chọn một trong các ứng viên sau:\n"
-            f"{bullets}\n"
+            "Bạn chọn một trong các ứng viên sau:\n\n"
+            f"{bullets}\n\n"
             "Nếu không có ứng viên đúng, bạn gửi giúp mình mã model in trên nhãn máy."
         )
     if reason == "ambiguous_history_models":
@@ -136,6 +136,15 @@ def _fallback_response(state: QueryState) -> str:
     )
 
 
+def _retrieval_error_response() -> str:
+    return (
+        "Hiện mình chưa truy xuất được tài liệu do kết nối tạm thời gián đoạn. "
+        "Mình không khẳng định là không có tài liệu và không suy diễn khi chưa có nguồn. "
+        "Bạn vui lòng thử lại sau một lát; nếu vẫn lỗi, tạo phiếu hỗ trợ kỹ thuật "
+        "để được kiểm tra trực tiếp."
+    )
+
+
 def render_template_response(state: QueryState) -> str:
     """Render a deterministic answer for every non-retrieval strategy."""
     strategy = state.strategy
@@ -151,4 +160,6 @@ def render_template_response(state: QueryState) -> str:
         return _clarification_response(state)
     if strategy == QueryStrategy.ACTION_WORKFLOW:
         return _action_response(state)
+    if state.retrieval_errors:
+        return _retrieval_error_response()
     return _fallback_response(state)

@@ -327,7 +327,10 @@ async def hybrid_retriever_node(state: QueryState, runtime: Any) -> dict[str, An
     async with trace_span("hybrid_retrieve", {"trace_id": state.trace_id}):
         requests = [_retrieval_request(task, tuning) for task in state.sub_tasks]
         try:
-            async with asyncio.timeout(tuning.retrieval_timeout_seconds):
+            timeout_budget = (
+                tuning.retrieval_timeout_seconds * tuning.retrieval_retry_attempts
+            )
+            async with asyncio.timeout(timeout_budget):
                 outcome = await execute_retrieval_requests(
                     requests,
                     embedding_service=deps.embedding_service,

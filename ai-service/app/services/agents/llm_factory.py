@@ -28,6 +28,32 @@ logger = logging.getLogger(__name__)
 _llm_cache: dict[str, Any] = {}
 
 
+def _create_openai_llm(
+    settings: Settings,
+    model: str,
+    temperature: float | None,
+    reasoning_effort: str | None,
+) -> Any:
+    """Build the OpenAI-compatible client, including optional reasoning config."""
+    llm_kwargs: dict[str, Any] = {
+        "model": model,
+        "api_key": settings.other_api_key,
+        "base_url": settings.other_base_url,
+        "temperature": temperature,
+        "max_tokens": settings.llm_max_tokens,
+        "timeout": settings.llm_timeout,
+        "max_retries": 0,
+    }
+    if reasoning_effort:
+        llm_kwargs["extra_body"] = {
+            "reasoning_effort": reasoning_effort,
+            "thinking": {
+                "type": "disabled" if reasoning_effort == "none" else "enabled"
+            },
+        }
+    return ChatOpenAI(**llm_kwargs)
+
+
 def _create_llm(
     settings: Settings,
     model: str | None = None,
@@ -52,6 +78,7 @@ def _create_llm(
     """
     provider = settings.llm_provider.lower()
     eff_temp = temperature if temperature is not None else settings.llm_temperature
+    reasoning_effort = settings.llm_reasoning_effort if provider == "other" else None
 
     if provider == "ollama":
         eff_model = model or settings.ollama_model
@@ -73,6 +100,8 @@ def _create_llm(
         cache_key += f":{credential}"
     if temperature is not None and temperature != settings.llm_temperature:
         cache_key += f":{eff_temp}"
+    if reasoning_effort:
+        cache_key += f":reasoning_effort={reasoning_effort}"
     if cache_key in _llm_cache:
         logger.info(
             "Reusing cached LLM instance",
@@ -81,6 +110,7 @@ def _create_llm(
                 "model": eff_model,
                 "endpoint": endpoint,
                 "temperature": eff_temp,
+                "reasoning_effort": reasoning_effort,
             },
         )
         return _llm_cache[cache_key]
@@ -92,6 +122,7 @@ def _create_llm(
             "model": eff_model,
             "endpoint": endpoint,
             "temperature": eff_temp,
+            "reasoning_effort": reasoning_effort,
             "timeout_seconds": settings.llm_timeout,
             "max_tokens": settings.llm_max_tokens,
         },
@@ -107,15 +138,7 @@ def _create_llm(
         )
 
     elif provider == "other":
-        llm = ChatOpenAI(
-            model=eff_model,
-            api_key=settings.other_api_key,
-            base_url=settings.other_base_url,
-            temperature=eff_temp,
-            max_tokens=settings.llm_max_tokens,
-            timeout=settings.llm_timeout,
-            max_retries=0,
-        )
+        llm = _create_openai_llm(settings, eff_model, eff_temp, reasoning_effort)
 
     else:
         raise ValueError(

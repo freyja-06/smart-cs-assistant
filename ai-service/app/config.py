@@ -43,6 +43,7 @@ class PipelineTuningSettings(BaseModel):
     max_selected_sources: int = Field(default=10, ge=1, le=50)
     max_concurrent_retrievals: int = Field(default=4, ge=1, le=16)
     retrieval_timeout_seconds: float = Field(default=8.0, gt=0.1, le=60.0)
+    retrieval_retry_attempts: int = Field(default=2, ge=1, le=4)
     allowed_tenant_scopes: list[str] = Field(default_factory=lambda: ["default"])
 
 
@@ -78,8 +79,19 @@ class Settings(BaseSettings):
     llm_fallback_provider: Literal["ollama", "other"] | None = None
     llm_fallback_model: str | None = None
 
+    # DeepSeek/OpenAI-compatible reasoning control. Empty = provider default.
+    llm_reasoning_effort: (
+        Literal["none", "low", "medium", "high", "max", "xhigh"] | None
+    ) = None
+
     # ── Embedding & Ingestion ────────────────────────────
     embedding_provider: Literal["ollama", "shopaikey", "local"] = "shopaikey"
+
+    # Dedicated credentials for OpenAI-compatible embedding endpoints.
+    # Leave empty to fall back to OTHER_API_KEY / OTHER_BASE_URL (legacy behaviour).
+    embedding_api_key: str = ""
+    embedding_base_url: str = ""
+
     ollama_embedding_model: str = "nomic-embed-text"
     shopaikey_embedding_model: str = "text-embedding-3-small"
     embedding_dimension: int = FIXED_EMBEDDING_DIMENSION
@@ -122,6 +134,14 @@ class Settings(BaseSettings):
                 f"để khớp với schema PostgreSQL vector({FIXED_EMBEDDING_DIMENSION}) "
                 f"(nhận được: {value})."
             )
+        return value
+
+    @field_validator("llm_reasoning_effort", mode="before")
+    @classmethod
+    def normalize_reasoning_effort(cls, value: object) -> object:
+        if isinstance(value, str):
+            normalized = value.strip().lower()
+            return normalized or None
         return value
 
     @classmethod

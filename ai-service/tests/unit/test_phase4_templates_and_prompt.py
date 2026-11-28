@@ -198,6 +198,38 @@ def test_fallback_names_unverified_scope_and_offers_ticket():
     assert "phiếu" in answer.casefold()
 
 
+def test_fallback_caused_by_retrieval_error_does_not_claim_missing_documents():
+    answer = render_template_response(
+        _state(
+            strategy=QueryStrategy.FALLBACK,
+            resolved_entities=[_entity("brand", "LG")],
+            retrieval_errors={"Q1": "timeout", "Q2": "timeout"},
+        )
+    )
+
+    folded = answer.casefold()
+    assert "không tìm thấy" not in folded
+    assert "chưa tìm thấy" not in folded
+    assert "truy xuất" in folded
+    assert "thử lại" in folded
+
+
+def test_multi_source_response_after_retrieval_error_does_not_claim_missing_documents():
+    answer = render_template_response(
+        _state(
+            strategy=QueryStrategy.MULTI_SOURCE,
+            resolved_entities=[_entity("brand", "LG")],
+            retrieval_errors={"Q1": "timeout", "Q2": "timeout"},
+        )
+    )
+
+    folded = answer.casefold()
+    assert "không tìm thấy" not in folded
+    assert "chưa tìm thấy" not in folded
+    assert "truy xuất" in folded
+    assert "thử lại" in folded
+
+
 def test_prompt_uses_evidence_labels_and_forbids_guessing_not_found_branch():
     messages = build_synthesizer_messages(
         _state(

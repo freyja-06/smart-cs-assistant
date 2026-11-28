@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 from app.config import PipelineTuningSettings
 from app.core.hybrid_search import (
@@ -90,3 +92,67 @@ async def test_empty_retrieval_batch():
         [], embedding_service=None, tuning=PipelineTuningSettings()
     )
     assert outcome == RetrievalBatchOutcome()
+
+
+class _FakeSession:
+    async def __aenter__(self):
+        return object()
+
+    async def __aexit__(self, *exc):
+        return False
+
+
+def _retry_tuning():
+    return PipelineTuningSettings(
+        retrieval_timeout_seconds=0.11,
+        retrieval_retry_attempts=2,
+    )
+
+
+@pytest.mark.anyio
+async def test_timed_out_retrieval_branch_is_retried(monkeypatch):
+    calls = 0
+
+    async def fake_search(**kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            await asyncio.sleep(0.5)
+        return [{"chunk_id": "ok", "content": "nội dung hợp lệ", "rrf_score": 0.02}]
+
+    monkeypatch.setattr(
+        "app.services.retrieval.retriever.execute_hybrid_rrf_search", fake_search
+    )
+    request = RetrievalRequest(sub_query_id="Q1", query="nội dung", top_k=2)
+
+    outcome = await execute_retrieval_requests(
+        [request],
+        embedding_service=None,
+        tuning=_retry_tuning(),
+        session_factory=_FakeSession,
+    )
+
+    assert outcome.errors == {}
+    assert outcome.results["Q1"][0]["chunk_id"] == "ok"
+
+
+@pytest.mark.anyio
+async def test_persistent_retrieval_timeout_still_reports_error(monkeypatch):
+    async def fake_search(**kwargs):
+        await asyncio.sleep(0.5)
+        return []
+
+    monkeypatch.setattr(
+        "app.services.retrieval.retriever.execute_hybrid_rrf_search", fake_search
+    )
+    request = RetrievalRequest(sub_query_id="Q1", query="nội dung", top_k=2)
+
+    outcome = await execute_retrieval_requests(
+        [request],
+        embedding_service=None,
+        tuning=_retry_tuning(),
+        session_factory=_FakeSession,
+    )
+
+    assert outcome.errors == {"Q1": "timeout"}
+    assert outcome.results["Q1"] == []

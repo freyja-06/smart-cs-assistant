@@ -38,10 +38,16 @@ _ORPHAN_REFERENCE_RE = re.compile(
     r"hướng\s+dẫn\s+trước|lỗi\s+này\s+có\s+nghiêm\s+trọng)\b",
     re.IGNORECASE | re.UNICODE,
 )
+_CATEGORY_FOLLOWUP_RE = re.compile(
+    r"\b(?:máy\s+giặt|điều\s+hòa|điều\s+hoà|máy\s+lạnh|dàn\s+lạnh|"
+    r"nồi\s+chiên|air\s*fryer|thiết\s+bị\s+mạng|router|máy\s+giă\w*)\b",
+    re.IGNORECASE | re.UNICODE,
+)
 
 _REFERENCE_MARKERS_RE_FOLDED = compile_folded_regex(_REFERENCE_MARKERS_RE)
 _EXPLICIT_UNCERTAINTY_RE_FOLDED = compile_folded_regex(_EXPLICIT_UNCERTAINTY_RE)
 _ORPHAN_REFERENCE_RE_FOLDED = compile_folded_regex(_ORPHAN_REFERENCE_RE)
+_CATEGORY_FOLLOWUP_RE_FOLDED = compile_folded_regex(_CATEGORY_FOLLOWUP_RE)
 
 _PRODUCT_INTENTS: frozenset[IntentType] = frozenset(
     {
@@ -60,6 +66,56 @@ _NON_INHERITING_INTENTS: frozenset[IntentType] = frozenset(
         IntentType.ACTION_REQUEST,
     }
 )
+
+
+_CATEGORY_FOLLOWUP_FILLERS: frozenset[str] = frozenset(
+    {
+        "a",
+        "bi",
+        "cai",
+        "chiec",
+        "con",
+        "cua",
+        "da",
+        "dung",
+        "giup",
+        "la",
+        "loai",
+        "may",
+        "minh",
+        "nha",
+        "nhe",
+        "roi",
+        "thi",
+        "toi",
+        "vang",
+        "vay",
+    }
+)
+
+
+def _is_user_turn(turn: object) -> bool:
+    """Treat role-less turns as user turns for backward-compatible test fixtures."""
+    if not isinstance(turn, dict):
+        return False
+    role = turn.get("role")
+    if role is None:
+        return True
+    return str(role).strip().casefold() == "user"
+
+
+def _is_category_only_followup(query: str) -> bool:
+    """True when a query is just a device category plus filler particles."""
+    folded = fold_query_text(query).casefold()
+    if not _CATEGORY_FOLLOWUP_RE_FOLDED.search(folded):
+        return False
+    remainder = _CATEGORY_FOLLOWUP_RE_FOLDED.sub(" ", folded)
+    tokens = [
+        token
+        for token in re.findall(r"[a-z0-9]+", remainder)
+        if token not in _CATEGORY_FOLLOWUP_FILLERS
+    ]
+    return not tokens
 
 
 class ConversationResolutionUpdate(BaseModel):
@@ -138,10 +194,14 @@ def resolve_conversation_context(  # noqa: C901
         or _ORPHAN_REFERENCE_RE.search(state.normalized_query)
         or _ORPHAN_REFERENCE_RE_FOLDED.search(folded_query)
     )
+    has_category_followup = bool(
+        _CATEGORY_FOLLOWUP_RE.search(state.normalized_query)
+        or _CATEGORY_FOLLOWUP_RE_FOLDED.search(folded_query)
+    )
     needs_product_context = (
         state.intent in _PRODUCT_INTENTS or state.intent is IntentType.UNKNOWN
     )
-    if not has_ref_marker and not needs_product_context:
+    if not has_ref_marker and not has_category_followup and not needs_product_context:
         return ConversationResolutionUpdate()
 
     recent_turns = state.history[-history_window:]
@@ -150,7 +210,9 @@ def resolve_conversation_context(  # noqa: C901
     history_error_codes: list[str] = []
 
     for turn in reversed(recent_turns):
-        content = turn.get("content") if isinstance(turn, dict) else None
+        if not _is_user_turn(turn):
+            continue
+        content = turn.get("content")
         if not isinstance(content, str) or not content.strip():
             continue
         norm = normalize_query_text(content)
@@ -169,7 +231,9 @@ def resolve_conversation_context(  # noqa: C901
         return ConversationResolutionUpdate(
             extracted_brands=history_brands[:1],
             extracted_models=[],
-            extracted_error_codes=list(state.extracted_error_codes),
+            extracted_error_codes=(
+                list(state.extracted_error_codes) or history_error_codes
+            ),
             resolved_from_history=False,
             history_ambiguity_flag=True,
             requires_clarification=True,
@@ -181,11 +245,34 @@ def resolve_conversation_context(  # noqa: C901
         inherited_codes = list(state.extracted_error_codes) or history_error_codes
         inherited_intent = state.intent
         if state.intent is IntentType.UNKNOWN:
-            inherited_intent = IntentType.MANUAL_USAGE
+            inherited_intent = (
+                IntentType.ERROR_CODE_LOOKUP
+                if inherited_codes
+                else IntentType.MANUAL_USAGE
+            )
         return ConversationResolutionUpdate(
             extracted_brands=history_brands[:1],
             extracted_models=history_models[:1],
             extracted_error_codes=inherited_codes,
+            intent=inherited_intent,
+            resolved_from_history=True,
+        )
+
+    is_category_only_followup = _is_category_only_followup(state.normalized_query)
+    if (
+        history_error_codes
+        and not state.extracted_error_codes
+        and (
+            has_category_followup
+            or has_ref_marker
+            or state.intent is IntentType.UNKNOWN
+        )
+    ):
+        inherited_intent = state.intent
+        if state.intent is IntentType.UNKNOWN or is_category_only_followup:
+            inherited_intent = IntentType.ERROR_CODE_LOOKUP
+        return ConversationResolutionUpdate(
+            extracted_error_codes=history_error_codes,
             intent=inherited_intent,
             resolved_from_history=True,
         )
