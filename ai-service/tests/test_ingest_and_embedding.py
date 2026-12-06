@@ -20,11 +20,15 @@ def test_config_rejects_non_768_embedding_dimension():
 
 
 def test_shopaikey_embedding_requires_api_key_in_constructor():
-    """Mục 6: Khởi tạo ShopaikeyEmbeddingService thiếu OTHER_API_KEY phải báo lỗi ngay."""
+    """Mục 6: Khởi tạo ShopaikeyEmbeddingService thiếu credential phải báo lỗi ngay."""
     settings = Settings(
-        _env_file=None, embedding_provider="shopaikey", other_api_key="   "
+        _env_file=None,
+        embedding_provider="shopaikey",
+        embedding_api_key="   ",
+        embedding_base_url="   ",
+        other_api_key="   ",
     )
-    with pytest.raises(ValueError, match="OTHER_API_KEY"):
+    with pytest.raises(ValueError, match="EMBEDDING_API_KEY"):
         ShopaikeyEmbeddingService(settings)
 
 
@@ -111,6 +115,7 @@ async def test_ingest_endpoint_accepts_valid_uuid_document_id(client):
     """document_id hợp lệ vẫn được lưu và trả về dạng chuỗi UUID."""
     document_id = uuid.uuid4()
     mock_db = MagicMock()
+    mock_db.execute = AsyncMock()
     mock_db.commit = AsyncMock()
     mock_embedding_svc = AsyncMock()
     mock_embedding_svc.embed.return_value = {

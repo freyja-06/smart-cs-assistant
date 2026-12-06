@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smart-cs-assistant.local/contracts/ticket-metadata.v1.schema.json",
+  "title": "Smart CS Assistant ticket metadata v1",
+  "oneOf": [
+    {"$ref": "#/$defs/citationEvent"},
+    {"$ref": "#/$defs/safetyWarningEvent"},
+    {"$ref": "#/$defs/upstreamDraft"},
+    {"$ref": "#/$defs/publicAction"},
+    {"$ref": "#/$defs/mcpToolLogsEvent"}
+  ],
+  "$defs": {
+    "citation": {
+      "type": "object", "additionalProperties": false, "required": ["file_name", "page_number", "doc_type"],
+      "properties": {
+        "file_name": {"type": "string", "minLength": 1, "maxLength": 512},
+        "page_number": {"type": "integer", "minimum": 1},
+        "doc_type": {"enum": ["manual", "guide", "faq", "safety", "catalog", "dimensions", "warranty_policy", "other"]},
+        "section_title": {"type": ["string", "null"], "maxLength": 500},
+        "snippet": {"type": ["string", "null"], "maxLength": 500}
+      }
+    },
+    "citationEvent": {
+      "type": "object", "additionalProperties": false, "required": ["citations"],
+      "properties": {"citations": {"type": "array", "items": {"$ref": "#/$defs/citation"}, "maxItems": 50}}
+    },
+    "safetyWarningEvent": {
+      "type": "object", "additionalProperties": false, "required": ["safety_warning"],
+      "properties": {"safety_warning": {"type": "string", "maxLength": 4000, "pattern": "\\S"}}
+    },
+    "ticketDraft": {
+      "type": "object", "additionalProperties": false, "required": ["subject", "description"],
+      "properties": {
+        "subject": {"type": "string", "pattern": "\\S", "maxLength": 255},
+        "description": {"type": "string", "pattern": "\\S", "maxLength": 5000},
+        "product_model": {"type": "string", "pattern": "\\S", "maxLength": 100},
+        "error_code": {"type": "string", "pattern": "\\S", "maxLength": 50},
+        "steps_already_tried": {"type": "string", "pattern": "\\S", "maxLength": 5000}
+      }
+    },
+    "action": {
+      "type": "object", "required": ["action", "payload"],
+      "properties": {"action": {"const": "create_ticket"}, "payload": {"$ref": "#/$defs/ticketDraft"}}
+    },
+    "upstreamDraft": {
+      "$ref": "#/$defs/action",
+      "unevaluatedProperties": false
+    },
+    "publicAction": {
+      "$ref": "#/$defs/action",
+      "required": ["proposal_id"],
+      "properties": {"proposal_id": {"type": "string", "format": "uuid"}},
+      "unevaluatedProperties": false
+    },
+    "toolLog": {
+      "type": "object", "additionalProperties": false, "required": ["tool", "status"],
+      "properties": {
+        "tool": {"enum": ["search_user_manuals", "lookup_error_code", "check_warranty_policy", "propose_support_ticket"]},
+        "status": {"enum": ["ok", "error", "no_result"]}
+      }
+    },
+    "mcpToolLogsEvent": {
+      "type": "object", "additionalProperties": false, "required": ["logs"],
+      "properties": {"logs": {"type": "array", "maxItems": 20, "items": {"$ref": "#/$defs/toolLog"}}}
+    }
+  }
+}

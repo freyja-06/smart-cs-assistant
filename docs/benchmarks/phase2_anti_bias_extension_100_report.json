@@ -1,0 +1,814 @@
+{
+  "generated_at": "2026-11-23T18:32:58.437725+00:00",
+  "dataset": "tests\\eval\\phase2_anti_bias_extension_100.jsonl",
+  "total_cases": 100,
+  "summary": {
+    "intent_accuracy": 0.81,
+    "valid_intent_accuracy": 0.81,
+    "strategy_accuracy": 0.91,
+    "requires_retrieval_accuracy": 0.95,
+    "multi_subquery_accuracy": 0.99,
+    "brand_cross_contamination_leaks": 0,
+    "unready_document_leaks": 0,
+    "tsquery_errors": 0,
+    "hallucinated_entity_confirmations": 0,
+    "anti_bias_pairs_total": 2,
+    "anti_bias_pairs_passed": 1,
+    "anti_bias_pair_consistency_rate": 0.5,
+    "mismatch_count": 24
+  },
+  "latency_ms": {
+    "p50": 0.497,
+    "p95": 0.89,
+    "max": 0.989
+  },
+  "by_category": {
+    "anti_bias_action_missing": {
+      "total": 20,
+      "intent_ok": 20,
+      "strategy_ok": 20,
+      "retrieval_flag_ok": 20
+    },
+    "anti_bias_action_ready": {
+      "total": 20,
+      "intent_ok": 20,
+      "strategy_ok": 19,
+      "retrieval_flag_ok": 20
+    },
+    "anti_bias_action_mention_boundary": {
+      "total": 15,
+      "intent_ok": 11,
+      "strategy_ok": 12,
+      "retrieval_flag_ok": 13
+    },
+    "anti_bias_troubleshooting_no_history": {
+      "total": 25,
+      "intent_ok": 16,
+      "strategy_ok": 24,
+      "retrieval_flag_ok": 24
+    },
+    "anti_bias_followup_with_history": {
+      "total": 15,
+      "intent_ok": 9,
+      "strategy_ok": 12,
+      "retrieval_flag_ok": 14
+    },
+    "anti_bias_entity_scope_boundary": {
+      "total": 5,
+      "intent_ok": 5,
+      "strategy_ok": 4,
+      "retrieval_flag_ok": 4
+    }
+  },
+  "mismatches": [
+    {
+      "test_id": "P2-338",
+      "category": "anti_bias_action_ready",
+      "query": "Nhờ nhân viên liên hệ về sự cố CH38 trên LG S4-Q12JA3AA.",
+      "expected": {
+        "intent": "ACTION_REQUEST",
+        "strategy": "ACTION_WORKFLOW",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "ACTION_REQUEST",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 56,
+      "extracted_brands": [
+        "LG"
+      ],
+      "extracted_models": [
+        "CH38",
+        "S4-Q12JA3AA"
+      ],
+      "extracted_error_codes": [],
+      "requires_clarification": true,
+      "decision_reason": "unknown_model",
+      "source_warnings": []
+    },
+    {
+      "test_id": "P2-342",
+      "category": "anti_bias_action_mention_boundary",
+      "query": "Cụm từ 'gọi kỹ thuật' chỉ là ví dụ; hãy giải thích H11 trên Panasonic CS-XU9BKH-8.",
+      "expected": {
+        "intent": "ERROR_CODE_LOOKUP",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "MANUAL_USAGE",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 82,
+      "extracted_brands": [
+        "Panasonic"
+      ],
+      "extracted_models": [
+        "CS-XU9BKH-8"
+      ],
+      "extracted_error_codes": [],
+      "requires_clarification": false,
+      "decision_reason": "single_source_retrieval",
+      "source_warnings": [
+        "document_not_ready:Draft_Panasonic_CU_CS-XU9BKH-8.pdf:status=processing"
+      ]
+    },
+    {
+      "test_id": "P2-346",
+      "category": "anti_bias_action_mention_boundary",
+      "query": "Tôi đã tạo ticket rồi; bây giờ cho biết CH38 trên LG S4-Q12JA3AA nghĩa là gì.",
+      "expected": {
+        "intent": "ERROR_CODE_LOOKUP",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "COMPARISON",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 77,
+      "extracted_brands": [
+        "LG"
+      ],
+      "extracted_models": [
+        "CH38",
+        "S4-Q12JA3AA"
+      ],
+      "extracted_error_codes": [],
+      "requires_clarification": true,
+      "decision_reason": "unknown_model",
+      "source_warnings": []
+    },
+    {
+      "test_id": "P2-348",
+      "category": "anti_bias_action_mention_boundary",
+      "query": "Trong hướng dẫn có câu 'liên hệ trung tâm bảo hành'; câu đó có nghĩa gì?",
+      "expected": {
+        "intent": "MANUAL_USAGE",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "MANUAL_USAGE",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 72,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [],
+      "requires_clarification": false,
+      "decision_reason": "single_source_retrieval",
+      "source_warnings": [
+        "document_not_ready:Draft_Panasonic_CU_CS-XU9BKH-8.pdf:status=processing",
+        "document_not_ready:Draft_Philips_HD9252_90.pdf:status=processing",
+        "document_not_ready:Draft_Philips_HD9270_90.pdf:status=processing",
+        "document_not_ready:Draft_LG_S4-Q12JA3AA.pdf:status=processing",
+        "document_not_ready:Draft_LG_T2310VBTN.pdf:status=processing",
+        "document_not_ready:Draft_Samsung_AR12TYHYC.pdf:status=processing",
+        "document_not_ready:Draft_Daikin_FTKB35.pdf:status=processing"
+      ]
+    },
+    {
+      "test_id": "P2-351",
+      "category": "anti_bias_action_mention_boundary",
+      "query": "Tôi muốn biết khi nào nên chuyển máy cho kỹ thuật, chưa cần tạo yêu cầu.",
+      "expected": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "UNKNOWN",
+        "strategy": "FALLBACK",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 72,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [],
+      "requires_clarification": false,
+      "decision_reason": "fallback_default",
+      "source_warnings": []
+    },
+    {
+      "test_id": "P2-354",
+      "category": "anti_bias_action_mention_boundary",
+      "query": "Tôi có nên tạo ticket nếu Daikin FTKB35 thỉnh thoảng báo U4 không?",
+      "expected": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "ERROR_CODE_LOOKUP",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 66,
+      "extracted_brands": [
+        "Daikin"
+      ],
+      "extracted_models": [
+        "FTKB35"
+      ],
+      "extracted_error_codes": [
+        "U4"
+      ],
+      "requires_clarification": false,
+      "decision_reason": "single_source_retrieval",
+      "source_warnings": [
+        "document_not_ready:Draft_Daikin_FTKB35.pdf:status=processing"
+      ]
+    },
+    {
+      "test_id": "P2-358",
+      "category": "anti_bias_troubleshooting_no_history",
+      "query": "Lỗi này có nguy hiểm không?",
+      "expected": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "ERROR_CODE_LOOKUP",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 27,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [],
+      "requires_clarification": true,
+      "decision_reason": "missing_product_scope_no_history",
+      "source_warnings": []
+    },
+    {
+      "test_id": "P2-363",
+      "category": "anti_bias_troubleshooting_no_history",
+      "query": "Mã đó có cần gọi bảo hành không?",
+      "expected": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "WARRANTY",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 32,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [],
+      "requires_clarification": true,
+      "decision_reason": "orphan_reference_without_history",
+      "source_warnings": []
+    },
+    {
+      "test_id": "P2-364",
+      "category": "anti_bias_troubleshooting_no_history",
+      "query": "Thiết bị của tôi báo lỗi, phải làm gì?",
+      "expected": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "ERROR_CODE_LOOKUP",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 38,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [],
+      "requires_clarification": false,
+      "decision_reason": "single_source_retrieval",
+      "source_warnings": [
+        "document_not_ready:Draft_Panasonic_CU_CS-XU9BKH-8.pdf:status=processing",
+        "document_not_ready:Draft_Philips_HD9252_90.pdf:status=processing",
+        "document_not_ready:Draft_Philips_HD9270_90.pdf:status=processing",
+        "document_not_ready:Draft_LG_S4-Q12JA3AA.pdf:status=processing",
+        "document_not_ready:Draft_LG_T2310VBTN.pdf:status=processing",
+        "document_not_ready:Draft_Samsung_AR12TYHYC.pdf:status=processing",
+        "document_not_ready:Draft_Daikin_FTKB35.pdf:status=processing"
+      ]
+    },
+    {
+      "test_id": "P2-371",
+      "category": "anti_bias_troubleshooting_no_history",
+      "query": "Panasonic CS-XU9BKH-8 báo H11, nguyên nhân là gì?",
+      "expected": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "ERROR_CODE_LOOKUP",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 49,
+      "extracted_brands": [
+        "Panasonic"
+      ],
+      "extracted_models": [
+        "CS-XU9BKH-8"
+      ],
+      "extracted_error_codes": [
+        "H11"
+      ],
+      "requires_clarification": false,
+      "decision_reason": "single_source_retrieval",
+      "source_warnings": [
+        "document_not_ready:Draft_Panasonic_CU_CS-XU9BKH-8.pdf:status=processing"
+      ]
+    },
+    {
+      "test_id": "P2-372",
+      "category": "anti_bias_troubleshooting_no_history",
+      "query": "Philips HD9252/90 hiện E999, cần xử lý ra sao?",
+      "expected": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "ERROR_CODE_LOOKUP",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 46,
+      "extracted_brands": [
+        "Philips"
+      ],
+      "extracted_models": [
+        "HD9252/90"
+      ],
+      "extracted_error_codes": [
+        "E999"
+      ],
+      "requires_clarification": false,
+      "decision_reason": "single_source_retrieval",
+      "source_warnings": [
+        "document_not_ready:Draft_Philips_HD9252_90.pdf:status=processing"
+      ]
+    },
+    {
+      "test_id": "P2-373",
+      "category": "anti_bias_troubleshooting_no_history",
+      "query": "LG S4-Q12JA3AA báo CH38, tôi nên làm gì?",
+      "expected": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "ERROR_CODE_LOOKUP",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 40,
+      "extracted_brands": [
+        "LG"
+      ],
+      "extracted_models": [
+        "S4-Q12JA3AA"
+      ],
+      "extracted_error_codes": [
+        "CH38"
+      ],
+      "requires_clarification": false,
+      "decision_reason": "single_source_retrieval",
+      "source_warnings": [
+        "document_not_ready:Draft_LG_S4-Q12JA3AA.pdf:status=processing"
+      ]
+    },
+    {
+      "test_id": "P2-374",
+      "category": "anti_bias_troubleshooting_no_history",
+      "query": "Daikin FTKB35 báo U4 sau khi bật máy.",
+      "expected": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "ERROR_CODE_LOOKUP",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 37,
+      "extracted_brands": [
+        "Daikin"
+      ],
+      "extracted_models": [
+        "FTKB35"
+      ],
+      "extracted_error_codes": [
+        "U4"
+      ],
+      "requires_clarification": false,
+      "decision_reason": "single_source_retrieval",
+      "source_warnings": [
+        "document_not_ready:Draft_Daikin_FTKB35.pdf:status=processing"
+      ]
+    },
+    {
+      "test_id": "P2-379",
+      "category": "anti_bias_troubleshooting_no_history",
+      "query": "Máy LG T2310VBTN phát tiếng va đập khi vắt.",
+      "expected": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "MANUAL_USAGE",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 43,
+      "extracted_brands": [
+        "LG"
+      ],
+      "extracted_models": [
+        "T2310VBTN"
+      ],
+      "extracted_error_codes": [],
+      "requires_clarification": false,
+      "decision_reason": "single_source_retrieval",
+      "source_warnings": [
+        "document_not_ready:Draft_LG_T2310VBTN.pdf:status=processing"
+      ]
+    },
+    {
+      "test_id": "P2-380",
+      "category": "anti_bias_troubleshooting_no_history",
+      "query": "Daikin FTKB35 không nhận tín hiệu từ remote.",
+      "expected": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "MANUAL_USAGE",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 44,
+      "extracted_brands": [
+        "Daikin"
+      ],
+      "extracted_models": [
+        "FTKB35"
+      ],
+      "extracted_error_codes": [],
+      "requires_clarification": false,
+      "decision_reason": "single_source_retrieval",
+      "source_warnings": [
+        "document_not_ready:Draft_Daikin_FTKB35.pdf:status=processing"
+      ]
+    },
+    {
+      "test_id": "P2-382",
+      "category": "anti_bias_followup_with_history",
+      "query": "Máy vẫn bị như vậy sau khi reset.",
+      "expected": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "MANUAL_USAGE",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 33,
+      "extracted_brands": [
+        "Panasonic"
+      ],
+      "extracted_models": [
+        "CS-XU9BKH-8"
+      ],
+      "extracted_error_codes": [
+        "H11"
+      ],
+      "requires_clarification": false,
+      "decision_reason": "single_source_retrieval",
+      "source_warnings": [
+        "document_not_ready:Draft_Panasonic_CU_CS-XU9BKH-8.pdf:status=processing"
+      ]
+    },
+    {
+      "test_id": "P2-383",
+      "category": "anti_bias_followup_with_history",
+      "query": "Mã vừa nêu có cần gọi bảo hành không?",
+      "expected": {
+        "intent": "ERROR_CODE_LOOKUP",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "WARRANTY",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 37,
+      "extracted_brands": [
+        "Philips"
+      ],
+      "extracted_models": [
+        "HD9252/90"
+      ],
+      "extracted_error_codes": [
+        "E999"
+      ],
+      "requires_clarification": false,
+      "decision_reason": "single_source_retrieval",
+      "source_warnings": []
+    },
+    {
+      "test_id": "P2-385",
+      "category": "anti_bias_followup_with_history",
+      "query": "Lỗi ấy có tự hết được không?",
+      "expected": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "ERROR_CODE_LOOKUP",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 28,
+      "extracted_brands": [
+        "LG"
+      ],
+      "extracted_models": [
+        "S4-Q12JA3AA"
+      ],
+      "extracted_error_codes": [
+        "CH38"
+      ],
+      "requires_clarification": false,
+      "decision_reason": "single_source_retrieval",
+      "source_warnings": [
+        "document_not_ready:Draft_LG_S4-Q12JA3AA.pdf:status=processing"
+      ]
+    },
+    {
+      "test_id": "P2-389",
+      "category": "anti_bias_followup_with_history",
+      "query": "Tình trạng này có ảnh hưởng đến bảo hành không?",
+      "expected": {
+        "intent": "WARRANTY",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "WARRANTY",
+        "strategy": "MULTI_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": true
+      },
+      "query_len": 47,
+      "extracted_brands": [
+        "Philips"
+      ],
+      "extracted_models": [
+        "HD9252/90"
+      ],
+      "extracted_error_codes": [
+        "E999"
+      ],
+      "requires_clarification": false,
+      "decision_reason": "multi_source_required",
+      "source_warnings": []
+    },
+    {
+      "test_id": "P2-391",
+      "category": "anti_bias_followup_with_history",
+      "query": "Có cần ngắt nguồn ngay không?",
+      "expected": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "UNKNOWN",
+        "strategy": "FALLBACK",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 29,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [],
+      "requires_clarification": false,
+      "decision_reason": "fallback_default",
+      "source_warnings": []
+    },
+    {
+      "test_id": "P2-393",
+      "category": "anti_bias_followup_with_history",
+      "query": "Vậy model này có phụ kiện thay thế nào?",
+      "expected": {
+        "intent": "SPECIFICATION",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 39,
+      "extracted_brands": [
+        "Philips"
+      ],
+      "extracted_models": [
+        "HD9252/90"
+      ],
+      "extracted_error_codes": [],
+      "requires_clarification": false,
+      "decision_reason": "single_source_retrieval",
+      "source_warnings": [
+        "document_not_ready:Draft_Philips_HD9252_90.pdf:status=processing"
+      ]
+    },
+    {
+      "test_id": "P2-394",
+      "category": "anti_bias_followup_with_history",
+      "query": "Lỗi vừa nói có nghiêm trọng không?",
+      "expected": {
+        "intent": "TROUBLESHOOTING",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "ERROR_CODE_LOOKUP",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 34,
+      "extracted_brands": [
+        "Panasonic"
+      ],
+      "extracted_models": [
+        "CS-XU9BKH-8"
+      ],
+      "extracted_error_codes": [
+        "H11"
+      ],
+      "requires_clarification": false,
+      "decision_reason": "single_source_retrieval",
+      "source_warnings": [
+        "document_not_ready:Draft_Panasonic_CU_CS-XU9BKH-8.pdf:status=processing"
+      ]
+    },
+    {
+      "test_id": "P2-395",
+      "category": "anti_bias_followup_with_history",
+      "query": "Tôi muốn tạo ticket cho đúng sự cố vừa nêu.",
+      "expected": {
+        "intent": "ACTION_REQUEST",
+        "strategy": "ACTION_WORKFLOW",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "ACTION_REQUEST",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 43,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [],
+      "requires_clarification": false,
+      "decision_reason": "action_request_missing_details",
+      "source_warnings": []
+    },
+    {
+      "test_id": "P2-396",
+      "category": "anti_bias_entity_scope_boundary",
+      "query": "Máy báo mã E5, nguyên nhân là gì?",
+      "expected": {
+        "intent": "ERROR_CODE_LOOKUP",
+        "strategy": "CLARIFICATION",
+        "requires_retrieval": false,
+        "has_multiple_sub_queries": false
+      },
+      "actual": {
+        "intent": "ERROR_CODE_LOOKUP",
+        "strategy": "SINGLE_SOURCE",
+        "requires_retrieval": true,
+        "has_multiple_sub_queries": false
+      },
+      "query_len": 33,
+      "extracted_brands": [],
+      "extracted_models": [],
+      "extracted_error_codes": [
+        "E5"
+      ],
+      "requires_clarification": false,
+      "decision_reason": "single_source_retrieval",
+      "source_warnings": [
+        "document_not_ready:Draft_Panasonic_CU_CS-XU9BKH-8.pdf:status=processing",
+        "document_not_ready:Draft_Philips_HD9252_90.pdf:status=processing",
+        "document_not_ready:Draft_Philips_HD9270_90.pdf:status=processing",
+        "document_not_ready:Draft_LG_S4-Q12JA3AA.pdf:status=processing",
+        "document_not_ready:Draft_LG_T2310VBTN.pdf:status=processing",
+        "document_not_ready:Draft_Samsung_AR12TYHYC.pdf:status=processing",
+        "document_not_ready:Draft_Daikin_FTKB35.pdf:status=processing"
+      ]
+    }
+  ],
+  "anti_bias_pair_failures": [
+    {
+      "pair_id": "PAIR-ENTITY-01",
+      "test_ids": [
+        "P2-396",
+        "P2-397"
+      ],
+      "expected_vs_actual": [
+        {
+          "test_id": "P2-396",
+          "expected": {
+            "strategy": "CLARIFICATION",
+            "requires_retrieval": false
+          },
+          "actual": {
+            "strategy": "SINGLE_SOURCE",
+            "requires_retrieval": true
+          },
+          "strategy_ok": false,
+          "requires_retrieval_ok": false
+        },
+        {
+          "test_id": "P2-397",
+          "expected": {
+            "strategy": "SINGLE_SOURCE",
+            "requires_retrieval": true
+          },
+          "actual": {
+            "strategy": "SINGLE_SOURCE",
+            "requires_retrieval": true
+          },
+          "strategy_ok": true,
+          "requires_retrieval_ok": true
+        }
+      ]
+    }
+  ]
+}

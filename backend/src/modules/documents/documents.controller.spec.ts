@@ -3,12 +3,20 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { Reflector } from '@nestjs/core';
-import { BadRequestException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { DocumentsController } from './documents.controller.js';
+import { DocumentsService } from './documents.service.js';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/roles.guard.js';
 import { ROLES_KEY } from '../auth/roles.decorator.js';
-import { UserRole } from '../../entities/enums.js';
+import { DocumentStatus, UserRole } from '../../entities/enums.js';
+import { QueryDocumentDto } from './dto/document-response.dto.js';
 import {
   documentFileFilter,
   documentDestination,
@@ -192,5 +200,83 @@ describe('documentStorage destination error handling', () => {
     }).not.toThrow();
 
     expect(cb).toHaveBeenCalledWith(expect.any(Error), '');
+  });
+});
+
+describe('DocumentsController DELETE /documents/:id route', () => {
+  let controller: DocumentsController;
+  let mockDocumentsService: {
+    remove: ReturnType<typeof vi.fn>;
+  };
+
+  beforeEach(() => {
+    mockDocumentsService = {
+      remove: vi.fn(),
+    };
+    controller = new DocumentsController(
+      mockDocumentsService as unknown as DocumentsService,
+    );
+  });
+
+  it('delegates remove call to documentsService.remove and resolves with void', async () => {
+    mockDocumentsService.remove.mockResolvedValue(undefined);
+
+    await expect(
+      controller.remove('b1eebc99-9c0b-4ef8-bb6d-6bb9bd380a22'),
+    ).resolves.toBeUndefined();
+    expect(mockDocumentsService.remove).toHaveBeenCalledWith(
+      'b1eebc99-9c0b-4ef8-bb6d-6bb9bd380a22',
+    );
+  });
+
+  it('propagates NotFoundException (404) when document not found', async () => {
+    mockDocumentsService.remove.mockRejectedValue(
+      new NotFoundException(
+        'Document with ID b1eebc99-9c0b-4ef8-bb6d-6bb9bd380a22 not found',
+      ),
+    );
+
+    await expect(
+      controller.remove('b1eebc99-9c0b-4ef8-bb6d-6bb9bd380a22'),
+    ).rejects.toThrow(NotFoundException);
+  });
+
+  it('propagates ConflictException (409) when document is still processing', async () => {
+    mockDocumentsService.remove.mockRejectedValue(
+      new ConflictException(
+        'Document is still being processed. Try again when it has completed or failed.',
+      ),
+    );
+
+    await expect(
+      controller.remove('b1eebc99-9c0b-4ef8-bb6d-6bb9bd380a22'),
+    ).rejects.toThrow(ConflictException);
+  });
+});
+
+describe('QueryDocumentDto status validation', () => {
+  it('validates valid DocumentStatus enum values', async () => {
+    for (const status of Object.values(DocumentStatus)) {
+      const dto = plainToInstance(QueryDocumentDto, { status });
+      const errors = await validate(dto);
+      expect(errors).toHaveLength(0);
+      expect(dto.status).toBe(status);
+    }
+  });
+
+  it('transforms empty string status to undefined and passes validation', async () => {
+    const dto = plainToInstance(QueryDocumentDto, { status: '' });
+    const errors = await validate(dto);
+    expect(errors).toHaveLength(0);
+    expect(dto.status).toBeUndefined();
+  });
+
+  it('rejects invalid status value', async () => {
+    const dto = plainToInstance(QueryDocumentDto, {
+      status: 'invalid_status_value',
+    });
+    const errors = await validate(dto);
+    expect(errors).toHaveLength(1);
+    expect(errors[0].property).toBe('status');
   });
 });

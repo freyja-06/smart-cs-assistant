@@ -1,0 +1,50 @@
+{
+  "generated_at": "2026-11-22T19:16:57.053729+00:00",
+  "dataset": "C:\\Users\\Nguye\\Documents\\smart-cs-assistant\\ai-service\\tests\\eval\\phase1_benchmark.jsonl",
+  "total_runs": 200,
+  "unique_cases": 10,
+  "metrics": {
+    "intent_accuracy": 1.0,
+    "clarification_accuracy": 1.0,
+    "false_resolution_rate": 0.0,
+    "entities": {
+      "brand": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "product_model": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "error_code": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      }
+    }
+  },
+  "latency_ms": {
+    "layer1_input": {
+      "p50": 0.01,
+      "p95": 0.013,
+      "max": 0.03
+    },
+    "layer2_analyze": {
+      "p50": 0.055,
+      "p95": 0.076,
+      "max": 0.173
+    },
+    "layer3_resolve": {
+      "p50": 0.011,
+      "p95": 0.027,
+      "max": 0.083
+    },
+    "total_phase1": {
+      "p50": 0.085,
+      "p95": 0.105,
+      "max": 0.235
+    }
+  }
+}

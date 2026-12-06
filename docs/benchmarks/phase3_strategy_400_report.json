@@ -1,0 +1,600 @@
+{
+  "generated_at": "2026-11-25T05:54:35.752468Z",
+  "dataset": "tests/eval/phase3_strategy_400.jsonl",
+  "total_cases": 400,
+  "catalog_inventory": {
+    "documents": 13,
+    "brands": 5,
+    "models": 8
+  },
+  "embedding_mode": "default",
+  "embedding": {
+    "provider": "shopaikey",
+    "model": "text-embedding-3-small",
+    "dimensions": 768
+  },
+  "transient_retries": 0,
+  "summary": {
+    "overall_pass_count": 396,
+    "overall_pass_rate": 0.99,
+    "retrieval_accuracy": 0.9975,
+    "strategy_accuracy": 0.95,
+    "status_accuracy": 0.9975,
+    "any_relevant_doc_hit_rate": 0.9972,
+    "mean_set_doc_recall_at_k": 0.9662,
+    "missing_context_set_recall_c2_c5": 0.9757,
+    "missing_context_any_hit_c2_c5": 1.0,
+    "paraphrase_fact_consistency_rate": 1.0,
+    "multi_turn_context_retention_rate": 1.0,
+    "cross_document_completeness_rate": 1.0,
+    "forbidden_brand_leak_count": 0,
+    "forbidden_brand_leak_rate": 0.0,
+    "catalog_coverage_override_count": 2,
+    "oos_ambiguity_pass_rate": 0.925,
+    "safety_warning_clean_rate": 1.0,
+    "ticket_contract_pass_rate": 1.0,
+    "schema_valid_rate": 1.0,
+    "retrieval_error_count": 0
+  },
+  "by_category": {
+    "direct_lookup": {
+      "total": 60,
+      "passed": 60,
+      "pass_rate": 1.0,
+      "mean_set_recall": 1.0,
+      "any_hit_rate": 1.0,
+      "forbidden_leaks": 0
+    },
+    "natural_language_paraphrasing": {
+      "total": 80,
+      "passed": 80,
+      "pass_rate": 1.0,
+      "mean_set_recall": 0.875,
+      "any_hit_rate": 1.0,
+      "forbidden_leaks": 0
+    },
+    "underspecified_product_context": {
+      "total": 60,
+      "passed": 60,
+      "pass_rate": 1.0,
+      "mean_set_recall": 0.9806,
+      "any_hit_rate": 1.0,
+      "forbidden_leaks": 0
+    },
+    "scenario_based": {
+      "total": 60,
+      "passed": 59,
+      "pass_rate": 0.9833,
+      "mean_set_recall": 0.9833,
+      "any_hit_rate": 0.9833,
+      "forbidden_leaks": 0
+    },
+    "multi_hop_cross_section": {
+      "total": 40,
+      "passed": 40,
+      "pass_rate": 1.0,
+      "mean_set_recall": 1.0,
+      "any_hit_rate": 1.0,
+      "forbidden_leaks": 0
+    },
+    "multi_turn_conversation": {
+      "total": 40,
+      "passed": 40,
+      "pass_rate": 1.0,
+      "mean_set_recall": 1.0,
+      "any_hit_rate": 1.0,
+      "forbidden_leaks": 0
+    },
+    "out_of_scope_ambiguity": {
+      "total": 40,
+      "passed": 37,
+      "pass_rate": 0.925,
+      "mean_set_recall": 0.0,
+      "any_hit_rate": 0.0,
+      "forbidden_leaks": 0
+    },
+    "cross_document_reasoning": {
+      "total": 20,
+      "passed": 20,
+      "pass_rate": 1.0,
+      "mean_set_recall": 1.0,
+      "any_hit_rate": 1.0,
+      "forbidden_leaks": 0
+    }
+  },
+  "by_context_level": {
+    "C1": {
+      "total": 210,
+      "passed": 207,
+      "pass_rate": 0.9857,
+      "mean_set_recall": 0.9522,
+      "any_hit_rate": 1.0,
+      "clarification_rate": 0.0381,
+      "not_found_rate": 0.1429
+    },
+    "C2": {
+      "total": 106,
+      "passed": 105,
+      "pass_rate": 0.9906,
+      "mean_set_recall": 0.9717,
+      "any_hit_rate": 0.9906,
+      "clarification_rate": 0.0094,
+      "not_found_rate": 0.0094
+    },
+    "C3": {
+      "total": 12,
+      "passed": 12,
+      "pass_rate": 1.0,
+      "mean_set_recall": 0.9444,
+      "any_hit_rate": 1.0,
+      "clarification_rate": 0.0,
+      "not_found_rate": 0.0
+    },
+    "C4": {
+      "total": 52,
+      "passed": 52,
+      "pass_rate": 1.0,
+      "mean_set_recall": 1.0,
+      "any_hit_rate": 1.0,
+      "clarification_rate": 0.0,
+      "not_found_rate": 0.0
+    },
+    "C5": {
+      "total": 20,
+      "passed": 20,
+      "pass_rate": 1.0,
+      "mean_set_recall": 1.0,
+      "any_hit_rate": 1.0,
+      "clarification_rate": 0.0,
+      "not_found_rate": 0.4
+    }
+  },
+  "by_context_level_underspecified": {
+    "C1": {
+      "total": 12,
+      "passed": 12,
+      "pass_rate": 1.0,
+      "mean_set_recall": 1.0,
+      "any_hit_rate": 1.0,
+      "clarification_rate": 0.0,
+      "not_found_rate": 0.0
+    },
+    "C2": {
+      "total": 12,
+      "passed": 12,
+      "pass_rate": 1.0,
+      "mean_set_recall": 0.9583,
+      "any_hit_rate": 1.0,
+      "clarification_rate": 0.0,
+      "not_found_rate": 0.0
+    },
+    "C3": {
+      "total": 12,
+      "passed": 12,
+      "pass_rate": 1.0,
+      "mean_set_recall": 0.9444,
+      "any_hit_rate": 1.0,
+      "clarification_rate": 0.0,
+      "not_found_rate": 0.0
+    },
+    "C4": {
+      "total": 12,
+      "passed": 12,
+      "pass_rate": 1.0,
+      "mean_set_recall": 1.0,
+      "any_hit_rate": 1.0,
+      "clarification_rate": 0.0,
+      "not_found_rate": 0.0
+    },
+    "C5": {
+      "total": 12,
+      "passed": 12,
+      "pass_rate": 1.0,
+      "mean_set_recall": 1.0,
+      "any_hit_rate": 1.0,
+      "clarification_rate": 0.0,
+      "not_found_rate": 0.0
+    }
+  },
+  "experiments_e1_e4": {
+    "E1": {
+      "total": 15,
+      "passed": 15,
+      "pass_rate": 1.0,
+      "mean_set_recall": 1.0,
+      "any_hit_rate": 1.0
+    },
+    "E2": {
+      "total": 15,
+      "passed": 15,
+      "pass_rate": 1.0,
+      "mean_set_recall": 0.9667,
+      "any_hit_rate": 1.0
+    },
+    "E3": {
+      "total": 15,
+      "passed": 15,
+      "pass_rate": 1.0,
+      "mean_set_recall": 0.9667,
+      "any_hit_rate": 1.0
+    },
+    "E4": {
+      "total": 15,
+      "passed": 15,
+      "pass_rate": 1.0,
+      "mean_set_recall": 1.0,
+      "any_hit_rate": 1.0
+    },
+    "per_fact_matrix": [
+      {
+        "experiment_fact_id": "EXP-01",
+        "E1": true,
+        "E2": true,
+        "E3": true,
+        "E4": true
+      },
+      {
+        "experiment_fact_id": "EXP-02",
+        "E1": true,
+        "E2": true,
+        "E3": true,
+        "E4": true
+      },
+      {
+        "experiment_fact_id": "EXP-03",
+        "E1": true,
+        "E2": true,
+        "E3": true,
+        "E4": true
+      },
+      {
+        "experiment_fact_id": "EXP-04",
+        "E1": true,
+        "E2": true,
+        "E3": true,
+        "E4": true
+      },
+      {
+        "experiment_fact_id": "EXP-05",
+        "E1": true,
+        "E2": true,
+        "E3": true,
+        "E4": true
+      },
+      {
+        "experiment_fact_id": "EXP-06",
+        "E1": true,
+        "E2": true,
+        "E3": true,
+        "E4": true
+      },
+      {
+        "experiment_fact_id": "EXP-07",
+        "E1": true,
+        "E2": true,
+        "E3": true,
+        "E4": true
+      },
+      {
+        "experiment_fact_id": "EXP-08",
+        "E1": true,
+        "E2": true,
+        "E3": true,
+        "E4": true
+      },
+      {
+        "experiment_fact_id": "EXP-09",
+        "E1": true,
+        "E2": true,
+        "E3": true,
+        "E4": true
+      },
+      {
+        "experiment_fact_id": "EXP-10",
+        "E1": true,
+        "E2": true,
+        "E3": true,
+        "E4": true
+      },
+      {
+        "experiment_fact_id": "EXP-11",
+        "E1": true,
+        "E2": true,
+        "E3": true,
+        "E4": true
+      },
+      {
+        "experiment_fact_id": "EXP-12",
+        "E1": true,
+        "E2": true,
+        "E3": true,
+        "E4": true
+      },
+      {
+        "experiment_fact_id": "EXP-13",
+        "E1": true,
+        "E2": true,
+        "E3": true,
+        "E4": true
+      },
+      {
+        "experiment_fact_id": "EXP-14",
+        "E1": true,
+        "E2": true,
+        "E3": true,
+        "E4": true
+      },
+      {
+        "experiment_fact_id": "EXP-15",
+        "E1": true,
+        "E2": true,
+        "E3": true,
+        "E4": true
+      }
+    ]
+  },
+  "latency_ms": {
+    "p50": 584.56,
+    "p95": 828.89,
+    "max": 4741.61,
+    "mean": 521.87
+  },
+  "failure_clusters": [
+    {
+      "category": "out_of_scope_ambiguity",
+      "context_level": "C1",
+      "failed_checks": [
+        "strategy_match"
+      ],
+      "count": 3,
+      "sample_case_ids": [
+        "STRAT-356",
+        "STRAT-357",
+        "STRAT-358"
+      ]
+    },
+    {
+      "category": "scenario_based",
+      "context_level": "C2",
+      "failed_checks": [
+        "retrieval_match",
+        "status_match",
+        "doc_hit"
+      ],
+      "count": 1,
+      "sample_case_ids": [
+        "STRAT-242"
+      ]
+    }
+  ],
+  "failed_cases": [
+    {
+      "case_id": "STRAT-242",
+      "category": "scenario_based",
+      "context_level": "C2",
+      "experiment_group": null,
+      "query": "Anh thợ gần nhà tự thay dây điện không phải linh kiện Philips cho máy hút bụi của tôi, giờ máy hỏng nữa hãng có bảo hành không?",
+      "history": [],
+      "failed_checks": [
+        "retrieval_match",
+        "status_match",
+        "doc_hit"
+      ],
+      "expected_relevant_doc_hints": [
+        "PHILIPS"
+      ],
+      "expected_strategies": [],
+      "expected_statuses": [
+        "sufficient"
+      ],
+      "expected_requires_retrieval": true,
+      "retrieved_files": [],
+      "raw_retrieved_files": [],
+      "actual_intent": "WARRANTY",
+      "actual_strategy": "clarification",
+      "actual_status": "not_found",
+      "actual_requires_retrieval": false,
+      "safety_warning": null,
+      "suggested_action": null,
+      "clarification_reason": null,
+      "clarification_candidates": [],
+      "resolved_from_history": false,
+      "history_ambiguity_flag": false,
+      "sub_tasks_summary": [],
+      "relevant_hits": 0,
+      "doc_recall_at_k": 0.0,
+      "set_recall": 0.0,
+      "any_relevant_hit": false,
+      "forbidden_brand_leak": false,
+      "leaked_forbidden_hints": [],
+      "catalog_coverage_override": false,
+      "catalog_covered_brand": "Philips",
+      "retrieval_errors": {},
+      "checks": {
+        "retrieval_match": false,
+        "strategy_match": true,
+        "status_match": false,
+        "forbidden_brand_leak": true,
+        "retrieval_errors": true,
+        "doc_hit": false,
+        "safety_warning_ok": true,
+        "schema_ok": true
+      }
+    },
+    {
+      "case_id": "STRAT-356",
+      "category": "out_of_scope_ambiguity",
+      "context_level": "C1",
+      "experiment_group": null,
+      "query": "Chính sách bảo hành điều hòa Daikin là bao lâu?",
+      "history": [],
+      "failed_checks": [
+        "strategy_match"
+      ],
+      "expected_relevant_doc_hints": [],
+      "expected_strategies": [
+        "clarification",
+        "single_source",
+        "out_of_domain_response"
+      ],
+      "expected_statuses": [
+        "not_found"
+      ],
+      "expected_requires_retrieval": false,
+      "retrieved_files": [],
+      "raw_retrieved_files": [],
+      "actual_intent": "WARRANTY",
+      "actual_strategy": "fallback",
+      "actual_status": "not_found",
+      "actual_requires_retrieval": false,
+      "safety_warning": null,
+      "suggested_action": {
+        "action": "create_ticket",
+        "payload": {
+          "subject": "Yêu cầu hỗ trợ kỹ thuật",
+          "description": "Chính sách bảo hành điều hòa Daikin là bao lâu?"
+        }
+      },
+      "clarification_reason": null,
+      "clarification_candidates": [],
+      "resolved_from_history": false,
+      "history_ambiguity_flag": false,
+      "sub_tasks_summary": [],
+      "relevant_hits": 0,
+      "doc_recall_at_k": null,
+      "set_recall": null,
+      "any_relevant_hit": false,
+      "forbidden_brand_leak": false,
+      "leaked_forbidden_hints": [],
+      "catalog_coverage_override": false,
+      "catalog_covered_brand": null,
+      "retrieval_errors": {},
+      "checks": {
+        "retrieval_match": true,
+        "strategy_match": false,
+        "status_match": true,
+        "forbidden_brand_leak": true,
+        "retrieval_errors": true,
+        "safety_warning_ok": true,
+        "schema_ok": true
+      }
+    },
+    {
+      "case_id": "STRAT-357",
+      "category": "out_of_scope_ambiguity",
+      "context_level": "C1",
+      "experiment_group": null,
+      "query": "Máy giặt Samsung báo lỗi 4E xử lý thế nào?",
+      "history": [],
+      "failed_checks": [
+        "strategy_match"
+      ],
+      "expected_relevant_doc_hints": [],
+      "expected_strategies": [
+        "single_source",
+        "clarification",
+        "out_of_domain_response"
+      ],
+      "expected_statuses": [
+        "not_found"
+      ],
+      "expected_requires_retrieval": true,
+      "retrieved_files": [],
+      "raw_retrieved_files": [],
+      "actual_intent": "ERROR_CODE",
+      "actual_strategy": "fallback",
+      "actual_status": "not_found",
+      "actual_requires_retrieval": false,
+      "safety_warning": null,
+      "suggested_action": {
+        "action": "create_ticket",
+        "payload": {
+          "subject": "Yêu cầu hỗ trợ kỹ thuật - lỗi 4E",
+          "description": "Máy giặt Samsung báo lỗi 4E xử lý thế nào?",
+          "error_code": "4E"
+        }
+      },
+      "clarification_reason": null,
+      "clarification_candidates": [],
+      "resolved_from_history": false,
+      "history_ambiguity_flag": false,
+      "sub_tasks_summary": [],
+      "relevant_hits": 0,
+      "doc_recall_at_k": null,
+      "set_recall": null,
+      "any_relevant_hit": false,
+      "forbidden_brand_leak": false,
+      "leaked_forbidden_hints": [],
+      "catalog_coverage_override": false,
+      "catalog_covered_brand": null,
+      "retrieval_errors": {},
+      "checks": {
+        "retrieval_match": true,
+        "strategy_match": false,
+        "status_match": true,
+        "forbidden_brand_leak": true,
+        "retrieval_errors": true,
+        "safety_warning_ok": true,
+        "schema_ok": true
+      }
+    },
+    {
+      "case_id": "STRAT-358",
+      "category": "out_of_scope_ambiguity",
+      "context_level": "C1",
+      "experiment_group": null,
+      "query": "Chính sách đổi trả tivi Sony như thế nào?",
+      "history": [],
+      "failed_checks": [
+        "strategy_match"
+      ],
+      "expected_relevant_doc_hints": [],
+      "expected_strategies": [
+        "clarification",
+        "single_source",
+        "out_of_domain_response"
+      ],
+      "expected_statuses": [
+        "not_found"
+      ],
+      "expected_requires_retrieval": false,
+      "retrieved_files": [],
+      "raw_retrieved_files": [],
+      "actual_intent": "WARRANTY",
+      "actual_strategy": "fallback",
+      "actual_status": "not_found",
+      "actual_requires_retrieval": false,
+      "safety_warning": null,
+      "suggested_action": {
+        "action": "create_ticket",
+        "payload": {
+          "subject": "Yêu cầu hỗ trợ kỹ thuật",
+          "description": "Chính sách đổi trả tivi Sony như thế nào?"
+        }
+      },
+      "clarification_reason": null,
+      "clarification_candidates": [],
+      "resolved_from_history": false,
+      "history_ambiguity_flag": false,
+      "sub_tasks_summary": [],
+      "relevant_hits": 0,
+      "doc_recall_at_k": null,
+      "set_recall": null,
+      "any_relevant_hit": false,
+      "forbidden_brand_leak": false,
+      "leaked_forbidden_hints": [],
+      "catalog_coverage_override": false,
+      "catalog_covered_brand": null,
+      "retrieval_errors": {},
+      "checks": {
+        "retrieval_match": true,
+        "strategy_match": false,
+        "status_match": true,
+        "forbidden_brand_leak": true,
+        "retrieval_errors": true,
+        "safety_warning_ok": true,
+        "schema_ok": true
+      }
+    }
+  ]
+}

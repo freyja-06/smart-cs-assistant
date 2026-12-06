@@ -7,6 +7,9 @@ import { AppService } from './app.service.js';
 import { ProductsModule } from './modules/products/products.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { DocumentsModule } from './modules/documents/documents.module.js';
+import { ConversationsModule } from './modules/conversations/conversations.module.js';
+import { ChatModule } from './modules/chat/chat.module.js';
+import { TicketsModule } from './modules/tickets/tickets.module.js';
 import { ENTITIES } from './entities/index.js';
 
 @Module({
@@ -23,13 +26,17 @@ import { ENTITIES } from './entities/index.js';
         type: 'postgres',
         url: configService.get<string>('DATABASE_URL'),
         entities: ENTITIES,
-        synchronize: true, // Only for development! Use migrations in production
+        // Production schema changes are applied by SQL migrations.
+        synchronize: configService.get<string>('NODE_ENV') !== 'production',
         logging: configService.get<string>('NODE_ENV') === 'development',
       }),
     }),
     AuthModule,
     ProductsModule,
     DocumentsModule,
+    ConversationsModule,
+    ChatModule,
+    TicketsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

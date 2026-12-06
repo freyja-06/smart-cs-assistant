@@ -1,0 +1,22 @@
+{
+  "captured_at": "2026-11-22",
+  "source_report": "docs/CHAT_REGRESSION_RESULTS.md",
+  "architecture": "legacy_langgraph_react_mcp",
+  "notes": "Baseline before Phase 0 cleanup. 11/12 PAN-* cases failed with NO_SOURCE_RESPONSE due to model code mismatch (CS-XU9BKH-8 vs CU/CS-XU9BKH-8); TTFT ranged 20.8s-40.5s on failing/retry cases.",
+  "known_failures": [
+    "OUT-microwave",
+    "OUT-price",
+    "PAN-delay",
+    "PAN-fan-stop",
+    "PAN-H11",
+    "PAN-H19",
+    "PAN-H21",
+    "PAN-H33",
+    "PAN-H35",
+    "PAN-leak",
+    "PAN-mist",
+    "PAN-noisy",
+    "PAN-water-sound",
+    "PHILIPS-F04"
+  ]
+}

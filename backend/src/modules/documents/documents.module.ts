@@ -8,14 +8,33 @@ import { ChunkingService } from './chunking.service.js';
 import { DocumentParserService } from './document-parser.service.js';
 import { DocumentsController } from './documents.controller.js';
 import { DocumentsService } from './documents.service.js';
+import { DocumentCatalogRepository } from './catalog/document-catalog.repository.js';
+import { DocumentCatalogService } from './catalog/document-catalog.service.js';
+import { DocumentCatalogRefreshService } from './catalog/document-catalog-refresh.service.js';
+import { DocumentCatalogPublisher } from './catalog/document-catalog-publisher.service.js';
+import { DocumentCatalogInternalController } from './catalog/document-catalog.internal.controller.js';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([KnowledgeDocument, Product, DocumentChunk]),
     AuthModule,
   ],
-  controllers: [DocumentsController],
-  providers: [DocumentsService, DocumentParserService, ChunkingService],
-  exports: [DocumentsService, DocumentParserService, ChunkingService],
+  controllers: [DocumentsController, DocumentCatalogInternalController],
+  providers: [
+    DocumentsService,
+    DocumentParserService,
+    ChunkingService,
+    DocumentCatalogRepository,
+    DocumentCatalogService,
+    DocumentCatalogPublisher,
+    DocumentCatalogRefreshService,
+  ],
+  exports: [
+    DocumentsService,
+    DocumentParserService,
+    ChunkingService,
+    DocumentCatalogService,
+    DocumentCatalogRefreshService,
+  ],
 })
 export class DocumentsModule {}

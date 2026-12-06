@@ -15,9 +15,15 @@ SOLID compliance:
 """
 
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
 from typing import Any, AsyncIterator
 
 from app.config import Settings
+
+
+@dataclass(frozen=True)
+class AgentStreamMetadata:
+    events: dict[str, Any]
 
 
 class AgentService(ABC):
@@ -47,13 +53,10 @@ class AgentService(ABC):
         ...
 
     @abstractmethod
-    async def stream(self, message: str, **kwargs: Any) -> AsyncIterator[str]:
-        """
-        Process a message and yield tokens one-by-one.
-
-        Yields:
-            str — individual text tokens / chunks
-        """
+    async def stream(
+        self, message: str, **kwargs: Any
+    ) -> AsyncIterator[str | AgentStreamMetadata]:
+        """Yield final answer chunks, followed by optional metadata."""
         ...
         # Trick: must have a yield in body for AsyncIterator type hint
         yield  # pragma: no cover

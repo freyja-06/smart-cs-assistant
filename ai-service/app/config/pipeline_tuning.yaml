@@ -1,0 +1,3 @@
+# Phase 0 defaults are defined by PipelineTuningSettings.
+# Phase 1+ may override individual fields here; environment variables remain authoritative.
+{}

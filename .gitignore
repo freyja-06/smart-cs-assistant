@@ -269,3 +269,6 @@ uploads/
 
 # PostgreSQL data
 postgres_data/
+
+docs/superpowers/plans/
+.superpowers/

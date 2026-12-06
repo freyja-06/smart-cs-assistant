@@ -32,6 +32,9 @@ async function bootstrap() {
     .setVersion('1.0')
     .addTag('auth')
     .addTag('products')
+    .addTag('conversations')
+    .addTag('chat')
+    .addTag('tickets')
     .addTag('health')
     .addBearerAuth()
     .build();

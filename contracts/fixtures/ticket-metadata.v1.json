@@ -1,0 +1,18 @@
+[
+  {"name":"grounded citation", "definition":"citationEvent", "valid":true, "value":{"citations":[{"file_name":"Official.pdf","page_number":3,"doc_type":"faq","section_title":null,"snippet":"Read the manual"}]}},
+  {"name":"missing citation type", "definition":"citationEvent", "valid":false, "value":{"citations":[{"file_name":"Official.pdf","page_number":3}]}},
+  {"name":"invalid citation page", "definition":"citationEvent", "valid":false, "value":{"citations":[{"file_name":"Official.pdf","page_number":0,"doc_type":"faq"}]}},
+  {"name":"compatible safety warning", "definition":"safetyWarningEvent", "valid":true, "value":{"safety_warning":"Disconnect power.\nClose water valve."}},
+  {"name":"wrong safety warning key", "definition":"safetyWarningEvent", "valid":false, "value":{"warning":"Disconnect power."}},
+  {"name":"minimal upstream draft", "definition":"upstreamDraft", "valid":true, "value":{"action":"create_ticket","payload":{"subject":"Washer OE","description":"No drainage"}}},
+  {"name":"complete upstream draft", "definition":"upstreamDraft", "valid":true, "value":{"action":"create_ticket","payload":{"subject":"Washer OE","description":"No drainage","product_model":"T2310VBTN","error_code":"OE","steps_already_tried":"Cleaned filter"}}},
+  {"name":"blank subject", "definition":"upstreamDraft", "valid":false, "value":{"action":"create_ticket","payload":{"subject":"  ","description":"No drainage"}}},
+  {"name":"upstream cannot supply the proposal id", "definition":"upstreamDraft", "valid":false, "value":{"action":"create_ticket","proposal_id":"d42c33ca-3444-44d2-904b-67438868a425","payload":{"subject":"Washer OE","description":"No drainage"}}},
+  {"name":"public proposal", "definition":"publicAction", "valid":true, "value":{"action":"create_ticket","proposal_id":"d42c33ca-3444-44d2-904b-67438868a425","payload":{"subject":"Washer OE","description":"No drainage"}}},
+  {"name":"public proposal requires id", "definition":"publicAction", "valid":false, "value":{"action":"create_ticket","payload":{"subject":"Washer OE","description":"No drainage"}}},
+  {"name":"invalid public id", "definition":"publicAction", "valid":false, "value":{"action":"create_ticket","proposal_id":"fake","payload":{"subject":"Washer OE","description":"No drainage"}}},
+  {"name":"logs forbidden in public payload", "definition":"publicAction", "valid":false, "value":{"action":"create_ticket","proposal_id":"d42c33ca-3444-44d2-904b-67438868a425","payload":{"subject":"Washer OE","description":"No drainage","mcp_tool_logs":[]}}},
+  {"name":"safe internal logs", "definition":"mcpToolLogsEvent", "valid":true, "value":{"logs":[{"tool":"lookup_error_code","status":"ok"},{"tool":"search_user_manuals","status":"no_result"},{"tool":"propose_support_ticket","status":"error"}]}},
+  {"name":"raw argument in log", "definition":"mcpToolLogsEvent", "valid":false, "value":{"logs":[{"tool":"lookup_error_code","status":"ok","arguments":{"error_code":"OE"}}]}},
+  {"name":"unknown tool name in log", "definition":"mcpToolLogsEvent", "valid":false, "value":{"logs":[{"tool":"from-model","status":"error"}]}}
+]

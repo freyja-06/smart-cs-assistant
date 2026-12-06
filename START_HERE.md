@@ -60,6 +60,9 @@ Hoặc dùng Ollama local (không cần API key): set `LLM_PROVIDER=ollama`.
 
 ```bash
 docker-compose up --build
+
+# use when you change .env and wanna disable docker cache env
+docker compose up -d --force-recreate 
 ```
 
 Wait ~2 minutes for all services to start.
@@ -267,42 +270,66 @@ curl http://localhost:3000/api/v1/products \
 
 ## 6. API Contracts giữa các Service (Chuẩn hóa `/api/v1`)
 
-### 6.1. Backend ↔ AI Service (Internal REST)
-```
-POST /api/v1/ingest
-  body: { document_id, chunks: [{ content, metadata }] }
-  response: { status: "success", chunks_indexed: number }
+> **Single Source of Truth:** Toàn bộ đặc tả chi tiết, schema validation, HTTP codes và ví dụ payload của 100% API (Backend, AI Service, 4 MCP Tools) được quy định thống nhất tại:  
+> 👉 **[`API_CONTRACT.md`](./API_CONTRACT.md)** (hoặc bản sao tại [`docs/API_CONTRACT.md`](./docs/API_CONTRACT.md)).
 
-POST /api/v1/chat/stream        (SSE)
-  body: { conversation_id, message, history: [...] }
-  response (SSE events):
-    event: token              data: { content: string }
-    event: citation           data: { file_name, page_number, doc_type }
-    event: suggested_action   data: { action: "create_ticket", payload: {...} }
-    event: done               data: { full_response, safety_warning }
-    event: error              data: { message }
+### 6.1. Backend ↔ AI Service (Internal REST & SSE)
+```
+GET  /health                                         (AI Service health check & pgvector status)
+POST /api/v1/ingest/trigger                          (Backend trigger batch embedding R^768, async 202 Accepted)
+GET  /api/v1/ingest/stream/{document_id}             (Internal SSE: started, progress, completed, error)
+POST /api/v1/chat/stream                             (Internal LangGraph ReAct: message, product_model, history [8-10 msgs])
+     response (SSE events):
+       event: token            data: { content: string }
+       event: citation         data: { citations: [...] }
+       event: safety_warning   data: { safety_warning: string }
+       event: suggested_action data: { action: "create_ticket", payload: {...} }
+       event: done             data: { status: "completed" }
+       event: error            data: { message: string }
 ```
 
 ### 6.2. Frontend ↔ Backend (`http://localhost:3000/api/v1`)
 
 ```
-POST   /api/v1/auth/login                               (snake_case response: access_token, token_type: 'bearer', user)
-POST   /api/v1/auth/register                            (snake_case request: full_name, email, password)
-GET    /api/v1/products                                 (user & admin: danh sách thiết bị)
-GET    /api/v1/products/:id                             (user & admin: chi tiết thiết bị)
-POST   /api/v1/products                                 (admin only: thêm thiết bị)
-PATCH  /api/v1/products/:id                             (admin only: sửa thiết bị)
-DELETE /api/v1/products/:id                             (admin only: xóa thiết bị)
-POST   /api/v1/documents/upload                         (admin only, multipart)
-GET    /api/v1/documents/:id/status                     (admin only, polling progress)
-GET    /api/v1/documents                                (admin only, list + filter theo product)
-POST   /api/v1/chat/stream                              (user tại /chat & admin tại /admin/chat — forward SSE)
-GET    /api/v1/conversations/:id/messages               (user & admin: lịch sử phiên chat)
-POST   /api/v1/tickets/confirm                          (user only: khách xác nhận tạo ticket từ suggested_action)
-GET    /api/v1/tickets                                  (admin: tất cả, user: chỉ của mình)
-PATCH  /api/v1/tickets/:id/status                       (admin only)
-POST   /api/v1/tickets/:id/messages                     (thread reply: admin & user)
-GET    /api/v1/tickets/:id/messages                     (polling cho user & admin xem reply mới)
+-- Auth & Users --
+POST   /api/v1/auth/register                         (Public: full_name, email, password -> 201 Created)
+POST   /api/v1/auth/login                            (Public: email, password -> access_token, user)
+GET    /api/v1/auth/me                               (JwtAuthGuard: user & admin profile)
+
+-- Products --
+GET    /api/v1/products                              (JwtAuthGuard: user & admin danh sách thiết bị)
+GET    /api/v1/products/:id                          (JwtAuthGuard: user & admin chi tiết thiết bị)
+POST   /api/v1/products                              (@Roles('admin'): thêm thiết bị)
+PATCH  /api/v1/products/:id                          (@Roles('admin'): sửa thiết bị)
+DELETE /api/v1/products/:id                          (@Roles('admin'): xóa thiết bị)
+
+-- Documents (Ingestion & Cascade Clean) --
+POST   /api/v1/documents/upload                      (@Roles('admin'), multipart: bóc tách chunk-first, lưu DB thô -> 202 Accepted)
+GET    /api/v1/documents                             (@Roles('admin'): danh sách tài liệu tri thức)
+GET    /api/v1/documents/:id/status                  (@Roles('admin'): polling tiến độ embedding)
+GET    /api/v1/documents/:id/progress-stream         (@Roles('admin'): luồng SSE tiến độ embedding real-time)
+DELETE /api/v1/documents/:id                         (@Roles('admin'): MỚI - cascade xóa sạch document_chunks + fs.unlink file)
+GET    /api/v1/documents/:id/download                (JwtAuthGuard: BACKLOG - viewer file PDF gốc theo trang trích dẫn)
+
+-- Conversations (Multi-turn Context) --
+GET    /api/v1/conversations                         (JwtAuthGuard: danh sách phiên của user ORDER BY updated_at DESC)
+POST   /api/v1/conversations                         (JwtAuthGuard: khởi tạo phiên hội thoại mới)
+GET    /api/v1/conversations/:id/messages            (JwtAuthGuard: lịch sử tin nhắn kèm metadata citations, safety, action)
+PATCH  /api/v1/conversations/:id                     (JwtAuthGuard: đổi tên tiêu đề hội thoại)
+DELETE /api/v1/conversations/:id                     (JwtAuthGuard: xóa phiên hội thoại cascade)
+
+-- Chat (Zero-Buffering SSE Stream) --
+POST   /api/v1/chat/stream                           (JwtAuthGuard: SSE Stream proxy zero-buffering X-Accel-Buffering: no)
+       * Tự tạo conversation nếu rỗng và phát event: conversation_meta
+       * Truy vấn 8-10 tin nhắn gần nhất chuyển sang AI Service
+       * Pipe 5 sự kiện SSE: token, citation, safety_warning, suggested_action, done
+
+-- Tickets & Support --
+POST   /api/v1/tickets/confirm                       (user only: khách bấm xác nhận từ Card UI -> status = 'open')
+GET    /api/v1/tickets                               (user: xem phiếu của mình, admin: xem toàn hệ thống)
+GET    /api/v1/tickets/:id                           (user & admin: chi tiết ticket & thread reply)
+PATCH  /api/v1/tickets/:id/status                    (@Roles('admin'): chuyển open -> in_progress -> closed)
+POST   /api/v1/tickets/:id/messages                  (user & admin: trao đổi tin nhắn trong thread riêng của Ticket)
 ```
 
 ---

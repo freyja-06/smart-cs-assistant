@@ -17,9 +17,13 @@ import { Product } from './product.entity.js';
 import { TicketMessage } from './ticket-message.entity.js';
 
 @Entity('support_tickets')
+@Index('UQ_support_tickets_owner_manual_key', ['userId', 'manualIdempotencyKey'], { unique: true })
 export class SupportTicket {
   @PrimaryGeneratedColumn('uuid')
   id: string;
+
+  @Column({ name: 'ticket_code', type: 'varchar', length: 32, unique: true })
+  ticketCode: string;
 
   @Column({ name: 'conversation_id', type: 'uuid', nullable: true })
   conversationId: string | null;
@@ -37,21 +41,27 @@ export class SupportTicket {
   user: Relation<User>;
 
   @Index()
-  @Column({ name: 'product_id', type: 'uuid' })
-  productId: string;
+  @Column({ name: 'product_id', type: 'uuid', nullable: true })
+  productId: string | null;
 
-  @ManyToOne(() => Product, { nullable: false, onDelete: 'RESTRICT' })
+  @ManyToOne(() => Product, { nullable: true, onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'product_id' })
-  product: Relation<Product>;
+  product: Relation<Product> | null;
+
+  @Column({ name: 'product_model', type: 'varchar', length: 100, nullable: true })
+  productModel: string | null;
 
   @Column({ name: 'error_code', type: 'varchar', nullable: true })
   errorCode: string | null;
 
+  @Column({ name: 'subject', type: 'varchar', length: 255 })
+  subject: string;
+
   @Column({ name: 'issue_description', type: 'text' })
   issueDescription: string;
 
-  @Column({ name: 'steps_already_tried', type: 'text' })
-  stepsAlreadyTried: string;
+  @Column({ name: 'mcp_tool_logs', type: 'jsonb', default: () => "'[]'::jsonb" })
+  mcpToolLogs: Array<{ tool: string; status: string }>;
 
   @Column({
     type: 'enum',
@@ -59,6 +69,12 @@ export class SupportTicket {
     default: TicketStatus.OPEN,
   })
   status: TicketStatus;
+
+  @Column({ name: 'manual_idempotency_key', type: 'varchar', nullable: true })
+  manualIdempotencyKey: string | null;
+
+  @Column({ name: 'manual_payload_hash', type: 'varchar', nullable: true })
+  manualPayloadHash: string | null;
 
   @Column({ name: 'created_by_ai', type: 'boolean', default: false })
   createdByAi: boolean;

@@ -15,11 +15,13 @@ from contextlib import asynccontextmanager
 from app.api.router import api_router
 from app.config import get_settings
 from app.core.database import init_pgvector_and_tables
-from app.core.dependencies import get_embedding_service
+from app.core.dependencies import get_document_catalog_cache, get_embedding_service
 from app.core.exceptions import (
     EmbeddingProviderError,
+    LLMProviderError,
     embedding_provider_error_handler,
     general_exception_handler,
+    llm_provider_error_handler,
     timeout_handler,
 )
 from app.core.middleware import RequestLoggingMiddleware
@@ -40,6 +42,9 @@ async def lifespan(app: FastAPI):
     setup_logging(settings.log_level)
     app.state.debug = settings.debug
     await init_pgvector_and_tables()
+
+    catalog_cache = get_document_catalog_cache()
+    await catalog_cache.synchronize_from_backend(settings)
 
     # Pre-warming LLM and Embedding service
     warmup_llm(settings)
@@ -93,6 +98,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Server-Timing", "X-Request-ID"],
 )
 app.add_middleware(RequestLoggingMiddleware)
 
@@ -100,6 +106,7 @@ app.add_middleware(RequestLoggingMiddleware)
 # ── Exception Handlers ──────────────────────────────────────────────────
 
 app.add_exception_handler(AsyncTimeoutError, timeout_handler)
+app.add_exception_handler(LLMProviderError, llm_provider_error_handler)
 app.add_exception_handler(EmbeddingProviderError, embedding_provider_error_handler)
 app.add_exception_handler(Exception, general_exception_handler)
 

@@ -12,12 +12,18 @@ from app.core.dependencies import get_embedding_service
 from app.core.exceptions import EmbeddingProviderError
 from app.models.document_chunk import DocumentChunk
 from app.services.base import BaseEmbeddingService
-from sqlalchemy import select, text
+from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_INGEST_BATCH_SIZE = 32
+
+
+class DocumentDeletedError(Exception):
+    """Ném ra khi tài liệu bị xóa khỏi knowledge_documents trong lúc đang ingest."""
+
+    pass
 
 
 class IngestionProgressBroadcaster:
@@ -167,6 +173,39 @@ async def _embed_batch(
     )
 
 
+async def _ensure_document_still_exists(
+    db: AsyncSession,
+    doc_str: str,
+) -> None:
+    """
+    Kiểm tra tài liệu còn tồn tại trong knowledge_documents hay đã bị xóa.
+    - Nếu bảng knowledge_documents không tồn tại (trong unit test / isolated dev): bỏ qua.
+    - Nếu bảng tồn tại nhưng record không tìm thấy (res.scalar() is None): đã bị xóa.
+    Dựa trên ON DELETE CASCADE ở cấp database: việc xóa document đã tự động cascade
+    xóa các chunks liên quan trong database. Luồng worker chỉ cần abort với DocumentDeletedError.
+    """
+    try:
+        # Isolate the optional-table probe so UndefinedTableError does not abort
+        # the caller's transaction when running without knowledge_documents.
+        async with db.begin_nested():
+            check_stmt = text(
+                "SELECT 1 FROM knowledge_documents WHERE id = :doc_id LIMIT 1"
+            )
+            res = await db.execute(check_stmt, {"doc_id": doc_str})
+            if res.scalar() is None:
+                raise DocumentDeletedError(
+                    f"Document {doc_str} was deleted during ingestion. Aborting."
+                )
+    except DocumentDeletedError:
+        raise
+    except Exception as exc:
+        # Nếu lỗi là do bảng knowledge_documents không tồn tại (UndefinedTableError), cho phép chạy tiếp
+        err_msg = str(exc).lower()
+        if "does not exist" in err_msg or "undefinedtable" in err_msg:
+            return
+        raise
+
+
 async def _ingest_pending_chunks(
     db: AsyncSession,
     embedding_service: BaseEmbeddingService,
@@ -217,6 +256,8 @@ async def _ingest_pending_chunks(
 
     processed_chunks = 0
     for batch_idx, start in enumerate(range(0, total_pending, batch_size)):
+        await _ensure_document_still_exists(db, doc_str)
+
         batch_rows = pending_rows[start : start + batch_size]
         batch_texts = [row.content for row in batch_rows]
         validated_vectors = await _embed_batch(
@@ -311,6 +352,13 @@ async def _ingest_direct_chunks(
             expected_dim=FIXED_EMBEDDING_DIMENSION,
         )
         all_embeddings.extend(validated_vectors)
+
+    # Trước khi nạp mới hoặc re-ingest cho document_id, xóa sạch các chunk cũ/lỗi
+    # để chống trùng lặp dữ liệu vector và Full-Text Search.
+    if doc_uuid is not None:
+        await db.execute(
+            delete(DocumentChunk).where(DocumentChunk.document_id == doc_uuid)
+        )
 
     records = [
         DocumentChunk(
@@ -412,6 +460,22 @@ async def run_background_ingestion_job(
                 await db.commit()
             except Exception:
                 await db.rollback()
+        except DocumentDeletedError as exc:
+            await db.rollback()
+            logger.warning(
+                "Ingestion aborted because document was deleted: %s",
+                exc,
+            )
+            broadcaster.publish(
+                doc_str,
+                "error",
+                {
+                    "document_id": doc_str,
+                    "status": "failed",
+                    "error": str(exc),
+                    "progress": 0,
+                },
+            )
         except Exception as exc:
             await db.rollback()
             err_msg = str(exc)[:500]

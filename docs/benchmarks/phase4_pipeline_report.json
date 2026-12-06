@@ -1,0 +1,307 @@
+{
+  "dataset": "C:\\Users\\Nguye\\Documents\\smart-cs-assistant\\ai-service\\tests\\eval\\golden_dataset.jsonl",
+  "cases": 80,
+  "duration_seconds": 28.07,
+  "metrics": {
+    "intent_accuracy": 0.85,
+    "model_accuracy": 0.9375,
+    "error_accuracy": 1.0,
+    "recall_at_5": 0.9091,
+    "mrr_at_5": 0.8485,
+    "ndcg_at_5": 0.8644,
+    "false_sufficient_rate": 0.0,
+    "brand_cross_contamination_rate": 0.0,
+    "retrieval_error_rate": 0.0,
+    "cases": 80,
+    "retrieval_cases": 33,
+    "fake_error_cases": 10
+  },
+  "ttft": {
+    "ttft_template_ms": 8.94,
+    "ttft_happy_path_ms": 31.07,
+    "internal_template_render_ms": 0.001
+  },
+  "kpi": {
+    "ttft_template_under_100ms": true,
+    "ttft_happy_path_under_2500ms": true,
+    "internal_template_under_50ms": true,
+    "zero_brand_cross_contamination": true,
+    "zero_false_sufficient_on_fake_error_codes": true
+  },
+  "regression_lock": {
+    "baseline": "C:\\Users\\Nguye\\Documents\\smart-cs-assistant\\docs\\benchmarks\\phase4_pipeline_baseline.json",
+    "passed": true,
+    "regressions": {}
+  },
+  "grid_search": {
+    "grid": {
+      "rrf_fts_weight": [
+        0.6,
+        0.8,
+        1.0,
+        1.2
+      ],
+      "rrf_k": [
+        30,
+        45,
+        60
+      ]
+    },
+    "results": [
+      {
+        "rrf_fts_weight": 0.6,
+        "rrf_k": 30,
+        "metrics": {
+          "intent_accuracy": 0.85,
+          "model_accuracy": 0.9375,
+          "error_accuracy": 1.0,
+          "recall_at_5": 0.9091,
+          "mrr_at_5": 0.8485,
+          "ndcg_at_5": 0.8644,
+          "false_sufficient_rate": 0.0,
+          "brand_cross_contamination_rate": 0.0,
+          "retrieval_error_rate": 0.0,
+          "cases": 80,
+          "retrieval_cases": 33,
+          "fake_error_cases": 10
+        }
+      },
+      {
+        "rrf_fts_weight": 0.6,
+        "rrf_k": 45,
+        "metrics": {
+          "intent_accuracy": 0.85,
+          "model_accuracy": 0.9375,
+          "error_accuracy": 1.0,
+          "recall_at_5": 0.9091,
+          "mrr_at_5": 0.8485,
+          "ndcg_at_5": 0.8644,
+          "false_sufficient_rate": 0.0,
+          "brand_cross_contamination_rate": 0.0,
+          "retrieval_error_rate": 0.0,
+          "cases": 80,
+          "retrieval_cases": 33,
+          "fake_error_cases": 10
+        }
+      },
+      {
+        "rrf_fts_weight": 0.6,
+        "rrf_k": 60,
+        "metrics": {
+          "intent_accuracy": 0.85,
+          "model_accuracy": 0.9375,
+          "error_accuracy": 1.0,
+          "recall_at_5": 0.9091,
+          "mrr_at_5": 0.8485,
+          "ndcg_at_5": 0.8644,
+          "false_sufficient_rate": 0.0,
+          "brand_cross_contamination_rate": 0.0,
+          "retrieval_error_rate": 0.0,
+          "cases": 80,
+          "retrieval_cases": 33,
+          "fake_error_cases": 10
+        }
+      },
+      {
+        "rrf_fts_weight": 0.8,
+        "rrf_k": 30,
+        "metrics": {
+          "intent_accuracy": 0.85,
+          "model_accuracy": 0.9375,
+          "error_accuracy": 1.0,
+          "recall_at_5": 0.9091,
+          "mrr_at_5": 0.8485,
+          "ndcg_at_5": 0.8644,
+          "false_sufficient_rate": 0.0,
+          "brand_cross_contamination_rate": 0.0,
+          "retrieval_error_rate": 0.0,
+          "cases": 80,
+          "retrieval_cases": 33,
+          "fake_error_cases": 10
+        }
+      },
+      {
+        "rrf_fts_weight": 0.8,
+        "rrf_k": 45,
+        "metrics": {
+          "intent_accuracy": 0.85,
+          "model_accuracy": 0.9375,
+          "error_accuracy": 1.0,
+          "recall_at_5": 0.9091,
+          "mrr_at_5": 0.8485,
+          "ndcg_at_5": 0.8644,
+          "false_sufficient_rate": 0.0,
+          "brand_cross_contamination_rate": 0.0,
+          "retrieval_error_rate": 0.0,
+          "cases": 80,
+          "retrieval_cases": 33,
+          "fake_error_cases": 10
+        }
+      },
+      {
+        "rrf_fts_weight": 0.8,
+        "rrf_k": 60,
+        "metrics": {
+          "intent_accuracy": 0.85,
+          "model_accuracy": 0.9375,
+          "error_accuracy": 1.0,
+          "recall_at_5": 0.9091,
+          "mrr_at_5": 0.8485,
+          "ndcg_at_5": 0.8644,
+          "false_sufficient_rate": 0.0,
+          "brand_cross_contamination_rate": 0.0,
+          "retrieval_error_rate": 0.0,
+          "cases": 80,
+          "retrieval_cases": 33,
+          "fake_error_cases": 10
+        }
+      },
+      {
+        "rrf_fts_weight": 1.0,
+        "rrf_k": 30,
+        "metrics": {
+          "intent_accuracy": 0.85,
+          "model_accuracy": 0.9375,
+          "error_accuracy": 1.0,
+          "recall_at_5": 0.9091,
+          "mrr_at_5": 0.8485,
+          "ndcg_at_5": 0.8644,
+          "false_sufficient_rate": 0.0,
+          "brand_cross_contamination_rate": 0.0,
+          "retrieval_error_rate": 0.0,
+          "cases": 80,
+          "retrieval_cases": 33,
+          "fake_error_cases": 10
+        }
+      },
+      {
+        "rrf_fts_weight": 1.0,
+        "rrf_k": 45,
+        "metrics": {
+          "intent_accuracy": 0.85,
+          "model_accuracy": 0.9375,
+          "error_accuracy": 1.0,
+          "recall_at_5": 0.9091,
+          "mrr_at_5": 0.8485,
+          "ndcg_at_5": 0.8644,
+          "false_sufficient_rate": 0.0,
+          "brand_cross_contamination_rate": 0.0,
+          "retrieval_error_rate": 0.0,
+          "cases": 80,
+          "retrieval_cases": 33,
+          "fake_error_cases": 10
+        }
+      },
+      {
+        "rrf_fts_weight": 1.0,
+        "rrf_k": 60,
+        "metrics": {
+          "intent_accuracy": 0.85,
+          "model_accuracy": 0.9375,
+          "error_accuracy": 1.0,
+          "recall_at_5": 0.9091,
+          "mrr_at_5": 0.8485,
+          "ndcg_at_5": 0.8644,
+          "false_sufficient_rate": 0.0,
+          "brand_cross_contamination_rate": 0.0,
+          "retrieval_error_rate": 0.0,
+          "cases": 80,
+          "retrieval_cases": 33,
+          "fake_error_cases": 10
+        }
+      },
+      {
+        "rrf_fts_weight": 1.2,
+        "rrf_k": 30,
+        "metrics": {
+          "intent_accuracy": 0.85,
+          "model_accuracy": 0.9375,
+          "error_accuracy": 1.0,
+          "recall_at_5": 0.9091,
+          "mrr_at_5": 0.8485,
+          "ndcg_at_5": 0.8644,
+          "false_sufficient_rate": 0.0,
+          "brand_cross_contamination_rate": 0.0,
+          "retrieval_error_rate": 0.0,
+          "cases": 80,
+          "retrieval_cases": 33,
+          "fake_error_cases": 10
+        }
+      },
+      {
+        "rrf_fts_weight": 1.2,
+        "rrf_k": 45,
+        "metrics": {
+          "intent_accuracy": 0.85,
+          "model_accuracy": 0.9375,
+          "error_accuracy": 1.0,
+          "recall_at_5": 0.9091,
+          "mrr_at_5": 0.8485,
+          "ndcg_at_5": 0.8644,
+          "false_sufficient_rate": 0.0,
+          "brand_cross_contamination_rate": 0.0,
+          "retrieval_error_rate": 0.0,
+          "cases": 80,
+          "retrieval_cases": 33,
+          "fake_error_cases": 10
+        }
+      },
+      {
+        "rrf_fts_weight": 1.2,
+        "rrf_k": 60,
+        "metrics": {
+          "intent_accuracy": 0.85,
+          "model_accuracy": 0.9375,
+          "error_accuracy": 1.0,
+          "recall_at_5": 0.9091,
+          "mrr_at_5": 0.8485,
+          "ndcg_at_5": 0.8644,
+          "false_sufficient_rate": 0.0,
+          "brand_cross_contamination_rate": 0.0,
+          "retrieval_error_rate": 0.0,
+          "cases": 80,
+          "retrieval_cases": 33,
+          "fake_error_cases": 10
+        }
+      }
+    ],
+    "best": {
+      "rrf_fts_weight": 0.8,
+      "rrf_k": 60,
+      "metrics": {
+        "intent_accuracy": 0.85,
+        "model_accuracy": 0.9375,
+        "error_accuracy": 1.0,
+        "recall_at_5": 0.9091,
+        "mrr_at_5": 0.8485,
+        "ndcg_at_5": 0.8644,
+        "false_sufficient_rate": 0.0,
+        "brand_cross_contamination_rate": 0.0,
+        "retrieval_error_rate": 0.0,
+        "cases": 80,
+        "retrieval_cases": 33,
+        "fake_error_cases": 10
+      }
+    },
+    "selection": "retained_base_on_tie",
+    "regression_against_base": {
+      "passed": true,
+      "base_score": [
+        0.9091,
+        0.8644,
+        0.8485,
+        0.85,
+        -0.0,
+        -0.0
+      ],
+      "best_score": [
+        0.9091,
+        0.8644,
+        0.8485,
+        0.85,
+        -0.0,
+        -0.0
+      ]
+    }
+  }
+}

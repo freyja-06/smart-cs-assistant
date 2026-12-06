@@ -153,6 +153,7 @@ CREATE TABLE public.chat_conversations (
     id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
     user_id uuid NOT NULL,
     product_id uuid,
+    title character varying(255) DEFAULT 'Cuộc trò chuyện mới'::character varying NOT NULL,
     status public.chat_conversations_status_enum DEFAULT 'active'::public.chat_conversations_status_enum NOT NULL,
     created_at timestamp without time zone DEFAULT now() NOT NULL,
     updated_at timestamp without time zone DEFAULT now() NOT NULL
@@ -170,7 +171,28 @@ CREATE TABLE public.chat_messages (
     content text NOT NULL,
     citations jsonb DEFAULT '[]'::jsonb NOT NULL,
     safety_warning text,
+    suggested_action jsonb,
+    mcp_tool_logs jsonb DEFAULT '[]'::jsonb NOT NULL,
     created_at timestamp without time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: ticket_confirmations; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ticket_confirmations (
+    confirmation_id uuid DEFAULT gen_random_uuid() NOT NULL,
+    proposal_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    conversation_id uuid,
+    payload jsonb NOT NULL,
+    payload_hash character varying(64) NOT NULL,
+    status character varying(32) DEFAULT 'pending'::character varying NOT NULL,
+    ticket_id uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT uq_ticket_confirmations_proposal_id UNIQUE (proposal_id)
 );
 
 
@@ -230,17 +252,29 @@ CREATE TABLE public.products (
 
 CREATE TABLE public.support_tickets (
     id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
+    ticket_code character varying(32) NOT NULL,
     conversation_id uuid,
     user_id uuid NOT NULL,
-    product_id uuid NOT NULL,
+    product_id uuid,
+    product_model character varying(100),
     error_code character varying,
+    subject character varying(255) NOT NULL,
     issue_description text NOT NULL,
-    steps_already_tried text NOT NULL,
+    mcp_tool_logs jsonb DEFAULT '[]'::jsonb NOT NULL,
+    manual_idempotency_key character varying,
+    manual_payload_hash character varying,
     status public.support_tickets_status_enum DEFAULT 'open'::public.support_tickets_status_enum NOT NULL,
     created_by_ai boolean DEFAULT false NOT NULL,
     created_at timestamp without time zone DEFAULT now() NOT NULL,
     updated_at timestamp without time zone DEFAULT now() NOT NULL
 );
+
+
+--
+-- Name: UQ_support_tickets_owner_manual_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX "UQ_support_tickets_owner_manual_key" ON public.support_tickets USING btree (user_id, manual_idempotency_key);
 
 
 --
@@ -349,6 +383,14 @@ ALTER TABLE ONLY public.users
 
 ALTER TABLE ONLY public.products
     ADD CONSTRAINT "UQ_f6d365282757a32c0d682e56fd2" UNIQUE (model_code);
+
+
+--
+-- Name: support_tickets UQ_support_tickets_ticket_code; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.support_tickets
+    ADD CONSTRAINT "UQ_support_tickets_ticket_code" UNIQUE (ticket_code);
 
 
 --

@@ -1,8 +1,10 @@
+import TicketConfirmation from './chat/TicketConfirmation';
 import { useEffect, useRef, useState, useId } from 'react';
 import { AlertTriangle, FileText, Ticket, X } from 'lucide-react';
-import type { ChatMessage } from '../types/chat';
+import type { ChatViewMessage } from '../types/chat';
+import { normalizeSuggestedAction } from '../services/chat';
 
-type Citation = NonNullable<ChatMessage['citations']>[number];
+type Citation = NonNullable<ChatViewMessage['citations']>[number];
 function SourceDialog({ citation, onClose }: { citation: Citation; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
@@ -20,23 +22,27 @@ function SourceDialog({ citation, onClose }: { citation: Citation; onClose: () =
     <button className="secondary-button" type="button" onClick={onClose}>Đóng</button>
   </dialog>;
 }
-export default function ChatExtras({ message, demo = false }: { message: ChatMessage; demo?: boolean }) {
+export default function ChatExtras({ message, demo = false, busy = false }: { message: ChatViewMessage; demo?: boolean; busy?: boolean }) {
   const [source, setSource] = useState<Citation | null>(null);
   const [decision, setDecision] = useState<'idle' | 'confirmed' | 'dismissed'>('idle');
-  const suggestion = message.suggested_action;
+  const suggestion = normalizeSuggestedAction(message.suggested_action);
   if (message.role !== 'assistant') return null;
   return <div className="chat-extras">
     {message.safety_warning && <aside className="chat-safety" role="note" aria-label="Cảnh báo an toàn"><AlertTriangle size={23} aria-hidden="true" /><div><strong>Cảnh báo an toàn</strong><p>{message.safety_warning}</p></div></aside>}
     {!!message.citations?.length && <section className="chat-citations" aria-label="Nguồn tham khảo">
       <p>{demo ? 'Nguồn mẫu để thử giao diện · Chưa được đối chiếu tài liệu thật' : 'Nguồn tham khảo'}</p>
-      <div>{message.citations.map((citation, index) => <button type="button" className="chat-citation-pill" key={index} onClick={() => setSource(citation)}><FileText size={16} aria-hidden="true" /><span>{citation.file_name} · Trang {citation.page_number}</span></button>)}</div>
+      <div>{message.citations.map((citation, index) => <button type="button" className="chat-citation-pill" key={index} onClick={() => {
+        // TODO: Mở modal xem trước PDF tại trang trích dẫn khi có API cung cấp file.
+        setSource(citation);
+      }}><FileText size={16} aria-hidden="true" /><span>{citation.file_name} · Trang {citation.page_number}</span></button>)}</div>
     </section>}
-    {suggestion?.action === 'create_ticket' && <section className="chat-ticket-card" aria-label="Đề xuất tạo phiếu hỗ trợ">
+    {suggestion?.action === 'create_ticket' && !demo && <TicketConfirmation key={message.id} suggestion={suggestion} disabled={busy || message.status !== 'complete'} />}
+    {suggestion?.action === 'create_ticket' && demo && <section className="chat-ticket-card" aria-label="Đề xuất tạo phiếu hỗ trợ">
       <header><Ticket size={22} aria-hidden="true" /><h3>Đề xuất hỗ trợ kỹ thuật</h3></header>
       <p>Kiểm tra thông tin trước khi xác nhận tạo phiếu.</p>
       <dl><div><dt>Model thiết bị</dt><dd>{suggestion.payload.product_model || 'Chưa cung cấp'}</dd></div>
         {suggestion.payload.error_code && <div><dt>Mã lỗi</dt><dd>{suggestion.payload.error_code}</dd></div>}
-        <div><dt>Vấn đề</dt><dd>{suggestion.payload.issue_description}</dd></div>
+        <div><dt>Vấn đề</dt><dd>{suggestion.payload.description}</dd></div>
         {suggestion.payload.steps_already_tried && <div><dt>Đã thử</dt><dd>{suggestion.payload.steps_already_tried}</dd></div>}
       </dl>
       {decision === 'idle' ? <><p className="message-note">{demo ? 'Xác nhận trong demo chỉ mô phỏng thao tác, chưa tạo phiếu thật.' : 'Chức năng gửi phiếu đang chờ kết nối API.'}</p><div className="chat-ticket-actions"><button type="button" className="primary-button" disabled={!demo} onClick={() => setDecision('confirmed')}>Xác nhận tạo phiếu{demo ? ' (demo)' : ''}</button><button type="button" className="secondary-button" onClick={() => setDecision('dismissed')}>Để sau</button></div></> :

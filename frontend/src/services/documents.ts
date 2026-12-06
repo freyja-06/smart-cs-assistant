@@ -21,6 +21,15 @@ const demoDocuments = MOCK_DOCUMENTS.map(document => ({ ...document }));
 export interface DocumentFilters { productId?: string; docType?: DocType }
 export type DocumentProcessingStatus = Pick<KnowledgeDocument, 'id' | 'status' | 'progress' | 'errorMessage'>;
 export const documentsApi = {
+  deleteDocument: async (id: string): Promise<void> => {
+    if (MOCK_DOCUMENTS_ENABLED) {
+      const index = demoDocuments.findIndex(document => document.id === id);
+      if (index === -1) throw new Error('Tài liệu không tồn tại.');
+      demoDocuments.splice(index, 1);
+      return;
+    }
+    await api.delete('/documents/' + encodeURIComponent(id));
+  },
   getAll: async (filters: DocumentFilters = {}, { signal }: { signal?: AbortSignal } = {}): Promise<{ data: KnowledgeDocument[]; total: number }> => {
     if (MOCK_DOCUMENTS_ENABLED) {
       const data = demoDocuments.filter(doc => (!filters.productId || doc.productId === filters.productId) && (!filters.docType || doc.docType === filters.docType));
@@ -60,7 +69,9 @@ export const documentsApi = {
     id: string,
     onProgress: (event: IngestionProgressEvent) => void,
     onError?: (err: Error) => void,
+    pollingFallback = true,
   ): (() => void) => {
+    if (!pollingFallback && (MOCK_DOCUMENTS_ENABLED || typeof window === 'undefined' || typeof EventSource === 'undefined')) return () => {};
     if (MOCK_DOCUMENTS_ENABLED || typeof window === 'undefined' || typeof EventSource === 'undefined') {
       let cancelled = false;
       const interval = setInterval(async () => {
@@ -93,7 +104,7 @@ export const documentsApi = {
     const abortController = new AbortController();
 
     const startPollingFallback = (reason?: unknown) => {
-      if (cancelled || fallbackInterval) return;
+      if (cancelled || fallbackInterval || !pollingFallback) return;
       fallbackInterval = setInterval(async () => {
         try {
           const status = await documentsApi.getStatus(id);
@@ -144,7 +155,7 @@ export const documentsApi = {
 
         while (!cancelled) {
           const { value, done } = await reader.read();
-          if (done) break;
+          if (done) { startPollingFallback(); break; }
 
           buffer += decoder.decode(value, { stream: true });
           const lines = buffer.split(/\r?\n/);
@@ -158,7 +169,15 @@ export const documentsApi = {
 
             try {
               const parsed = JSON.parse(jsonText);
-              const data: IngestionProgressEvent = parsed.data || parsed;
+              const raw = parsed.data || parsed;
+              const data: IngestionProgressEvent = {
+                ...raw,
+                documentId: raw.documentId ?? raw.document_id ?? id,
+                errorMessage: raw.errorMessage ?? raw.error ?? null,
+              };
+              if (cancelled || data.documentId !== id ||
+                !['pending', 'processing', 'completed', 'failed'].includes(data.status) ||
+                typeof data.progress !== 'number' || !Number.isFinite(data.progress)) continue;
               onProgress(data);
               if (data.status === 'completed' || data.status === 'failed') {
                 abortController.abort();

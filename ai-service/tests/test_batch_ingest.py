@@ -39,6 +39,7 @@ def _make_sample_chunk(idx: int) -> dict:
 async def test_ingest_splits_chunks_into_mini_batches_of_32():
     """70 chunks với batch_size=32 phải được chia thành 3 lần gọi embed(): 32, 32, và 6."""
     mock_db = MagicMock()
+    mock_db.execute = AsyncMock()
     mock_db.commit = AsyncMock()
 
     call_sizes: list[int] = []
@@ -81,6 +82,7 @@ async def test_ingest_splits_chunks_into_mini_batches_of_32():
 async def test_ingest_preserves_all_6_metadata_fields_and_document_id():
     """Đảm bảo từng bản ghi DocumentChunk giữ nguyên document_id, chunk_index, content, vector 768d và 6 trường metadata."""
     mock_db = MagicMock()
+    mock_db.execute = AsyncMock()
     mock_db.commit = AsyncMock()
 
     mock_embedding_svc = AsyncMock()
@@ -260,3 +262,35 @@ async def test_ingest_api_returns_502_error_response_on_vector_count_mismatch(cl
         mock_db.add_all.assert_not_called()
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.mark.anyio
+async def test_ingest_cleans_old_chunks_on_reingest():
+    """Trước khi nạp mới hoặc re-ingest, phải xóa sạch chunk cũ của document_id để tránh trùng lặp."""
+    mock_db = MagicMock()
+    mock_db.execute = AsyncMock()
+    mock_db.commit = AsyncMock()
+
+    mock_embedding_svc = AsyncMock()
+    mock_embedding_svc.embed.return_value = {
+        "embedding": [[0.5] * 768],
+        "model": "test-model",
+        "dimensions": 768,
+        "usage": None,
+        "latency_ms": 1.0,
+    }
+
+    doc_uuid = uuid.uuid4()
+    chunks = [_make_sample_chunk(0)]
+
+    count = await ingest_document_chunks(
+        db=mock_db,
+        embedding_service=mock_embedding_svc,
+        document_id=str(doc_uuid),
+        chunks=chunks,
+    )
+
+    assert count == 1
+    mock_db.execute.assert_awaited_once()
+    mock_db.add_all.assert_called_once()
+    mock_db.commit.assert_awaited_once()

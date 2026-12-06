@@ -5,18 +5,29 @@ Request schemas — validated by FastAPI before reaching any endpoint.
 import uuid
 from typing import Any
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class ChatRequest(BaseModel):
     """Body for POST /chat and POST /chat/stream."""
 
-    message: str = Field(
-        ...,
+    message: str | None = Field(
+        default=None,
         min_length=1,
         max_length=10_000,
         description="User message to send to AI",
         examples=["Explain what FastAPI is"],
+    )
+    query: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=10_000,
+        description="Alias for message, user query to send to AI",
+        examples=["Explain what FastAPI is"],
+    )
+    history: list[dict[str, Any]] = Field(
+        default_factory=list,
+        description="Optional list of past messages in the conversation",
     )
     conversation_id: str | None = Field(
         default=None,
@@ -40,6 +51,20 @@ class ChatRequest(BaseModel):
         le=2.0,
         description="Override the default temperature",
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def reconcile_message_and_query(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            msg = data.get("message")
+            qry = data.get("query")
+            if not msg and qry:
+                data["message"] = qry
+            elif not qry and msg:
+                data["query"] = msg
+            elif not msg and not qry:
+                raise ValueError("Either 'message' or 'query' must be provided.")
+        return data
 
 
 class EmbeddingRequest(BaseModel):

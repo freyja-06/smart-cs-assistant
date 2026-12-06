@@ -1,0 +1,97 @@
+# Standalone integration stack; no host ports, host credentials, or persistent database.
+x-test-db: &test-db postgresql://postgres:ticket-test@postgres:5432/ticket_test
+x-dispatch-secret: &dispatch-secret ticket-fixture-dispatch-only-24115e46
+x-callback-secret: &callback-secret ticket-fixture-callback-only-33472df1
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: ticket_test
+      POSTGRES_PASSWORD: ticket-test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres, -d, ticket_test]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  model:
+    image: python:3.12-slim
+    command: [python, /fixture/model.py]
+    volumes:
+      - ./tests/ticket-e2e/model.py:/fixture/model.py:ro
+
+  ai-service:
+    build:
+      context: .
+      dockerfile: ai-service/Dockerfile
+    environment:
+      DATABASE_URL: *test-db
+      LLM_PROVIDER: other
+      OTHER_BASE_URL: http://model:8000/v1
+      OTHER_MODEL: ticket-fixture
+      OTHER_API_KEY: test-fixture-not-a-credential
+      TICKET_DISPATCH_SECRET: *dispatch-secret
+      TICKET_CALLBACK_SECRET: *callback-secret
+      BACKEND_INTERNAL_URL: http://backend:3000
+    volumes:
+      - ./tests/ticket-e2e/smoke.py:/fixture/smoke.py:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      model:
+        condition: service_started
+    healthcheck:
+      test: [CMD, python, -c, "import requests; requests.get('http://127.0.0.1:8000/health').raise_for_status()"]
+      interval: 2s
+      timeout: 4s
+      retries: 40
+
+  backend:
+    build: ./backend
+    environment:
+      NODE_ENV: test
+      DATABASE_URL: *test-db
+      JWT_SECRET: ticket-fixture-jwt-only-765e67ab
+      AI_SERVICE_URL: http://ai-service:8000
+      TICKET_DISPATCH_SECRET: *dispatch-secret
+      TICKET_CALLBACK_SECRET: *callback-secret
+    depends_on:
+      ai-service:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 2s
+      timeout: 3s
+      retries: 40
+
+  frontend:
+    build: ./frontend
+    environment:
+      VITE_API_URL: /api/v1
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:5173/').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  gateway:
+    image: nginx:alpine
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1/api/v1/health]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+networks:
+  default:
+    internal: true

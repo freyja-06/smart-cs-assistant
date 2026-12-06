@@ -1,17 +1,5 @@
-"""Internal MCP registry API; importing does not start any server."""
+"""Internal ticket execution API; legacy MCP search registry removed in Phase 0."""
 
-from app.mcp.server import (
-    MCP_TOOLS_REGISTRY,
-    MCPToolSpec,
-    call_mcp_tool,
-    get_mcp_tool_schemas,
-    list_mcp_tool_names,
-)
+from app.mcp.server import call_ticket_execution_tool
 
-__all__ = [
-    "MCPToolSpec",
-    "MCP_TOOLS_REGISTRY",
-    "list_mcp_tool_names",
-    "get_mcp_tool_schemas",
-    "call_mcp_tool",
-]
+__all__ = ["call_ticket_execution_tool"]

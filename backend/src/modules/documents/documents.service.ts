@@ -2,13 +2,15 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ConflictException,
   Logger,
   OnApplicationBootstrap,
   MessageEvent,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
-import { FindOptionsWhere, In, Repository } from 'typeorm';
+import { FindOptionsWhere, In, IsNull, Repository } from 'typeorm';
 import { Observable } from 'rxjs';
 import * as fs from 'node:fs';
 import { KnowledgeDocument } from '../../entities/knowledge-document.entity.js';
@@ -24,11 +26,20 @@ import {
 import type { JwtUser } from '../auth/auth.types.js';
 import { DocumentParserService } from './document-parser.service.js';
 import { ChunkingService } from './chunking.service.js';
+import { parseSseStream } from '../../common/sse.js';
+import { DocumentCatalogRefreshService } from './catalog/document-catalog-refresh.service.js';
 
 export const INTERRUPTED_BY_RESTART_MESSAGE =
   'Processing was interrupted by a server restart. Please upload the file again.';
 
 const RAW_CHUNK_SAVE_BATCH_SIZE = 100;
+
+class ProgressStreamDisconnectedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ProgressStreamDisconnectedError';
+  }
+}
 
 @Injectable()
 export class DocumentsService implements OnApplicationBootstrap {
@@ -44,6 +55,8 @@ export class DocumentsService implements OnApplicationBootstrap {
     private readonly documentParserService: DocumentParserService,
     private readonly chunkingService: ChunkingService,
     private readonly configService: ConfigService,
+    @Optional()
+    private readonly catalogRefreshService?: DocumentCatalogRefreshService,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -67,6 +80,23 @@ export class DocumentsService implements OnApplicationBootstrap {
         `Failed to mark interrupted documents as FAILED on startup: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
+
+    try {
+      await this.documentChunkRepository
+        .createQueryBuilder()
+        .delete()
+        .where(
+          'document_id IN (SELECT id FROM knowledge_documents WHERE status = :status)',
+          { status: DocumentStatus.FAILED },
+        )
+        .execute();
+    } catch (error) {
+      this.logger.error(
+        `Failed to clean up chunks of FAILED documents on startup: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+
+    this.requestCatalogRefresh('backend-startup-reconciliation');
   }
 
   async upload(
@@ -230,18 +260,73 @@ export class DocumentsService implements OnApplicationBootstrap {
       const errorMessage = rawMessage.slice(0, 500);
 
       if (document) {
+        if (error instanceof ProgressStreamDisconnectedError) {
+          this.logger.warn(
+            `AI service progress stream disconnected for ${document.id}; preserving processing state and chunks: ${error.message}`,
+          );
+          return;
+        }
+
         try {
           document.status = DocumentStatus.FAILED;
           document.errorMessage = errorMessage;
           await this.documentRepository.save({ ...document });
+          this.requestCatalogRefresh('ingestion-failed');
         } catch (saveError) {
           this.logger.error(
             `Failed to save document error state for ${id}: ${saveError instanceof Error ? saveError.message : String(saveError)}`,
           );
         }
+
+        try {
+          await this.documentChunkRepository.delete({ documentId: document.id });
+        } catch (chunkError) {
+          this.logger.error(
+            `Failed to clean up chunks for failed document ${document.id}: ${chunkError instanceof Error ? chunkError.message : String(chunkError)}`,
+          );
+        }
       } else {
         this.logger.error(`Error processing document ${id}: ${errorMessage}`);
       }
+    }
+  }
+
+  /**
+   * Quyết định trạng thái hoàn tất từ database:
+   * Nếu có chunk và tất cả đã có embedding -> COMPLETED.
+   * Ngược lại -> throw Error(reason) để catch block chuyển sang FAILED và dọn dẹp chunk.
+   */
+  private async finishFromChunkState(
+    document: KnowledgeDocument,
+    reason: string,
+  ): Promise<void> {
+    const totalChunks = await this.documentChunkRepository.count({
+      where: { documentId: document.id },
+    });
+    const missingEmbeddingCount = await this.documentChunkRepository.count({
+      where: { documentId: document.id, embedding: IsNull() },
+    });
+
+    if (totalChunks > 0 && missingEmbeddingCount === 0) {
+      document.status = DocumentStatus.COMPLETED;
+      document.progress = 100;
+      document.errorMessage = null;
+      await this.documentRepository.save({ ...document });
+      this.requestCatalogRefresh('ingestion-completed');
+      return;
+    }
+
+    throw new Error(reason);
+  }
+
+  private async reconcileProgressStreamFailure(
+    document: KnowledgeDocument,
+    reason: string,
+  ): Promise<void> {
+    try {
+      await this.finishFromChunkState(document, reason);
+    } catch {
+      throw new ProgressStreamDisconnectedError(reason);
     }
   }
 
@@ -263,51 +348,64 @@ export class DocumentsService implements OnApplicationBootstrap {
         headers: { Accept: 'text/event-stream' },
         signal: AbortSignal.timeout(timeoutMs),
       });
-    } catch {
-      // Nếu endpoint stream timeout hoặc không có body trong môi trường unit test stub,
-      // đánh dấu hoàn tất.
-      document.status = DocumentStatus.COMPLETED;
-      document.progress = 100;
-      document.errorMessage = null;
-      await this.documentRepository.save({ ...document });
+    } catch (error) {
+      const originalMessage =
+        error instanceof Error ? error.message : String(error);
+      await this.reconcileProgressStreamFailure(
+        document,
+        `Lost connection to ai-service progress stream: ${originalMessage}`,
+      );
       return;
     }
 
     if (!streamResp.ok || !streamResp.body) {
-      document.status = DocumentStatus.COMPLETED;
-      document.progress = 100;
-      document.errorMessage = null;
-      await this.documentRepository.save({ ...document });
+      await this.reconcileProgressStreamFailure(
+        document,
+        `ai-service progress stream unavailable (${streamResp.status})`,
+      );
       return;
     }
 
-    for await (const sseEvent of this.parseSseStream(streamResp.body)) {
-      if (sseEvent.event === 'progress') {
-        const nextProgress = Number(sseEvent.data?.progress ?? document.progress);
-        if (Number.isFinite(nextProgress) && nextProgress > document.progress) {
-          document.progress = Math.min(99, nextProgress);
+    let workerReportedFailure = false;
+    try {
+      for await (const sseEvent of parseSseStream(streamResp.body)) {
+        if (sseEvent.event === 'progress') {
+          const nextProgress = Number(sseEvent.data?.progress ?? document.progress);
+          if (Number.isFinite(nextProgress) && nextProgress > document.progress) {
+            document.progress = Math.min(99, nextProgress);
+            await this.documentRepository.save({ ...document });
+          }
+        } else if (sseEvent.event === 'completed') {
+          document.status = DocumentStatus.COMPLETED;
+          document.progress = 100;
+          document.errorMessage = null;
           await this.documentRepository.save({ ...document });
+          this.requestCatalogRefresh('ingestion-completed');
+          return;
+        } else if (sseEvent.event === 'error') {
+          const errMsg = String(
+            sseEvent.data?.error || 'AI Service embedding failed',
+          );
+          workerReportedFailure = true;
+          throw new Error(errMsg);
         }
-      } else if (sseEvent.event === 'completed') {
-        document.status = DocumentStatus.COMPLETED;
-        document.progress = 100;
-        document.errorMessage = null;
-        await this.documentRepository.save({ ...document });
-        return;
-      } else if (sseEvent.event === 'error') {
-        const errMsg = String(
-          sseEvent.data?.error || 'AI Service embedding failed',
-        );
-        throw new Error(errMsg);
       }
+    } catch (error) {
+      if (workerReportedFailure) {
+        throw error;
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      await this.reconcileProgressStreamFailure(
+        document,
+        `Lost connection to ai-service progress stream: ${message}`,
+      );
+      return;
     }
 
-    if (document.status !== DocumentStatus.FAILED) {
-      document.status = DocumentStatus.COMPLETED;
-      document.progress = 100;
-      document.errorMessage = null;
-      await this.documentRepository.save({ ...document });
-    }
+    await this.reconcileProgressStreamFailure(
+      document,
+      'ai-service progress stream ended before ingestion completed',
+    );
   }
 
   /**
@@ -387,7 +485,7 @@ export class DocumentsService implements OnApplicationBootstrap {
             );
           }
 
-          for await (const sseEvent of this.parseSseStream(response.body)) {
+          for await (const sseEvent of parseSseStream(response.body)) {
             if (abortController.signal.aborted) break;
 
             if (sseEvent.event === 'completed') {
@@ -399,6 +497,7 @@ export class DocumentsService implements OnApplicationBootstrap {
                   errorMessage: null,
                 },
               );
+              this.requestCatalogRefresh('ingestion-completed');
             } else if (sseEvent.event === 'error') {
               const errText = String(
                 sseEvent.data?.error || 'Embedding provider error',
@@ -410,6 +509,7 @@ export class DocumentsService implements OnApplicationBootstrap {
                   errorMessage: errText,
                 },
               );
+              this.requestCatalogRefresh('ingestion-failed');
             } else if (
               sseEvent.event === 'progress' &&
               typeof sseEvent.data?.progress === 'number'
@@ -455,96 +555,8 @@ export class DocumentsService implements OnApplicationBootstrap {
     });
   }
 
-  private async *parseSseStream(
-    body: any,
-  ): AsyncGenerator<{ event: string; data: Record<string, any> }> {
-    if (typeof body.getReader === 'function') {
-      const reader = body.getReader();
-      const decoder = new TextDecoder('utf-8');
-      let buffer = '';
-
-      try {
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          buffer = buffer.replace(/\r\n/g, '\n');
-
-          let boundary = buffer.indexOf('\n\n');
-          while (boundary !== -1) {
-            const rawFrame = buffer.slice(0, boundary).trim();
-            buffer = buffer.slice(boundary + 2);
-            boundary = buffer.indexOf('\n\n');
-
-            if (!rawFrame) continue;
-
-            let eventName = 'message';
-            const dataLines: string[] = [];
-
-            for (const line of rawFrame.split('\n')) {
-              if (line.startsWith('event:')) {
-                eventName = line.slice(6).trim();
-              } else if (line.startsWith('data:')) {
-                dataLines.push(line.slice(5).trim());
-              }
-            }
-
-            if (dataLines.length > 0) {
-              const rawData = dataLines.join('\n');
-              try {
-                const parsed = JSON.parse(rawData) as Record<string, any>;
-                yield { event: eventName, data: parsed };
-              } catch {
-                yield { event: eventName, data: { message: rawData } };
-              }
-            }
-          }
-        }
-      } finally {
-        reader.releaseLock();
-      }
-    } else if (typeof body[Symbol.asyncIterator] === 'function') {
-      const decoder = new TextDecoder('utf-8');
-      let buffer = '';
-
-      for await (const chunk of body) {
-        const text =
-          typeof chunk === 'string'
-            ? chunk
-            : decoder.decode(chunk, { stream: true });
-        buffer += text.replace(/\r\n/g, '\n');
-
-        let boundary = buffer.indexOf('\n\n');
-        while (boundary !== -1) {
-          const rawFrame = buffer.slice(0, boundary).trim();
-          buffer = buffer.slice(boundary + 2);
-          boundary = buffer.indexOf('\n\n');
-
-          if (!rawFrame) continue;
-
-          let eventName = 'message';
-          const dataLines: string[] = [];
-
-          for (const line of rawFrame.split('\n')) {
-            if (line.startsWith('event:')) {
-              eventName = line.slice(6).trim();
-            } else if (line.startsWith('data:')) {
-              dataLines.push(line.slice(5).trim());
-            }
-          }
-
-          if (dataLines.length > 0) {
-            const rawData = dataLines.join('\n');
-            try {
-              const parsed = JSON.parse(rawData) as Record<string, any>;
-              yield { event: eventName, data: parsed };
-            } catch {
-              yield { event: eventName, data: { message: rawData } };
-            }
-          }
-        }
-      }
-    }
+  private requestCatalogRefresh(reason: string): void {
+    this.catalogRefreshService?.requestRefresh(reason);
   }
 
   private getAiServiceBaseUrl(): string {
@@ -564,6 +576,9 @@ export class DocumentsService implements OnApplicationBootstrap {
     if (query?.docType) {
       where.docType = query.docType;
     }
+    if (query?.status) {
+      where.status = query.status;
+    }
 
     const [data, total] = await this.documentRepository.findAndCount({
       where,
@@ -574,6 +589,44 @@ export class DocumentsService implements OnApplicationBootstrap {
       data: data.map((doc) => this.toResponseDto(doc)),
       total,
     };
+  }
+
+  async remove(id: string): Promise<void> {
+    const document = await this.documentRepository.findOne({
+      where: { id },
+    });
+    if (!document) {
+      throw new NotFoundException(`Document with ID ${id} not found`);
+    }
+
+    if (
+      document.status === DocumentStatus.PENDING ||
+      document.status === DocumentStatus.PROCESSING
+    ) {
+      throw new ConflictException(
+        'Document is still being processed. Try again when it has completed or failed.',
+      );
+    }
+
+    await this.documentRepository.manager.transaction(
+      async (transactionalEntityManager) => {
+        await transactionalEntityManager.delete(DocumentChunk, {
+          documentId: id,
+        });
+        await transactionalEntityManager.delete(KnowledgeDocument, { id });
+      },
+    );
+    this.requestCatalogRefresh('document-deleted');
+
+    if (document.filePath) {
+      try {
+        await fs.promises.unlink(document.filePath);
+      } catch (error) {
+        this.logger.warn(
+          `Failed to delete file ${document.filePath} for document ${id}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
   }
 
   async getStatus(id: string): Promise<DocumentStatusDto> {
