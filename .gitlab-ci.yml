@@ -47,6 +47,7 @@ test:
     POSTGRES_USER: postgres
     POSTGRES_PASSWORD: postgres
     DATABASE_URL: "postgresql://postgres:postgres@postgres:5432/smart_cs_db"
+    EMBEDDING_PROVIDER: "local"
   before_script:
     - *setup_python
   script:
@@ -57,9 +58,9 @@ test:
     reports:
       coverage_report:
         coverage_format: cobertura
-        path: coverage.xml
+        path: ai-service/coverage.xml
     paths:
-      - htmlcov/
+      - ai-service/htmlcov/
     expire_in: 1 week
   only:
     - merge_requests
