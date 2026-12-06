@@ -1,20 +1,14 @@
 """Layer 5: tenant-safe deterministic catalog source selection."""
 
 import re
-from difflib import SequenceMatcher
 from typing import Literal
 
 from app.config import PipelineTuningSettings
 from app.schemas.catalog import DocumentCatalogEntry
 from app.services.document_catalog import DocumentCatalogCache, infer_entry_brand
 from app.services.orchestration.state import IntentType, QuerySubTask
-from app.services.query_engine.query_normalizer import fold_query_text
+from app.services.query_engine.query_normalizer import detect_query_category
 from pydantic import BaseModel, Field
-
-try:
-    from rapidfuzz import fuzz as _rf_fuzz
-except ImportError:  # pragma: no cover
-    _rf_fuzz = None
 
 _INTENT_DOC_TYPES = {
     IntentType.ERROR_CODE_LOOKUP: ("manual", "guide", "safety", "faq", "other"),
@@ -51,63 +45,7 @@ def _overlap(query: str, entry: DocumentCatalogEntry) -> float:
     return len(q & tokens) / max(1, len(q))
 
 
-_CATEGORY_ALIASES = {
-    "fryer": ("noi chien", "airfryer", "air fryer"),
-    "washing_machine": ("may giat",),
-    "air_conditioner": ("dieu hoa", "may lanh", "dan lanh"),
-    "network_device": ("router", "thiet bi mang", "bo phat wifi"),
-}
-_ACCENTED_ONLY_ALIASES = {
-    "fryer": ("nồi",),
-}
-_FUZZY_BIGRAM_ALIASES: tuple[tuple[str, str, str], ...] = (
-    ("may", "may giat", "washing_machine"),
-    ("may", "may lanh", "air_conditioner"),
-    ("dieu", "dieu hoa", "air_conditioner"),
-    ("dan", "dan lanh", "air_conditioner"),
-    ("noi", "noi chien", "fryer"),
-)
-
-
-def _pair_ratio(left: str, right: str) -> float:
-    if _rf_fuzz is not None:
-        return float(_rf_fuzz.ratio(left, right))
-    return SequenceMatcher(None, left, right).ratio() * 100.0
-
-
-def _category_from_query(query: str) -> str | None:
-    lowered = query.casefold()
-    folded = fold_query_text(query).casefold()
-    matches: list[tuple[int, str]] = [
-        (len(alias), category)
-        for category, aliases in _CATEGORY_ALIASES.items()
-        for alias in aliases
-        if re.search(rf"\b{re.escape(alias)}\b", folded)
-    ]
-    if not matches:
-        matches.extend(
-            (len(alias), category)
-            for category, aliases in _ACCENTED_ONLY_ALIASES.items()
-            for alias in aliases
-            if re.search(rf"\b{re.escape(alias)}\b", lowered, flags=re.UNICODE)
-        )
-    if matches:
-        return max(matches)[1]
-
-    words = re.findall(r"[a-z0-9]+", folded)
-    best_score = 0.0
-    best_category: str | None = None
-    for idx in range(len(words) - 1):
-        w1, w2 = words[idx], words[idx + 1]
-        bigram = f"{w1} {w2}"
-        for head, target_alias, category in _FUZZY_BIGRAM_ALIASES:
-            if w1 != head:
-                continue
-            score = _pair_ratio(bigram, target_alias)
-            if score >= 85.0 and score > best_score:
-                best_score = score
-                best_category = category
-    return best_category
+_category_from_query = detect_query_category
 
 
 def select_catalog_sources(  # noqa: C901
@@ -190,16 +128,29 @@ def select_catalog_sources(  # noqa: C901
     else:
         pool = list(index.entries_by_id.values())
 
-    if not model_key and not brand_key:
-        category = _category_from_query(sub_task.query)
+    if (
+        not model_key
+        and sub_task.intent != IntentType.WARRANTY
+        and sub_task.document_types != ["warranty_policy"]
+    ):
+        category = detect_query_category(sub_task.query)
         if category:
             category_pool = [e for e in pool if e.category == category]
             if not category_pool:
-                return SourceSelectionOutcome(
-                    catalog_state="populated",
-                    warnings=[f"no_documents_for_category:{category}"],
-                )
-            pool = category_pool
+                if brand_key and pool:
+                    return SourceSelectionOutcome(
+                        catalog_state="populated",
+                        warnings=[
+                            f"brand_category_mismatch:{sub_task.brand}:{category}"
+                        ],
+                    )
+                if not brand_key:
+                    return SourceSelectionOutcome(
+                        catalog_state="populated",
+                        warnings=[f"no_documents_for_category:{category}"],
+                    )
+            else:
+                pool = category_pool
 
     if types:
         typed = [e for e in pool if e.doc_type in types]

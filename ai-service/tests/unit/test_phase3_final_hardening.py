@@ -106,7 +106,7 @@ def test_unknown_followup_inherits_history_and_routes_to_manual_usage():
 
 @pytest.mark.parametrize(
     "intent",
-    [IntentType.GREETING, IntentType.OUT_OF_DOMAIN, IntentType.ACTION_REQUEST],
+    [IntentType.GREETING, IntentType.OUT_OF_DOMAIN],
 )
 def test_blocked_intents_do_not_inherit_history(intent):
     query = "Thế còn cái này thì sao?"

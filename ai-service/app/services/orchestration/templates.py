@@ -117,7 +117,70 @@ def _action_response(state: QueryState) -> str:
     )
 
 
+_CATEGORY_LABELS_VI: dict[str, str] = {
+    "washing_machine": "máy giặt",
+    "air_conditioner": "điều hòa",
+    "fryer": "nồi chiên không dầu",
+    "network_device": "thiết bị mạng / router",
+    "refrigerator": "tủ lạnh",
+    "television": "tivi",
+    "microwave": "lò vi sóng",
+    "induction_cooker": "bếp từ",
+    "dishwasher": "máy rửa bát",
+    "water_purifier": "máy lọc nước",
+    "vacuum": "máy hút bụi",
+    "air_purifier": "máy lọc không khí",
+}
+
+
+def _category_warning_lead(warnings: list[str]) -> str | None:
+    for warning in warnings:
+        if warning.startswith("brand_category_mismatch:"):
+            parts = warning.split(":", 2)
+            brand = parts[1] if len(parts) > 1 else ""
+            raw_cat = parts[2] if len(parts) > 2 else ""
+            cat_label = _CATEGORY_LABELS_VI.get(raw_cat, raw_cat)
+            return (
+                f"Hiện kho tài liệu của hãng {brand} chưa có tài liệu kỹ thuật "
+                f"cho dòng {cat_label}."
+            )
+        if warning.startswith("no_documents_for_category:"):
+            raw_cat = warning.split(":", 1)[1]
+            cat_label = _CATEGORY_LABELS_VI.get(raw_cat, raw_cat)
+            return (
+                f"Hiện kho tài liệu chưa có tài liệu kỹ thuật cho dòng thiết bị "
+                f"{cat_label}."
+            )
+    return None
+
+
 def _fallback_response(state: QueryState) -> str:
+    warning_lead = _category_warning_lead(state.source_selection_warnings)
+    if warning_lead:
+        return (
+            f"{warning_lead} Mình không suy diễn thông số hay hướng dẫn sửa chữa "
+            "khi chưa có nguồn. Bạn vui lòng kiểm tra lại hãng/mã model trên tem máy, "
+            "hoặc bấm **Xác nhận tạo phiếu** hỗ trợ kỹ thuật để được kiểm tra trực tiếp."
+        )
+
+    device_parts = [*_canonical(state, "brand"), *_canonical(state, "product_model")]
+    errors = _canonical(state, "error_code")
+    if (
+        device_parts
+        and errors
+        and (state.requires_retrieval or state.evidence_bundle.sub_query_results)
+    ):
+        device_scope = " / ".join(device_parts)
+        err_list = ", ".join(errors)
+        return (
+            f"Trong các tài liệu hiện có của phạm vi {device_scope} không ghi nhận "
+            f"mã lỗi {err_list} (chưa tìm thấy dữ liệu xác thực cho {_scope_text(state)}). "
+            "Mình không suy diễn nguyên nhân hay hướng dẫn sửa chữa khi chưa có nguồn. "
+            "Bạn vui lòng kiểm tra lại ký hiệu mã lỗi hiển thị trên màn hình, cung cấp "
+            "mã model cụ thể trên tem máy, hoặc bấm **Xác nhận tạo phiếu** hỗ trợ "
+            "kỹ thuật để kỹ thuật viên kiểm tra trực tiếp."
+        )
+
     scope = _scope_text(state)
     if scope:
         lead = (

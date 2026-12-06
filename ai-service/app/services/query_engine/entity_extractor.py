@@ -108,15 +108,24 @@ _ERROR_CODE_ATOM = (
     r"\d+[Ee]|"
     r"[A-Za-z]{2,3})(?![A-Za-z0-9])"
 )
+_ERROR_CONNECTOR_INNER_RE = re.compile(
+    r"(?<=[A-Za-z0-9])\s*(?:,|/|và|hoặc|hay|and|or|vs\.?|với|so\s+với)\s*"
+    r"(?:(?:mã(?:\s+(?:lỗi|sự\s+cố))?|lỗi|error(?:\s+code)?)\s+)?"
+    r"(?=[A-Za-z0-9])",
+    re.IGNORECASE | re.UNICODE,
+)
+_ERROR_CONNECTOR_INNER_RE_FOLDED = compile_folded_regex(_ERROR_CONNECTOR_INNER_RE)
 _ERROR_ANCHOR_RE = re.compile(
     r"(?<!\w)(?:mã(?:\s+(?:lỗi|sự\s+cố))?|báo(?:\s+mã)?(?:\s+lỗi)?|"
     r"hiển\s+thị(?:\s+(?:mã(?:\s+lỗi)?|lỗi))?|"
     r"\bhiện(?:\s+(?:mã(?:\s+lỗi)?|lỗi))?|"
-    r"nhấp\s+nháy|nháy|nhay|cảnh\s+báo|lỗi|error\s+code|error|"
+    r"(?:nhấp\s+nháy|nháy|nhay|cảnh\s+báo)(?:\s+(?:mã(?:\s+lỗi)?|lỗi))?|"
+    r"lỗi|error\s+code|error|"
     r"tra\s+cứu(?:\s+ý\s+nghĩa)?(?:\s+của)?|ý\s+nghĩa\s+của|"
     r"liên\s+quan\s+đến)\s*[:\"'“”()]*\s*"
     rf"({_ERROR_CODE_ATOM}"
-    rf"(?:(?:\s*(?:,|/|và|hoặc|hay|and|or)\s*){_ERROR_CODE_ATOM})*)",
+    rf"(?:(?:\s*(?:,|/|và|hoặc|hay|and|or|vs\.?|với|so\s+với)\s*"
+    rf"(?:(?:mã(?:\s+(?:lỗi|sự\s+cố))?|lỗi|error(?:\s+code)?)\s+)?){_ERROR_CODE_ATOM})*)",
     re.IGNORECASE | re.UNICODE,
 )
 _ERROR_ANCHOR_RE_FOLDED = compile_folded_regex(_ERROR_ANCHOR_RE)
@@ -433,11 +442,18 @@ def extract_entities(  # noqa: C901
         group_start = anchor_match.start(1)
         group_end = anchor_match.end(1)
         original_group = active_text[group_start:group_end]
+        cleaned_group = _blank_spans(
+            original_group,
+            [m.span() for m in _ERROR_CONNECTOR_INNER_RE.finditer(original_group)],
+        )
+        cleaned_group = _blank_folded_matches(
+            cleaned_group, _ERROR_CONNECTOR_INNER_RE_FOLDED
+        )
         anchor_text = anchor_match.group(0).casefold()
         allow_lowercase_device_code = bool(
             re.search(r"(?:bao|loi|error|hien\s+thi|hien)", anchor_text)
         )
-        for token_match in _SINGLE_ERROR_TOKEN_RE.finditer(original_group):
+        for token_match in _SINGLE_ERROR_TOKEN_RE.finditer(cleaned_group):
             token = re.sub(r"[\s-]+", "", token_match.group(1))
             abs_start = group_start + token_match.start(1)
             abs_end = group_start + token_match.end(1)

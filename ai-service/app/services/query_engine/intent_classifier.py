@@ -242,6 +242,13 @@ _ERROR_CODE_MARKER_RE_FOLDED = compile_folded_regex(_ERROR_CODE_MARKER_RE)
 _EXPLICIT_COMPARISON_MARKER_RE_FOLDED = compile_folded_regex(
     _EXPLICIT_COMPARISON_MARKER_RE
 )
+_ACTION_ESCALATION_TARGET = (
+    r"(?:nhân\s+viên|người\s+thật|tổng\s+đài(?:\s+viên)?|"
+    r"kỹ\s+thuật(?:\s+viên)?|tư\s+vấn\s+viên|hỗ\s+trợ\s+viên|quản\s+lý|"
+    r"bộ\s+phận(?:\s+(?:hỗ\s+trợ|bảo\s+hành|kỹ\s+thuật|cskh|"
+    r"chăm\s+sóc\s+khách\s+hàng))?|trung\s+tâm(?:\s+bảo\s+hành)?|"
+    r"phiếu(?:\s+(?:hỗ\s+trợ|bảo\s+hành|bảo\s+trì|sửa\s+chữa))?|ticket)"
+)
 
 _INTENT_RULES: dict[IntentType, tuple[tuple[re.Pattern[str], float], ...]] = {
     IntentType.ACTION_REQUEST: (
@@ -252,8 +259,13 @@ _INTENT_RULES: dict[IntentType, tuple[tuple[re.Pattern[str], float], ...]] = {
                 r"lập\s+(?:giúp\s+(?:tôi|mình)\s+)?(?:một\s+)?"
                 r"(?:ticket|phiếu|yêu\s+cầu(?:\s+(?:hỗ\s+trợ|bảo\s+hành|sửa\s+chữa))?)|"
                 r"đăng\s+ký\s+(?:giúp\s+tôi\s+)?(?:một\s+)?(?:lịch|kỹ\s+thuật\s+viên|sửa\s+chữa|yêu\s+cầu)|"
-                r"nhờ\s+(?:kỹ\s+thuật|trung\s+tâm|nhân\s+viên|chuyển)|"
-                r"chuyển\s+(?:bộ\s+phận|trường\s+hợp|yêu\s+cầu|cuộc\s+trò\s+chuyện|máy|tôi)|"
+                r"nhờ\s+(?:kỹ\s+thuật|trung\s+tâm|nhân\s+viên)|"
+                rf"(?<!di\s)chuyển\s+(?:giúp\s+(?:tôi|mình)\s+)?"
+                rf"(?:(?:tôi|mình|máy|cuộc\s+(?:trò\s+chuyện|trao\s+đổi)|"
+                rf"trường\s+hợp|yêu\s+cầu|vấn\s+đề)(?:\s+này)?\s+)?"
+                rf"(?:(?:sang|cho|đến|tới|qua)\s+)?{_ACTION_ESCALATION_TARGET}|"
+                r"(?<!di\s)chuyển\s+(?:cuộc\s+(?:trò\s+chuyện|trao\s+đổi)|"
+                r"trường\s+hợp(?:\s+này)?|yêu\s+cầu(?:\s+này)?)|"
                 r"báo\s+sự\s+cố\s+với\s+trung\s+tâm|yêu\s+cầu\s+hỗ\s+trợ\s+tại\s+nhà|"
                 r"hỗ\s+trợ\s+trực\s+tiếp\s+từ\s+nhân\s+viên|kỹ\s+thuật\s+đến\s+kiểm\s+tra|"
                 r"người\s+thật\s+tư\s+vấn|sắp\s+xếp\s+người\s+đến\s+kiểm\s+tra|"
@@ -275,9 +287,6 @@ _INTENT_RULES: dict[IntentType, tuple[tuple[re.Pattern[str], float], ...]] = {
                 r"sửa(?:\s+chữa)?|kiểm\s+tra|bảo\s+trì)|"
                 r"khiếu\s+nại(?:\s+(?:về\s+)?dịch\s+vụ)?|"
                 r"nói\s+chuyện\s+với\s+nhân\s+viên|"
-                r"chuyển\s+(?:tôi|máy|cuộc\s+trò\s+chuyện|trường\s+hợp|yêu\s+cầu|sang|cho|"
-                r"nhân\s+viên|(?:yêu\s+cầu|trường\s+hợp)?(?:\s+này)?\s*"
-                r"(?:cho|đến)\s+(?:bộ\s+phận(?:\s+(?:kỹ\s+thuật|bảo\s+hành))?|nhân\s+viên))|"
                 r"kết\s+nối\s+(?:tôi\s+)?với\s+(?:tổng\s+đài\s+viên|nhân\s+viên|kỹ\s+thuật)|"
                 r"gặp\s+(?:nhân\s+viên|kỹ\s+thuật|người\s+thật)|"
                 r"(?:được\s+)?gọi\s+lại|"
@@ -528,14 +537,19 @@ def classify_intent(  # noqa: C901
 
     if (
         IntentType.COMPARISON in scores
-        and any(code.casefold() == "vs" for code in extracted_entities.error_codes)
         and len(extracted_entities.models) < 2
         and len(extracted_entities.brands) < 2
-        and not _matches_guard(
-            _EXPLICIT_COMPARISON_MARKER_RE,
-            _EXPLICIT_COMPARISON_MARKER_RE_FOLDED,
-            normalized_query,
-            folded_query,
+        and (
+            len(extracted_entities.error_codes) >= 2
+            or (
+                any(code.casefold() == "vs" for code in extracted_entities.error_codes)
+                and not _matches_guard(
+                    _EXPLICIT_COMPARISON_MARKER_RE,
+                    _EXPLICIT_COMPARISON_MARKER_RE_FOLDED,
+                    normalized_query,
+                    folded_query,
+                )
+            )
         )
     ):
         scores.pop(IntentType.COMPARISON, None)

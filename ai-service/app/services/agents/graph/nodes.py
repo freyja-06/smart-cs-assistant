@@ -325,7 +325,20 @@ async def hybrid_retriever_node(state: QueryState, runtime: Any) -> dict[str, An
     deps = _deps_from_runtime(runtime)
     tuning = _tuning(deps)
     async with trace_span("hybrid_retrieve", {"trace_id": state.trace_id}):
-        requests = [_retrieval_request(task, tuning) for task in state.sub_tasks]
+        catalog_populated = bool(deps.catalog_cache.get_memory_index().entries_by_id)
+        active_tasks = (
+            [task for task in state.sub_tasks if task.selected_document_ids]
+            if catalog_populated
+            else list(state.sub_tasks)
+        )
+        requests = [_retrieval_request(task, tuning) for task in active_tasks]
+        if not requests:
+            return {
+                "raw_retrieval_results": {
+                    task.sub_query_id: [] for task in state.sub_tasks
+                },
+                "retrieval_errors": {},
+            }
         try:
             timeout_budget = (
                 tuning.retrieval_timeout_seconds * tuning.retrieval_retry_attempts
@@ -337,8 +350,12 @@ async def hybrid_retriever_node(state: QueryState, runtime: Any) -> dict[str, An
                     tuning=tuning,
                     session_factory=deps.session_factory,
                 )
+            merged_results = {
+                task.sub_query_id: outcome.results.get(task.sub_query_id, [])
+                for task in state.sub_tasks
+            }
             return {
-                "raw_retrieval_results": outcome.results,
+                "raw_retrieval_results": merged_results,
                 "retrieval_errors": outcome.errors,
             }
         except TimeoutError:

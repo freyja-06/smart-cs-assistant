@@ -103,7 +103,7 @@ class Settings(BaseSettings):
     )
 
     # ── Database (pgvector) ──────────────────────────────
-    database_url: str = "postgresql://postgres:postgres@localhost:5432/smart_cs_db"
+    database_url: str = "postgresql://postgres:postgres@localhost:5433/smart_cs_db"
 
     # Internal ticket dispatch; both secrets are required and intentionally distinct.
     backend_internal_url: str = ""

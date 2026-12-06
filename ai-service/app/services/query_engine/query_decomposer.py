@@ -13,6 +13,33 @@ from app.services.orchestration.state import (
 _MANUAL_DOC_TYPES = ["manual", "guide", "safety", "faq"]
 _SPEC_DOC_TYPES = ["catalog", "dimensions", "manual", "guide"]
 _WARRANTY_DOC_TYPES = ["warranty_policy"]
+_WARRANTY_QUERY_SIGNAL_RE = re.compile(
+    r"\b(?:bảo\s+hành|bao\s+hanh|bh|đổi\s+trả|doi\s+tra|đổi\s+mới|doi\s+moi|"
+    r"hoàn\s+tiền|hoan\s+tien|warranty|ttbh|khbhđt|khbhdt)\b",
+    re.IGNORECASE | re.UNICODE,
+)
+
+
+def _enrich_warranty_slot_query(state: QueryState, query: str) -> str:
+    """Append warranty context when turn 2 only supplied a bare brand/model."""
+    if (
+        state.intent != IntentType.WARRANTY
+        or not state.resolved_from_history
+        or _WARRANTY_QUERY_SIGNAL_RE.search(query)
+    ):
+        return query
+    for turn in reversed(state.history[-6:]):
+        if not isinstance(turn, dict):
+            continue
+        role = turn.get("role")
+        if role is not None and str(role).strip().casefold() != "user":
+            continue
+        content = str(turn.get("content") or "").strip()
+        if content and len(content.split()) <= 16:
+            if "thời hạn" not in content.casefold() and "bao lâu" in content.casefold():
+                return f"{query} {content} chính sách thời hạn bảo hành"
+            return f"{query} {content}"
+    return f"{query} chính sách thời hạn bảo hành"
 
 
 def _doc_types_for_intent(intent: IntentType, explicit: list[str]) -> list[str]:
@@ -125,6 +152,8 @@ def decompose_query(  # noqa: C901
             flags=re.IGNORECASE,
         ):
             scoped_query = f"{query} lỗi {primary_error}"
+        elif state.intent == IntentType.WARRANTY and state.resolved_from_history:
+            scoped_query = _enrich_warranty_slot_query(state, scoped_query)
         return [
             task(
                 1,

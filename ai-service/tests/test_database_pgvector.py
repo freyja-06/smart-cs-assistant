@@ -8,7 +8,7 @@ Verify:
 3. search_similar_chunks() tìm top_k chunks gần nhất bằng cosine distance (<=>) trên pgvector.
 
 Yêu cầu: PostgreSQL + pgvector đang chạy tại DATABASE_URL trong ai-service/.env
-        (thường là container docker-compose: localhost:5432 / smart_cs_db).
+        (thường là container docker-compose: localhost:5433 / smart_cs_db).
 """
 
 import uuid

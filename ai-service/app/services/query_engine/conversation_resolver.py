@@ -5,8 +5,10 @@ import re
 from app.services.document_catalog import CatalogMemoryIndex
 from app.services.orchestration.state import IntentType, QueryState
 from app.services.query_engine.entity_extractor import extract_entities
+from app.services.query_engine.intent_classifier import classify_intent
 from app.services.query_engine.query_normalizer import (
     compile_folded_regex,
+    detect_query_category,
     fold_query_text,
     normalize_query_text,
 )
@@ -63,7 +65,28 @@ _NON_INHERITING_INTENTS: frozenset[IntentType] = frozenset(
     {
         IntentType.GREETING,
         IntentType.OUT_OF_DOMAIN,
-        IntentType.ACTION_REQUEST,
+    }
+)
+_SLOT_FILL_SWITCH_GUARD_RE = re.compile(
+    r"\b(?:chuyen\s+sang|doi\s+sang|dang\s+dung|moi\s+mua)\b",
+    re.IGNORECASE,
+)
+_KNOWN_BRAND_SLOT_TOKENS: frozenset[str] = frozenset(
+    {
+        "asus",
+        "daikin",
+        "lg",
+        "link",
+        "pana",
+        "panasonic",
+        "philip",
+        "philips",
+        "phillips",
+        "samsung",
+        "sony",
+        "toshiba",
+        "tp",
+        "tplink",
     }
 )
 
@@ -118,6 +141,56 @@ def _is_category_only_followup(query: str) -> bool:
     return not tokens
 
 
+_SLOT_FILL_EXTRA_FILLERS: frozenset[str] = _CATEGORY_FOLLOWUP_FILLERS | {
+    "ad",
+    "ban",
+    "dong",
+    "hang",
+    "hieu",
+    "ma",
+    "mau",
+    "model",
+    "oi",
+    "shop",
+}
+
+
+def _is_entity_only_slot_fill(
+    normalized_query: str,
+    brands: list[str],
+    models: list[str],
+    intent: IntentType,
+    error_codes: list[str],
+) -> bool:
+    """True when turn 2 only supplies brand/model to fill a missing slot."""
+    if intent not in {IntentType.UNKNOWN, IntentType.MANUAL_USAGE} or error_codes:
+        return False
+    if len(normalized_query.split()) > 8:
+        return False
+    folded = fold_query_text(normalized_query).casefold()
+    if _SLOT_FILL_SWITCH_GUARD_RE.search(folded):
+        return False
+
+    entity_tokens: set[str] = set(_KNOWN_BRAND_SLOT_TOKENS)
+    for item in [*brands, *models]:
+        item_folded = fold_query_text(item).casefold()
+        entity_tokens.update(re.findall(r"[a-z0-9]+", item_folded))
+    # Sub-code model tokens (e.g. CS-U12BKH-8 before canonical CU/CS- expansion)
+    for token in re.findall(r"[a-z0-9]+", folded):
+        if any(ch.isdigit() for ch in token) and any(ch.isalpha() for ch in token):
+            entity_tokens.add(token)
+
+    remainder = _CATEGORY_FOLLOWUP_RE_FOLDED.sub(" ", folded)
+    leftover = [
+        tok
+        for tok in re.findall(r"[a-z0-9]+", remainder)
+        if tok not in _SLOT_FILL_EXTRA_FILLERS
+        and tok not in entity_tokens
+        and not tok.isdigit()
+    ]
+    return not leftover
+
+
 class ConversationResolutionUpdate(BaseModel):
     extracted_brands: list[str] = Field(default_factory=list)
     extracted_models: list[str] = Field(default_factory=list)
@@ -128,6 +201,82 @@ class ConversationResolutionUpdate(BaseModel):
     requires_clarification: bool = False
     clarification_reason: str | None = None
     clarification_candidates: list[str] = Field(default_factory=list)
+
+
+def _inherit_slot_filling_from_last_user_turn(
+    state: QueryState,
+    brands: list[str],
+    models: list[str],
+    recent_turns: list[dict],
+    catalog_index: CatalogMemoryIndex | None,
+) -> ConversationResolutionUpdate:
+    for turn in reversed(recent_turns):
+        if not _is_user_turn(turn):
+            continue
+        content = turn.get("content")
+        if not isinstance(content, str) or not content.strip():
+            continue
+        norm = normalize_query_text(content)
+        extracted = extract_entities(content, norm, catalog_index=catalog_index)
+        classified = classify_intent(norm, extracted)
+        prev_intent = (
+            classified.intent if classified.intent in _PRODUCT_INTENTS else None
+        )
+        inherited_codes = list(state.extracted_error_codes) or list(
+            extracted.error_codes
+        )
+        if prev_intent is None and inherited_codes:
+            prev_intent = IntentType.ERROR_CODE_LOOKUP
+        if prev_intent is not None or inherited_codes:
+            return ConversationResolutionUpdate(
+                extracted_brands=brands,
+                extracted_models=models,
+                extracted_error_codes=inherited_codes,
+                intent=prev_intent,
+                resolved_from_history=True,
+            )
+        break
+    return ConversationResolutionUpdate(
+        extracted_brands=brands,
+        extracted_models=models,
+    )
+
+
+def _model_categories_from_catalog(
+    model: str, catalog_index: CatalogMemoryIndex
+) -> set[str]:
+    cats: set[str] = set()
+    key = model.casefold()
+    candidates = [key, *catalog_index.model_subcodes_map.get(key, ())]
+    for cand in candidates:
+        for entry in catalog_index.entries_by_model.get(cand.casefold(), ()):
+            if entry.category:
+                cats.add(entry.category)
+    return cats
+
+
+def _infer_history_categories(
+    entity_turn_texts: list[str],
+    history_models: list[str],
+    history_brands: list[str],
+    catalog_index: CatalogMemoryIndex | None,
+) -> set[str]:
+    """Infer device categories associated with the inherited brand/model context."""
+    categories: set[str] = set()
+    if entity_turn_texts:
+        explicit_cat = detect_query_category(entity_turn_texts[0])
+        if explicit_cat:
+            categories.add(explicit_cat)
+
+    if catalog_index is not None:
+        for model in history_models:
+            categories.update(_model_categories_from_catalog(model, catalog_index))
+        if not categories:
+            for brand in history_brands:
+                for entry in catalog_index.entries_by_brand.get(brand.casefold(), ()):
+                    if entry.doc_type != "warranty_policy" and entry.category:
+                        categories.add(entry.category)
+    return categories
 
 
 def resolve_conversation_context(  # noqa: C901
@@ -153,6 +302,20 @@ def resolve_conversation_context(  # noqa: C901
         )
 
     if brands or models:
+        if state.history and _is_entity_only_slot_fill(
+            state.normalized_query,
+            brands,
+            models,
+            state.intent,
+            state.extracted_error_codes,
+        ):
+            return _inherit_slot_filling_from_last_user_turn(
+                state,
+                brands,
+                models,
+                state.history[-history_window:],
+                catalog_index,
+            )
         return ConversationResolutionUpdate(
             extracted_brands=brands,
             extracted_models=models,
@@ -194,12 +357,16 @@ def resolve_conversation_context(  # noqa: C901
         or _ORPHAN_REFERENCE_RE.search(state.normalized_query)
         or _ORPHAN_REFERENCE_RE_FOLDED.search(folded_query)
     )
+    query_category = detect_query_category(state.normalized_query)
     has_category_followup = bool(
-        _CATEGORY_FOLLOWUP_RE.search(state.normalized_query)
+        query_category
+        or _CATEGORY_FOLLOWUP_RE.search(state.normalized_query)
         or _CATEGORY_FOLLOWUP_RE_FOLDED.search(folded_query)
     )
     needs_product_context = (
-        state.intent in _PRODUCT_INTENTS or state.intent is IntentType.UNKNOWN
+        state.intent in _PRODUCT_INTENTS
+        or state.intent is IntentType.UNKNOWN
+        or state.intent is IntentType.ACTION_REQUEST
     )
     if not has_ref_marker and not has_category_followup and not needs_product_context:
         return ConversationResolutionUpdate()
@@ -208,6 +375,7 @@ def resolve_conversation_context(  # noqa: C901
     history_models: list[str] = []
     history_brands: list[str] = []
     history_error_codes: list[str] = []
+    entity_turn_texts: list[str] = []
 
     for turn in reversed(recent_turns):
         if not _is_user_turn(turn):
@@ -217,6 +385,8 @@ def resolve_conversation_context(  # noqa: C901
             continue
         norm = normalize_query_text(content)
         extracted = extract_entities(content, norm, catalog_index=catalog_index)
+        if extracted.models or extracted.brands:
+            entity_turn_texts.append(norm)
         for model in extracted.models:
             if model not in history_models:
                 history_models.append(model)
@@ -226,6 +396,16 @@ def resolve_conversation_context(  # noqa: C901
         for code in extracted.error_codes:
             if code.casefold() not in {item.casefold() for item in history_error_codes}:
                 history_error_codes.append(code)
+
+    if (history_models or history_brands) and query_category is not None:
+        history_categories = _infer_history_categories(
+            entity_turn_texts,
+            history_models,
+            history_brands,
+            catalog_index,
+        )
+        if history_categories and query_category not in history_categories:
+            return ConversationResolutionUpdate()
 
     if len(history_models) >= 2 or len(history_brands) >= 2:
         return ConversationResolutionUpdate(
