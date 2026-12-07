@@ -1,5 +1,7 @@
 # Smart CS Assistant — Hệ thống CSKH & Tra cứu Tri thức Kỹ thuật Điện máy
 
+[![CI](https://github.com/freyja-06/smart-cs-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/freyja-06/smart-cs-assistant/actions/workflows/ci.yml)
+[![Docker Build](https://github.com/freyja-06/smart-cs-assistant/actions/workflows/docker-build.yml/badge.svg)](https://github.com/freyja-06/smart-cs-assistant/actions/workflows/docker-build.yml)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](./ai-service)
 [![FastAPI](https://img.shields.io/badge/FastAPI-AI%20Service-009688?logo=fastapi&logoColor=white)](./ai-service)
 [![NestJS](https://img.shields.io/badge/NestJS-Backend-E0234E?logo=nestjs&logoColor=white)](./backend)
@@ -93,7 +95,8 @@ smart-cs-assistant/
 ├── scripts/                   # ai_review.py (GitLab AI MR Reviewer), chat regression & seed scripts
 ├── tests/                     # Gateway smoke tests (smoke.mjs) & Ticket E2E smoke tests (smoke.py)
 ├── docker-compose.yml         # Khởi chạy trọn bộ 5 container
-└── .gitlab-ci.yml             # CI/CD: lint -> test (pgvector) -> ai-review -> build -> deploy
+├── .github/workflows/         # GitHub Actions: CI (AI/Backend/Frontend) & Docker Build
+└── .gitlab-ci.yml             # GitLab CI/CD (source pipeline)
 ```
 
 ---
