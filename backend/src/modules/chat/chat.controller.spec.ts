@@ -3,7 +3,7 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Writable } from 'node:stream';
-import { ChatController } from './chat.controller.js';
+import { ChatController, SSE_KEEPALIVE_INTERVAL_MS } from './chat.controller.js';
 import { ChatService } from './chat.service.js';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/roles.guard.js';
@@ -416,6 +416,63 @@ describe('ChatController', () => {
 
       // AI service should NOT be called if aborted during DB steps
       expect(mockService.callAiStream).not.toHaveBeenCalled();
+    });
+
+    it('disables TCP Nagle and emits SSE keep-alive pings while waiting for AI stream', async () => {
+      vi.useFakeTimers();
+      try {
+        const res = createMockResponse() as MockResponse & {
+          socket?: { setNoDelay: ReturnType<typeof vi.fn> };
+        };
+        res.socket = { setNoDelay: vi.fn() };
+
+        mockService.getOrCreateConversation.mockResolvedValue({
+          conversation: { id: 'conv-keepalive', title: 'Keepalive' },
+          isNew: false,
+        });
+        mockService.saveUserMessageAndGetHistory.mockResolvedValue([]);
+
+        let releaseAi!: (value: any) => void;
+        mockService.callAiStream.mockImplementation(
+          () =>
+            new Promise((resolve) => {
+              releaseAi = resolve;
+            }),
+        );
+
+        const streamPromise = controller.stream(
+          mockUser,
+          { message: 'Slow retrieval' },
+          res as any,
+        );
+
+        await vi.advanceTimersByTimeAsync(SSE_KEEPALIVE_INTERVAL_MS);
+        expect(res.socket.setNoDelay).toHaveBeenCalledWith(true);
+        expect(res.writes).toContain(': ping\n\n');
+
+        const webStream = new ReadableStream({
+          start(c) {
+            c.enqueue(
+              new TextEncoder().encode(
+                'event: token\ndata: {"content":"Done"}\n\nevent: done\ndata: {"status":"completed"}\n\n',
+              ),
+            );
+            c.close();
+          },
+        });
+        releaseAi({ ok: true, status: 200, body: webStream });
+        await streamPromise;
+
+        const pingCountAfterEnd = res.writes.filter(
+          (w) => w === ': ping\n\n',
+        ).length;
+        await vi.advanceTimersByTimeAsync(SSE_KEEPALIVE_INTERVAL_MS * 2);
+        expect(res.writes.filter((w) => w === ': ping\n\n')).toHaveLength(
+          pingCountAfterEnd,
+        );
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 

@@ -17,78 +17,94 @@ from app.core.telemetry import (
     get_spans_summary,
     reset_current_spans,
 )
-from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.datastructures import MutableHeaders
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 logger = logging.getLogger(__name__)
 
 
-class RequestLoggingMiddleware(BaseHTTPMiddleware):
-    """Log every request/response with a unique request-id and latency, ensuring telemetry context."""
+def _apply_observability_headers(
+    headers: MutableHeaders, request_id: str, latency_ms: float
+) -> None:
+    headers["X-Request-ID"] = request_id
+    existing_st = headers.get("Server-Timing")
+    timing_summary = get_spans_summary()
+    if "request_total" not in timing_summary:
+        timing_summary["request_total"] = round(latency_ms, 1)
 
-    async def dispatch(self, request: Request, call_next) -> Response:
+    if not existing_st:
+        headers["Server-Timing"] = format_server_timing(timing_summary)
+    elif "request_total" not in existing_st:
+        headers["Server-Timing"] = f"{existing_st}, request_total;dur={latency_ms:.1f}"
+
+
+class RequestLoggingMiddleware:
+    """Pure ASGI middleware logging requests with X-Request-ID & Server-Timing.
+
+    Avoids Starlette BaseHTTPMiddleware so EventSourceResponse SSE streams pass
+    directly through ASGI `send` without intermediate memory-stream wrapping.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
         request_id = uuid.uuid4().hex[:8]
-        request.state.request_id = request_id
+        scope.setdefault("state", {})["request_id"] = request_id
         reset_current_spans()
 
+        method = scope.get("method", "")
+        path = scope.get("path", "")
         start = time.perf_counter()
 
-        logger.info(
-            "→ %s %s",
-            request.method,
-            request.url.path,
-            extra={"request_id": request_id},
-        )
+        logger.info("→ %s %s", method, path, extra={"request_id": request_id})
+
+        status_code = 500
+        response_started = False
+
+        async def send_wrapper(message: Message) -> None:
+            nonlocal status_code, response_started
+            if message["type"] == "http.response.start":
+                response_started = True
+                status_code = message["status"]
+                header_latency_ms = (time.perf_counter() - start) * 1000
+                headers = MutableHeaders(scope=message)
+                _apply_observability_headers(headers, request_id, header_latency_ms)
+            await send(message)
 
         try:
-            response: Response = await call_next(request)
-
+            await self.app(scope, receive, send_wrapper)
             latency_ms = (time.perf_counter() - start) * 1000
             logger.info(
                 "← %s %s [%s] %dms",
-                request.method,
-                request.url.path,
-                response.status_code,
+                method,
+                path,
+                status_code,
                 latency_ms,
                 extra={"request_id": request_id, "latency_ms": latency_ms},
             )
-
-            response.headers["X-Request-ID"] = request_id
-
-            # Ensure Server-Timing header exists on HTTP responses (including validation errors or handler responses)
-            existing_st = response.headers.get("Server-Timing")
-            timing_summary = get_spans_summary()
-            if "request_total" not in timing_summary:
-                timing_summary["request_total"] = round(latency_ms, 1)
-
-            if not existing_st:
-                response.headers["Server-Timing"] = format_server_timing(timing_summary)
-            elif "request_total" not in existing_st:
-                # Append request_total to existing Server-Timing
-                response.headers["Server-Timing"] = (
-                    f"{existing_st}, request_total;dur={latency_ms:.1f}"
-                )
-
-            return response
-
         except Exception as exc:
             latency_ms = (time.perf_counter() - start) * 1000
             logger.error(
                 "✗ %s %s ERROR %dms — %s",
-                request.method,
-                request.url.path,
+                method,
+                path,
                 latency_ms,
                 exc,
                 extra={"request_id": request_id},
             )
-            # When an unhandled exception escapes through middleware, convert to structured 500 response
+            if response_started:
+                raise
             from app.core.exceptions import general_exception_handler
 
+            request = Request(scope, receive)
             response = await general_exception_handler(request, exc)
-            response.headers["X-Request-ID"] = request_id
-            timing_summary = get_spans_summary()
-            if "request_total" not in timing_summary:
-                timing_summary["request_total"] = round(latency_ms, 1)
-            response.headers["Server-Timing"] = format_server_timing(timing_summary)
-            return response
+            _apply_observability_headers(
+                MutableHeaders(raw=response.raw_headers), request_id, latency_ms
+            )
+            await response(scope, receive, send)

@@ -201,3 +201,33 @@ async def test_streaming_sse_error_event():
         assert '"message"' in content
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.mark.anyio
+async def test_request_logging_middleware_is_pure_asgi_and_sets_stream_headers():
+    """RequestLoggingMiddleware must not wrap EventSourceResponse in BaseHTTPMiddleware."""
+    from app.core.middleware import RequestLoggingMiddleware
+    from starlette.middleware.base import BaseHTTPMiddleware
+
+    assert not issubclass(RequestLoggingMiddleware, BaseHTTPMiddleware)
+
+    async def fake_stream(*args, **kwargs):
+        yield "Chunk 1"
+        yield "Chunk 2"
+
+    mock_agent = MagicMock()
+    mock_agent.stream = fake_stream
+    app.dependency_overrides[get_agent_service] = lambda: mock_agent
+
+    try:
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as ac:
+            response = await ac.post("/chat/stream", json={"message": "Check headers"})
+
+        assert response.status_code == 200
+        assert response.headers.get("X-Request-ID")
+        st = response.headers.get("Server-Timing")
+        assert st is not None
+        assert "request_total;dur=" in st
+    finally:
+        app.dependency_overrides.clear()

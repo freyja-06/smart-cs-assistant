@@ -20,6 +20,8 @@ import type { JwtUser } from '../auth/auth.types.js';
 import { ChatService } from './chat.service.js';
 import { ChatStreamDto } from './dto/index.js';
 
+export const SSE_KEEPALIVE_INTERVAL_MS = 15_000;
+
 @ApiTags('chat')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
@@ -67,19 +69,33 @@ export class ChatController {
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
     res.setHeader('X-Accel-Buffering', 'no');
+    res.socket?.setNoDelay?.(true);
     if (typeof res.flushHeaders === 'function') {
       res.flushHeaders();
     }
+
+    const flushableRes = res as Response & { flush?: () => void };
+    const abortController = new AbortController();
+    const writeFrame = (frame: string) => {
+      if (!res.writableEnded && !abortController.signal.aborted) {
+        res.write(frame);
+        flushableRes.flush?.();
+      }
+    };
 
     if (isNew) {
       const metaPayload = JSON.stringify({
         conversation_id: conversation.id,
         title: conversation.title,
       });
-      res.write(`event: conversation_meta\ndata: ${metaPayload}\n\n`);
+      writeFrame(`event: conversation_meta\ndata: ${metaPayload}\n\n`);
     }
 
-    const abortController = new AbortController();
+    const keepAliveTimer = setInterval(() => {
+      writeFrame(': ping\n\n');
+    }, SSE_KEEPALIVE_INTERVAL_MS);
+    keepAliveTimer.unref?.();
+
     const onClose = () => {
       if (!res.writableFinished) {
         abortController.abort();
@@ -112,7 +128,7 @@ export class ChatController {
           return;
         }
         this.logger.error(`AI service fetch failed: ${fetchErr}`);
-        res.write(
+        writeFrame(
           'event: error\ndata: {"message":"Dịch vụ AI đang quá tải, vui lòng thử lại sau giây lát."}\n\n',
         );
         res.end();
@@ -123,7 +139,7 @@ export class ChatController {
         this.logger.error(
           `AI service returned status ${aiResponse.status} ${aiResponse.statusText}`,
         );
-        res.write(
+        writeFrame(
           'event: error\ndata: {"message":"Dịch vụ AI đang quá tải, vui lòng thử lại sau giây lát."}\n\n',
         );
         res.end();
@@ -132,7 +148,7 @@ export class ChatController {
 
       if (!aiResponse.body) {
         this.logger.error('AI service returned 200 without a response body');
-        res.write(
+        writeFrame(
           'event: error\ndata: {"message":"Dịch vụ AI đang quá tải, vui lòng thử lại sau giây lát."}\n\n',
         );
         res.end();
@@ -142,11 +158,7 @@ export class ChatController {
       await this.chatService.relayAiStream({
         conversationId: conversation.id,
         body: aiResponse.body,
-        write: (frame) => {
-          if (!res.writableEnded && !abortController.signal.aborted) {
-            res.write(frame);
-          }
-        },
+        write: writeFrame,
         end: () => {
           if (!res.writableEnded) {
             res.end();
@@ -160,12 +172,13 @@ export class ChatController {
       }
       this.logger.error(`Chat stream processing error: ${err}`);
       if (!res.writableEnded) {
-        res.write(
+        writeFrame(
           'event: error\ndata: {"message":"Đã có lỗi xảy ra, vui lòng thử lại sau."}\n\n',
         );
         res.end();
       }
     } finally {
+      clearInterval(keepAliveTimer);
       if (typeof res.off === 'function') {
         res.off('close', onClose);
       } else if (typeof res.removeListener === 'function') {

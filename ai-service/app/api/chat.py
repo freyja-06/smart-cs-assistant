@@ -121,6 +121,16 @@ async def chat_stream(  # noqa: C901
 
             total = round((time.perf_counter() - started) * 1000, 1)
             ttft = round(((first_token or time.perf_counter()) - started) * 1000, 1)
+            logger.info(
+                "Chat stream completed",
+                extra={
+                    "request_id": getattr(http_request.state, "request_id", None),
+                    "conversation_id": request.conversation_id or request.session_id,
+                    "ttft_ms": ttft,
+                    "stream_total_ms": total,
+                    "token_count": token_count,
+                },
+            )
             yield {
                 "event": "timing",
                 "data": json.dumps(

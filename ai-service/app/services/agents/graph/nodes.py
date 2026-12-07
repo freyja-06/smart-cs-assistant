@@ -445,6 +445,7 @@ async def answer_synthesizer_node(state: QueryState, runtime: Any) -> dict[str, 
                 "Mình chưa thể tổng hợp câu trả lời từ bằng chứng hiện có. "
                 "Bạn vui lòng thử lại hoặc tạo phiếu hỗ trợ kỹ thuật."
             )
+            _write_custom({"type": "template_token", "content": answer})
         return {
             "final_answer": answer,
             "model_used": _model_name(llm, chunks, deps.settings),

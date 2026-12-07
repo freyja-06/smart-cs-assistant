@@ -417,6 +417,26 @@ async def test_llm_timeout_is_normalized_to_standard_error(monkeypatch):
     assert "private upstream detail" not in str(exc_info.value)
 
 
+@pytest.mark.anyio
+async def test_stream_empty_llm_output_emits_fallback_text(monkeypatch):
+    class EmptyStreamLLM:
+        async def astream(self, messages):
+            yield AIMessageChunk(content="   ")
+
+    service = _fake_service(monkeypatch, EmptyStreamLLM())
+    items = [
+        item
+        async for item in service.stream(
+            message="Nồi chiên Philips HD9252/90 báo lỗi F04, xử lý thế nào?"
+        )
+    ]
+
+    text_chunks = [item for item in items if isinstance(item, str)]
+    assert "".join(text_chunks).strip()
+    assert "phiếu hỗ trợ kỹ thuật" in "".join(text_chunks)
+    assert isinstance(items[-1], AgentStreamMetadata)
+
+
 def test_build_deterministic_graph_compiles():
     deps = type(
         "D",

@@ -23,11 +23,24 @@ export async function* parseSseStream(
 
   const decoder = new TextDecoder('utf-8');
   let buffer = '';
+  let trailingCr = false;
+
+  const normalizeChunk = (raw: string, flush = false): string => {
+    let text = trailingCr ? '\r' + raw : raw;
+    trailingCr = false;
+    if (!flush && text.endsWith('\r')) {
+      trailingCr = true;
+      text = text.slice(0, -1);
+    }
+    return text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  };
 
   const decodeChunk = (chunk: Uint8Array | string): string => {
-    return typeof chunk === 'string'
-      ? chunk
-      : decoder.decode(chunk, { stream: true });
+    const decoded =
+      typeof chunk === 'string'
+        ? chunk
+        : decoder.decode(chunk, { stream: true });
+    return normalizeChunk(decoded);
   };
 
   const processBuffer = function* (): Generator<SseEvent> {
@@ -70,10 +83,16 @@ export async function* parseSseStream(
         if (done) break;
         if (value !== undefined) {
           buffer += decodeChunk(value);
-          buffer = buffer.replace(/\r\n/g, '\n');
           for (const ev of processBuffer()) {
             yield ev;
           }
+        }
+      }
+      const tail = normalizeChunk(decoder.decode(), true);
+      if (tail) {
+        buffer += tail;
+        for (const ev of processBuffer()) {
+          yield ev;
         }
       }
     } finally {
@@ -85,7 +104,13 @@ export async function* parseSseStream(
   ) {
     for await (const chunk of body as AsyncIterable<Uint8Array | string>) {
       buffer += decodeChunk(chunk);
-      buffer = buffer.replace(/\r\n/g, '\n');
+      for (const ev of processBuffer()) {
+        yield ev;
+      }
+    }
+    const tail = normalizeChunk(decoder.decode(), true);
+    if (tail) {
+      buffer += tail;
       for (const ev of processBuffer()) {
         yield ev;
       }

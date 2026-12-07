@@ -1,6 +1,6 @@
 import ChatMarkdown from '../components/ChatMarkdown';
 import ChatExtras from '../components/ChatExtras';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import { ArrowDown, ArrowUp, BookOpen, MessageSquareText, PanelLeftClose, PanelLeftOpen, Plus, ShieldCheck, Square, Wrench, X } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
@@ -9,7 +9,8 @@ import { getMessages, type Conversation } from '../services/conversations';
 import { useQueryClient } from '@tanstack/react-query';
 import ChatSidebar from '../components/chat/ChatSidebar';
 import { streamChatMessage } from '../services/chat';
-import type { ChatViewMessage, ChatMetadata } from '../types/chat';
+import { createStreamSmoother, type StreamSmoother } from '../lib/streamSmoother';
+import type { ChatViewMessage, ChatMetadata, ChatMessageStatus } from '../types/chat';
 import './Chat.css';
 
 const EMPTY_MESSAGES: ChatViewMessage[] = [];
@@ -19,12 +20,46 @@ const prompts = [
   { icon: ShieldCheck, title: 'Tìm hiểu bảo hành', text: 'Tôi muốn kiểm tra chính sách bảo hành cho thiết bị.' },
   { icon: BookOpen, title: 'Hướng dẫn sử dụng', text: 'Tôi muốn tìm hướng dẫn sử dụng nồi chiên không dầu.' },
 ];
+
+interface ChatMessageItemProps {
+  message: ChatViewMessage;
+  content: string;
+  userInitial: string;
+  extrasBusy: boolean;
+}
+
+const ChatMessageItem = memo(function ChatMessageItem({
+  message,
+  content,
+  userInitial,
+  extrasBusy,
+}: ChatMessageItemProps) {
+  return <article className={`chat-message message-${message.role}`}>
+    <span className="message-avatar" aria-hidden="true">{message.role === 'assistant' ? <MessageSquareText size={20} /> : userInitial}</span>
+    <div className="message-body">
+      <div className="message-author"><strong>{message.role === 'assistant' ? 'Smart CS Assistant' : 'Bạn'}</strong><time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</time></div>
+      <div className="message-bubble">{(content ? (message.role === 'assistant' ? <ChatMarkdown content={content} /> : content) : null) || (message.status === 'streaming' ? <span className="typing-indicator"><i /><i /><i /><span>Đang soạn câu trả lời</span></span> : message.status === 'error' ? 'Không thể tạo câu trả lời. Hãy thử gửi lại câu hỏi.' : 'Câu trả lời đã được dừng.')} {message.status === 'streaming' && content && <span className="stream-cursor" aria-hidden="true" />}</div>
+      <ChatExtras message={message} busy={extrasBusy} />
+      {message.status === 'stopped' && <span className="message-note">Đã dừng trả lời</span>}
+      {message.status === 'error' && <span className="message-note">Gửi lại câu hỏi để thử lại.</span>}
+    </div>
+  </article>;
+});
+
+interface ActiveStreamRequest {
+  controller: AbortController;
+  id: string;
+  smoother: StreamSmoother;
+  committed: boolean;
+}
+
 export default function Chat() {
   const user = useAuthStore(state => state.user);
   return user ? <ChatWorkspace key={user.id} owner={user.id} name={user.full_name} /> : null;
 }
 function ChatWorkspace({ owner, name }: { owner: string; name: string }) {
   const messages = useChatStore(state => state.threads[owner] ?? EMPTY_MESSAGES);
+  const [streamingDraft, setStreamingDraft] = useState<{ id: string; content: string } | null>(null);
   const [draft, setDraft] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -36,12 +71,13 @@ function ChatWorkspace({ owner, name }: { owner: string; name: string }) {
   const [historyFailed, setHistoryFailed] = useState(false);
   const historyRequest = useRef<AbortController | null>(null);
   const [atBottom, setAtBottom] = useState(true);
-  const request = useRef<{ controller: AbortController; id: string } | null>(null);
+  const request = useRef<ActiveStreamRequest | null>(null);
   const mounted = useRef(true);
   const scrollArea = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const input = useRef<HTMLTextAreaElement>(null);
   const isEmpty = messages.length === 0;
+  const userInitial = name.charAt(0).toUpperCase();
 
   // Interrupted navigation stops the stream; restored partial replies remain readable.
   useEffect(() => {
@@ -66,14 +102,27 @@ function ChatWorkspace({ owner, name }: { owner: string; name: string }) {
       mounted.current = false; historyRequest.current?.abort();
       const active = request.current;
       if (active) {
+        active.smoother.cancel();
         active.controller.abort();
-        try { useChatStore.getState().finish(owner, active.id, 'stopped'); } catch { /* Storage may be disabled. */ }
+        if (!active.committed) {
+          active.committed = true;
+          const partial = active.smoother.getDisplayed();
+          try {
+            if (partial) useChatStore.getState().appendToken(owner, active.id, partial);
+            useChatStore.getState().finish(owner, active.id, 'stopped');
+          } catch { /* Storage may be disabled. */ }
+        }
       }
     };
   }, [owner]);
   useEffect(() => {
-    if (scrollArea.current && (follow.current || messages.length === 0)) scrollArea.current.scrollTop = messages.length === 0 ? 0 : scrollArea.current.scrollHeight;
-  }, [messages, busy]);
+    if (!scrollArea.current || (!follow.current && messages.length > 0)) return;
+    const frame = requestAnimationFrame(() => {
+      if (!scrollArea.current || (!follow.current && messages.length > 0)) return;
+      scrollArea.current.scrollTop = messages.length === 0 ? 0 : scrollArea.current.scrollHeight;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [messages, streamingDraft, busy]);
   useEffect(() => {
     if (!input.current) return;
     input.current.style.height = 'auto';
@@ -82,6 +131,17 @@ function ChatWorkspace({ owner, name }: { owner: string; name: string }) {
 
   function updateStore(action: () => void) {
     try { action(); } catch { if (mounted.current) setStorageWarning(true); }
+  }
+  function commitStream(active: ActiveStreamRequest, content: string, status: ChatMessageStatus) {
+    if (active.committed) return;
+    active.committed = true;
+    updateStore(() => {
+      if (content) useChatStore.getState().appendToken(owner, active.id, content);
+      useChatStore.getState().finish(owner, active.id, status);
+    });
+    if (mounted.current) {
+      setStreamingDraft(prev => (prev?.id === active.id ? null : prev));
+    }
   }
   async function send(text: string) {
     const question = text.trim();
@@ -97,7 +157,14 @@ function ChatWorkspace({ owner, name }: { owner: string; name: string }) {
       setStorageWarning(true);
     }
     const controller = new AbortController();
-    request.current = { controller, id };
+    const smoother = createStreamSmoother(displayed => {
+      if (mounted.current && !controller.signal.aborted && request.current?.id === id) {
+        setStreamingDraft({ id, content: displayed });
+      }
+    });
+    const activeRequest: ActiveStreamRequest = { controller, id, smoother, committed: false };
+    request.current = activeRequest;
+    setStreamingDraft({ id, content: '' });
     setBusy(true);
     setDraft('');
     follow.current = true;
@@ -119,11 +186,11 @@ function ChatWorkspace({ owner, name }: { owner: string; name: string }) {
           const row = { id: data.conversation_id, title: data.title };
           client.setQueryData<Conversation[]>(['conversations', owner], rows => [row, ...(rows ?? []).filter(item => item.id !== row.id)]);
         },
-        onToken: data => { if (live()) updateStore(() => useChatStore.getState().appendToken(owner, id, data.content)); },
+        onToken: data => { if (live()) smoother.push(data.content); },
         onCitation: data => applyMetadata({ citations: data.citations }),
         onSafetyWarning: data => applyMetadata({ safety_warning: data.safety_warning }),
         onSuggestedAction: data => applyMetadata({ suggested_action: data }),
-        onDone: () => { if (live()) updateStore(() => useChatStore.getState().finish(owner, id, 'complete')); },
+        onDone: () => { if (live()) commitStream(activeRequest, smoother.flush(), 'complete'); },
       });
       if (result === 'completed' && conversationId && live()) {
         try {
@@ -133,16 +200,22 @@ function ChatWorkspace({ owner, name }: { owner: string; name: string }) {
           if (live()) setError('Câu trả lời đã lưu, nhưng chưa tải lại được lịch sử. Chọn lại cuộc trò chuyện để đồng bộ.');
         }
       } else if (result === 'aborted') {
-        updateStore(() => useChatStore.getState().finish(owner, id, 'stopped'));
+        smoother.cancel();
+        commitStream(activeRequest, smoother.getDisplayed(), 'stopped');
       }
     } catch (cause) {
       if (live()) {
-        updateStore(() => useChatStore.getState().finish(owner, id, 'error'));
+        commitStream(activeRequest, smoother.flush(), 'error');
         setError(cause instanceof Error ? cause.message : 'Chưa thể nhận câu trả lời. Vui lòng gửi lại câu hỏi.');
-      }    } finally {
+      } else {
+        smoother.cancel();
+      }
+    } finally {
+      smoother.cancel();
       if (request.current?.id === id) {
         request.current = null;
         if (mounted.current) {
+          setStreamingDraft(prev => (prev?.id === id ? null : prev));
           setBusy(false); input.current?.focus();
           void client.invalidateQueries({ queryKey: ['conversations', owner] });
           void client.invalidateQueries({ queryKey: ['conversation-messages', owner] });
@@ -153,8 +226,10 @@ function ChatWorkspace({ owner, name }: { owner: string; name: string }) {
   function stop() {
     const active = request.current;
     if (!active) return;
+    active.smoother.cancel();
+    const partial = active.smoother.getDisplayed();
     active.controller.abort();
-    updateStore(() => useChatStore.getState().finish(owner, active.id, 'stopped'));
+    commitStream(active, partial, 'stopped');
     // Keep the lock until the generator's finally block finishes.
   }
   async function selectConversation(conversationId: string | null) {
@@ -202,16 +277,13 @@ function ChatWorkspace({ owner, name }: { owner: string; name: string }) {
         <div className="chat-prompts">{prompts.map(({ icon: Icon, title, text }) => <button key={title} onClick={() => void send(text)} disabled={busy || loadingHistory || historyFailed}><Icon size={23} strokeWidth={1.5} /><strong>{title}</strong><span>Bắt đầu hỏi <ArrowUp size={14} /></span></button>)}</div>
       </section> : <div className="chat-messages" role="log" aria-label="Nội dung cuộc trò chuyện" aria-live="off">
         <div className="chat-session-label"><span /> Cuộc trò chuyện hiện tại <span /></div>
-        {messages.map(message => <article key={message.id} className={`chat-message message-${message.role}`}>
-          <span className="message-avatar" aria-hidden="true">{message.role === 'assistant' ? <MessageSquareText size={20} /> : name.charAt(0).toUpperCase()}</span>
-          <div className="message-body">
-            <div className="message-author"><strong>{message.role === 'assistant' ? 'Smart CS Assistant' : 'Bạn'}</strong><time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</time></div>
-            <div className="message-bubble">{(message.content ? (message.role === 'assistant' ? <ChatMarkdown content={message.content} /> : message.content) : null) || (message.status === 'streaming' ? <span className="typing-indicator"><i /><i /><i /><span>Đang soạn câu trả lời</span></span> : message.status === 'error' ? 'Không thể tạo câu trả lời. Hãy thử gửi lại câu hỏi.' : 'Câu trả lời đã được dừng.')} {message.status === 'streaming' && message.content && <span className="stream-cursor" aria-hidden="true" />}</div>
-            <ChatExtras message={message} busy={busy || loadingHistory} />
-            {message.status === 'stopped' && <span className="message-note">Đã dừng trả lời</span>}
-            {message.status === 'error' && <span className="message-note">Gửi lại câu hỏi để thử lại.</span>}
-          </div>
-        </article>)}
+        {messages.map(message => <ChatMessageItem
+          key={message.id}
+          message={message}
+          content={streamingDraft && streamingDraft.id === message.id ? streamingDraft.content : message.content}
+          userInitial={userInitial}
+          extrasBusy={message.suggested_action ? (busy || loadingHistory) : false}
+        />)}
       </div>}
     </div>
     <div className="chat-compose-area">

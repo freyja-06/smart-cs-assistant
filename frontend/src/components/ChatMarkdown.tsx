@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import './ChatMarkdown.css';
@@ -14,8 +15,8 @@ const markdownComponents: Components = {
 const markdownPlugins = [remarkGfm];
 
 /** Raw HTML is never executed; react-markdown also filters unsafe URL protocols. */
-export default function ChatMarkdown({ content }: { content: string }) {
+export default memo(function ChatMarkdown({ content }: { content: string }) {
   return <div className="chat-markdown"><ReactMarkdown remarkPlugins={markdownPlugins} skipHtml components={markdownComponents}>
     {content}
   </ReactMarkdown></div>;
-}
+});

@@ -115,4 +115,23 @@ describe('parseSseStream', () => {
     }
     expect(eventsUndefined).toEqual([]);
   });
+
+  it('handles CRLF split across chunk boundaries and standalone CR endings', async () => {
+    async function* generateSplitCrLf() {
+      yield 'event: token\r';
+      yield '\ndata: {"content":"split"}\r';
+      yield '\n\r';
+      yield '\nevent: done\rdata: {"status":"completed"}\r\r';
+    }
+
+    const events = [];
+    for await (const event of parseSseStream(generateSplitCrLf())) {
+      events.push(event);
+    }
+
+    expect(events).toEqual([
+      { event: 'token', data: { content: 'split' } },
+      { event: 'done', data: { status: 'completed' } },
+    ]);
+  });
 });

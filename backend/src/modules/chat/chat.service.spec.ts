@@ -597,5 +597,32 @@ describe('ChatService', () => {
       );
       expect(writes).toContain('event: done\ndata: {"status":"completed"}\n\n');
     });
+
+    it('normalizes duplicated token/content payload to { content } and skips empty tokens', async () => {
+      const writes: string[] = [];
+
+      const frames = [
+        'event: token\ndata: {"content":"Xin","token":"Xin"}\n\n',
+        'event: token\ndata: {"content":"","token":""}\n\n',
+        'event: token\ndata: {"token":" chào"}\n\n',
+        'event: done\ndata: {"status":"completed"}\n\n',
+      ];
+
+      await service.relayAiStream({
+        conversationId: 'conv-norm',
+        body: makeStream(frames),
+        write: (f) => writes.push(f),
+      });
+
+      expect(writes).toEqual([
+        'event: token\ndata: {"content":"Xin"}\n\n',
+        'event: token\ndata: {"content":" chào"}\n\n',
+        'event: done\ndata: {"status":"completed"}\n\n',
+      ]);
+      expect(mockTransactionalManager.create).toHaveBeenCalledWith(
+        ChatMessage,
+        expect.objectContaining({ content: 'Xin chào' }),
+      );
+    });
   });
 });

@@ -217,8 +217,16 @@ export class ChatService {
       const { event, data } = frame;
 
       if (event === 'token') {
-        accumulatedContent += (data?.content ?? data?.token ?? '');
-        write(`event: token\ndata: ${JSON.stringify(data)}\n\n`);
+        const content =
+          typeof data?.content === 'string'
+            ? data.content
+            : typeof data?.token === 'string'
+              ? data.token
+              : '';
+        if (content) {
+          accumulatedContent += content;
+          write(`event: token\ndata: ${JSON.stringify({ content })}\n\n`);
+        }
       } else if (event === 'citation') {
         if (Array.isArray(data?.citations)) {
           citations = data.citations;
