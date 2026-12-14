@@ -5,12 +5,46 @@ import {
   Injectable,
   NestInterceptor,
 } from '@nestjs/common';
+import type { MulterOptions } from '@nestjs/platform-express/multer/interfaces/multer-options.interface.js';
 import multer, { diskStorage } from 'multer';
 import { extname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import { Observable } from 'rxjs';
 import { catchError } from 'rxjs/operators';
+
+const UTF8_FATAL_DECODER = new TextDecoder('utf-8', { fatal: true });
+
+export function normalizeUploadedFileName(rawName: string): string {
+  if (!rawName) return rawName;
+
+  let hasHighByte = false;
+  let allLatin1 = true;
+  for (let index = 0; index < rawName.length; index += 1) {
+    const code = rawName.charCodeAt(index);
+    if (code > 0xff) {
+      allLatin1 = false;
+      break;
+    }
+    if (code >= 0x80) {
+      hasHighByte = true;
+    }
+  }
+
+  let normalized = rawName;
+  if (allLatin1 && hasHighByte) {
+    try {
+      const decoded = UTF8_FATAL_DECODER.decode(Buffer.from(rawName, 'latin1'));
+      if (decoded.length < rawName.length) {
+        normalized = decoded;
+      }
+    } catch {
+      // Genuine single-byte Latin-1 filename (e.g., "Café.pdf"): keep as-is.
+    }
+  }
+
+  return normalized.normalize('NFC');
+}
 
 export const ALLOWED_DOC_EXTENSIONS = ['.pdf', '.docx'] as const;
 
@@ -73,6 +107,15 @@ export const documentStorage: multer.StorageEngine = diskStorage({
     cb(null, `${randomUUID()}${ext}`);
   },
 });
+
+export const documentMulterOptions: MulterOptions = {
+  storage: documentStorage,
+  fileFilter: documentFileFilter,
+  defParamCharset: 'utf8',
+  limits: {
+    fileSize: 50 * 1024 * 1024, // 50MB
+  },
+};
 
 @Injectable()
 export class FileCleanupInterceptor implements NestInterceptor {

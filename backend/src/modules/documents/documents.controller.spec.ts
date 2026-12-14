@@ -20,7 +20,9 @@ import { QueryDocumentDto } from './dto/document-response.dto.js';
 import {
   documentFileFilter,
   documentDestination,
+  documentMulterOptions,
   documentStorage,
+  normalizeUploadedFileName,
 } from './documents.multer.js';
 
 describe('DocumentsController metadata', () => {
@@ -136,6 +138,33 @@ describe('documentFileFilter', () => {
     expect(cb).toHaveBeenCalledWith(expect.any(BadRequestException), false);
     const err = cb.mock.calls[0][0];
     expect(err.message).toBe('File is required');
+  });
+});
+
+describe('UTF-8 uploaded filename support', () => {
+  it('configures multer with utf8 defParamCharset', () => {
+    expect(documentMulterOptions.defParamCharset).toBe('utf8');
+  });
+
+  it('recovers UTF-8 Vietnamese filename decoded as latin1 mojibake', () => {
+    const expected =
+      '5 - Panasonic Điều hoà - máy lạnh Một chiều Inverter dòng U Cao cấp.pdf';
+    const mojibake = Buffer.from(expected, 'utf8').toString('latin1');
+    expect(normalizeUploadedFileName(mojibake)).toBe(expected.normalize('NFC'));
+  });
+
+  it('preserves already-valid UTF-8 Vietnamese filenames and normalizes NFD to NFC', () => {
+    const expected =
+      '5 - Panasonic Điều hoà - máy lạnh Một chiều Inverter dòng U Cao cấp.pdf';
+    expect(normalizeUploadedFileName(expected)).toBe(expected.normalize('NFC'));
+    expect(normalizeUploadedFileName(expected.normalize('NFD'))).toBe(
+      expected.normalize('NFC'),
+    );
+  });
+
+  it('preserves pure ASCII and valid single-byte Latin-1 accented filenames', () => {
+    expect(normalizeUploadedFileName('manual.pdf')).toBe('manual.pdf');
+    expect(normalizeUploadedFileName('Café.pdf')).toBe('Café.pdf');
   });
 });
 

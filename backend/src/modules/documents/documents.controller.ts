@@ -41,8 +41,7 @@ import { CurrentUser } from '../auth/current-user.decorator.js';
 import type { JwtUser } from '../auth/auth.types.js';
 import { UserRole, DocType } from '../../entities/enums.js';
 import {
-  documentFileFilter,
-  documentStorage,
+  documentMulterOptions,
   FileCleanupInterceptor,
 } from './documents.multer.js';
 
@@ -59,13 +58,7 @@ export class DocumentsController {
   @Post('upload')
   @HttpCode(HttpStatus.ACCEPTED)
   @UseInterceptors(
-    FileInterceptor('file', {
-      storage: documentStorage,
-      fileFilter: documentFileFilter,
-      limits: {
-        fileSize: 50 * 1024 * 1024, // 50MB
-      },
-    }),
+    FileInterceptor('file', documentMulterOptions),
     FileCleanupInterceptor,
   )
   @ApiOperation({ summary: 'Upload a knowledge document (admin only)' })

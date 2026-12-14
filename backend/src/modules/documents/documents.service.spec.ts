@@ -231,6 +231,34 @@ describe('DocumentsService', () => {
       expect((result as Record<string, unknown>).filePath).toBeUndefined();
     });
 
+    it('normalizes latin1-mojibake Vietnamese originalname to UTF-8 NFC before saving', async () => {
+      const expectedName =
+        '5 - Panasonic Điều hoà - máy lạnh Một chiều Inverter dòng U Cao cấp.pdf'.normalize(
+          'NFC',
+        );
+      const mojibakeFile = {
+        ...sampleFile,
+        originalname: Buffer.from(expectedName, 'utf8').toString('latin1'),
+      } as Express.Multer.File;
+      mockDocumentRepository.save.mockImplementation(async (doc) => ({
+        ...doc,
+        id: 'doc-utf8-1',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      }));
+
+      const result = await service.upload(
+        mojibakeFile,
+        { docType: DocType.MANUAL },
+        sampleUser,
+      );
+
+      expect(mockDocumentRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ fileName: expectedName }),
+      );
+      expect(result.fileName).toBe(expectedName);
+    });
+
     it('returns the pending record without waiting for processing, and triggers processDocument', async () => {
       mockProductRepository.findOne.mockResolvedValue({
         id: 'product-uuid-1',
