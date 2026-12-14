@@ -56,7 +56,9 @@ def match_exact_or_subcode(
             is_confirmed=True,
         )
 
-    mapped_models = index.model_subcodes_map.get(key)
+    mapped_models = index.model_subcodes_map.get(key) or index.product_names_map.get(
+        key
+    )
     if not mapped_models:
         return None
     if len(mapped_models) == 1:

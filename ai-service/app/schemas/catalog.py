@@ -24,6 +24,7 @@ class DocumentCatalogEntry(BaseModel):
     manufacturer: str | None = None
     brand: str | None = None
     product_model: str | None = None
+    product_name: str | None = None
     category: str | None = None
     section_titles: list[str] = Field(default_factory=list)
     total_chunks: int = Field(ge=0)
@@ -35,6 +36,7 @@ class DocumentCatalogEntry(BaseModel):
         "manufacturer",
         "brand",
         "product_model",
+        "product_name",
         "category",
         mode="before",
     )

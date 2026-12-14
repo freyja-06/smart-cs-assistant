@@ -161,6 +161,7 @@ def _is_entity_only_slot_fill(
     models: list[str],
     intent: IntentType,
     error_codes: list[str],
+    catalog_index: CatalogMemoryIndex | None = None,
 ) -> bool:
     """True when turn 2 only supplies brand/model to fill a missing slot."""
     if intent not in {IntentType.UNKNOWN, IntentType.MANUAL_USAGE} or error_codes:
@@ -172,6 +173,10 @@ def _is_entity_only_slot_fill(
         return False
 
     entity_tokens: set[str] = set(_KNOWN_BRAND_SLOT_TOKENS)
+    if catalog_index is not None:
+        for item in (*catalog_index.brands_set, *catalog_index.models_set):
+            item_folded = fold_query_text(item).casefold()
+            entity_tokens.update(re.findall(r"[a-z0-9]+", item_folded))
     for item in [*brands, *models]:
         item_folded = fold_query_text(item).casefold()
         entity_tokens.update(re.findall(r"[a-z0-9]+", item_folded))
@@ -308,6 +313,7 @@ def resolve_conversation_context(  # noqa: C901
             models,
             state.intent,
             state.extracted_error_codes,
+            catalog_index=catalog_index,
         ):
             return _inherit_slot_filling_from_last_user_turn(
                 state,

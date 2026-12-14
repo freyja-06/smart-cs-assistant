@@ -15,6 +15,7 @@ interface RawCatalogRow {
   doc_status: DocumentCatalogStatus | null;
   created_at: Date | string | null;
   product_model: string | null;
+  product_name?: string | null;
   manufacturer: string | null;
   category: string | null;
   chunk_model: string[] | string | null;
@@ -78,6 +79,7 @@ export class DocumentCatalogRepository {
       created_at: row.created_at as Date | string,
       product_model:
         normalizeNullable(row.product_model) ?? uniqueValueOrNull(row.chunk_model),
+      product_name: normalizeNullable(row.product_name ?? null),
       manufacturer:
         normalizeNullable(row.manufacturer) ?? uniqueValueOrNull(row.chunk_manufacturer),
       category: normalizeNullable(row.category) ?? uniqueValueOrNull(row.chunk_category),
@@ -106,6 +108,7 @@ export const RAW_CATALOG_SQL = `
     knowledge_documents.status AS doc_status,
     knowledge_documents.created_at AS created_at,
     products.model_code AS product_model,
+    products.name AS product_name,
     products.manufacturer AS manufacturer,
     products.category AS category,
     chunk_metadata.chunk_model AS chunk_model,

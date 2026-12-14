@@ -42,6 +42,36 @@ def _enrich_warranty_slot_query(state: QueryState, query: str) -> str:
     return f"{query} chính sách thời hạn bảo hành"
 
 
+def _enrich_followup_slot_query(state: QueryState, query: str) -> str:
+    """Append prior user question context when turn 2 only supplied brand/model."""
+    if not state.resolved_from_history or len(query.split()) > 8:
+        return query
+    for turn in reversed(state.history[-6:]):
+        if not isinstance(turn, dict):
+            continue
+        role = turn.get("role")
+        if role is not None and str(role).strip().casefold() != "user":
+            continue
+        content = str(turn.get("content") or "").strip()
+        if not content or len(content.split()) > 24:
+            continue
+        if content.casefold() in query.casefold():
+            return query
+        return f"{content} {query}"
+    return query
+
+
+def _dedupe_canonical(values: list[str]) -> list[str]:
+    result: list[str] = []
+    seen: set[str] = set()
+    for value in values:
+        key = value.casefold()
+        if key not in seen:
+            seen.add(key)
+            result.append(value)
+    return result
+
+
 def _doc_types_for_intent(intent: IntentType, explicit: list[str]) -> list[str]:
     if intent == IntentType.WARRANTY:
         return list(_WARRANTY_DOC_TYPES)
@@ -83,16 +113,20 @@ def decompose_query(  # noqa: C901
     """Decompose multi-source queries into isolated, scoped sub-tasks."""
     max_sub_queries = min(max_sub_queries, 4)
     entities = state.resolved_entities
-    brands = [
-        e.canonical_value
-        for e in entities
-        if e.entity_type == "brand" and e.is_confirmed and e.canonical_value
-    ]
-    models = [
-        e.canonical_value
-        for e in entities
-        if e.entity_type == "product_model" and e.is_confirmed and e.canonical_value
-    ]
+    brands = _dedupe_canonical(
+        [
+            e.canonical_value
+            for e in entities
+            if e.entity_type == "brand" and e.is_confirmed and e.canonical_value
+        ]
+    )
+    models = _dedupe_canonical(
+        [
+            e.canonical_value
+            for e in entities
+            if e.entity_type == "product_model" and e.is_confirmed and e.canonical_value
+        ]
+    )
     errors = [
         e.canonical_value
         for e in entities
@@ -154,6 +188,12 @@ def decompose_query(  # noqa: C901
             scoped_query = f"{query} lỗi {primary_error}"
         elif state.intent == IntentType.WARRANTY and state.resolved_from_history:
             scoped_query = _enrich_warranty_slot_query(state, scoped_query)
+        elif state.resolved_from_history and state.intent in {
+            IntentType.MANUAL_USAGE,
+            IntentType.TROUBLESHOOTING,
+            IntentType.SPECIFICATION,
+        }:
+            scoped_query = _enrich_followup_slot_query(state, scoped_query)
         return [
             task(
                 1,

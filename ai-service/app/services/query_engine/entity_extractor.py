@@ -311,30 +311,67 @@ def _blank_folded_matches(text: str, folded_pattern: re.Pattern[str]) -> str:
     return _blank_spans(text, spans)
 
 
+def _unique_canonical_model(
+    term_cf: str, catalog_index: CatalogMemoryIndex
+) -> str | None:
+    canonical = catalog_index.models_casefold_map.get(term_cf)
+    if canonical:
+        return canonical.casefold()
+    for mapping in (catalog_index.product_names_map, catalog_index.model_subcodes_map):
+        mapped = mapping.get(term_cf)
+        if mapped and len(mapped) == 1:
+            return mapped[0].casefold()
+    return None
+
+
+def _catalog_model_search_terms(catalog_index: CatalogMemoryIndex) -> list[str]:
+    search_terms: dict[str, str] = {}
+    for canonical in catalog_index.models_casefold_map.values():
+        search_terms.setdefault(canonical.casefold(), canonical)
+    for product_name in catalog_index.product_names_map:
+        search_terms.setdefault(product_name, product_name)
+    for alias in catalog_index.model_subcodes_map:
+        search_terms.setdefault(alias, alias)
+    return sorted(
+        (term for term in search_terms.values() if len(term.strip()) >= 2),
+        key=lambda term: (-len(term), term.casefold()),
+    )
+
+
+def _seed_seen_models(
+    initial_models: list[str] | None, catalog_index: CatalogMemoryIndex
+) -> tuple[set[str], set[str]]:
+    seen_models: set[str] = set()
+    seen_canonical: set[str] = set()
+    for existing in initial_models or ():
+        existing_cf = existing.strip().casefold()
+        if not existing_cf:
+            continue
+        seen_models.add(existing_cf)
+        canonical_cf = _unique_canonical_model(existing_cf, catalog_index)
+        if canonical_cf:
+            seen_canonical.add(canonical_cf)
+    return seen_models, seen_canonical
+
+
 def _extract_catalog_models(
     active_text: str,
     blocked_spans: list[tuple[int, int]],
     catalog_index: CatalogMemoryIndex | None,
+    *,
+    initial_models: list[str] | None = None,
 ) -> tuple[list[str], list[tuple[int, int]]]:
-    """Match catalog models dynamically, including spaces and letter-only models."""
+    """Match catalog models, product names, and model aliases dynamically."""
     if catalog_index is None or not catalog_index.models_casefold_map:
         return [], []
 
     found_models: list[str] = []
     matched_spans: list[tuple[int, int]] = []
-    seen_models: set[str] = set()
-    search_terms: dict[str, str] = {}
-    for canonical in catalog_index.models_casefold_map.values():
-        search_terms.setdefault(canonical.casefold(), canonical)
-    for alias in catalog_index.model_subcodes_map:
-        search_terms.setdefault(alias, alias)
-    sorted_terms = sorted(
-        search_terms.values(),
-        key=lambda term: (-len(term), term.casefold()),
+    seen_models, seen_canonical_models = _seed_seen_models(
+        initial_models, catalog_index
     )
-    for term in sorted_terms:
-        if len(term.strip()) < 2:
-            continue
+
+    for term in _catalog_model_search_terms(catalog_index):
         pattern = re.compile(
             rf"(?<![A-Za-z0-9]){re.escape(term)}(?![A-Za-z0-9])",
             re.IGNORECASE | re.UNICODE,
@@ -345,9 +382,16 @@ def _extract_catalog_models(
                 continue
             matched_spans.append(span)
             raw_hit = match.group(0)
-            if raw_hit.casefold() not in seen_models:
-                seen_models.add(raw_hit.casefold())
-                found_models.append(raw_hit)
+            raw_cf = raw_hit.casefold()
+            canonical_cf = _unique_canonical_model(raw_cf, catalog_index)
+            if (canonical_cf and canonical_cf in seen_canonical_models) or (
+                raw_cf in seen_models
+            ):
+                continue
+            seen_models.add(raw_cf)
+            if canonical_cf:
+                seen_canonical_models.add(canonical_cf)
+            found_models.append(raw_hit)
     return found_models, matched_spans
 
 
@@ -431,7 +475,10 @@ def extract_entities(  # noqa: C901
             )
 
     catalog_models, catalog_model_spans = _extract_catalog_models(
-        active_text, blocked_spans, catalog_index
+        active_text,
+        blocked_spans,
+        catalog_index,
+        initial_models=models,
     )
     for model in catalog_models:
         if model.casefold() not in {existing.casefold() for existing in models}:
@@ -565,5 +612,5 @@ def extract_entities(  # noqa: C901
         models=models,
         error_codes=error_codes,
         doc_types=doc_types,
-        all_brands_requested=is_all_brands_query(text),
+        all_brands_requested=is_all_brands_query(text, catalog_index=catalog_index),
     )

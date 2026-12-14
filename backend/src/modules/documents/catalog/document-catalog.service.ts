@@ -89,6 +89,7 @@ export class DocumentCatalogService {
         manufacturer: row.manufacturer,
         brand: row.manufacturer,
         product_model: row.product_model,
+        product_name: row.product_name ?? null,
         category: row.category,
         section_titles: row.section_titles,
         total_chunks: row.total_chunks,

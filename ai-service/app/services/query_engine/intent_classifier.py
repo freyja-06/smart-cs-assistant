@@ -12,6 +12,7 @@ from app.services.query_engine.ood_patterns import (
 )
 from app.services.query_engine.query_normalizer import (
     compile_folded_regex,
+    detect_query_category,
     fold_query_text,
 )
 from pydantic import BaseModel, Field
@@ -130,7 +131,8 @@ _SMALLTALK_DOMAIN_GUARD_RE = re.compile(
     r"reset|chon|dat|cai)|sua(?:\s+chua)?|khac\s+phuc|kiem\s+tra|"
     r"loi|ma\s+loi|bao\s+hanh|thong\s+so|ky\s+thuat|ticket|phieu|"
     r"dat\s+lich|gia\s+ban|bao\s+nhieu\s+tien|khuyen\s+mai|may\s+giat|"
-    r"dieu\s+hoa|may\s+lanh|tu\s+lanh|noi\s+chien|tivi|router|loa|quat|"
+    r"dieu\s+hoa|may\s+lanh|tu\s+lanh|noi\s+chien|tivi|router|modem|wifi|loa|quat|"
+    r"thiet\s+lap|cau\s+hinh|setup|"
     r"thoi\s+tiet|bai\s+tho|chung\s+khoan|lap\s+trinh|thuat\s+toan)\b",
     re.IGNORECASE,
 )
@@ -150,8 +152,9 @@ _ACCENTED_PRODUCT_TYPE_RE = re.compile(
 )
 _TECHNICAL_SIGNAL_RE = re.compile(
     r"\b(?:wi[-\s]?fi|remote|điều\s+khiển|lưới\s+lọc|khói|bong\s+tróc|"
-    r"khóa\s+bảng\s+điều\s+khiển|đèn\s+báo|áp\s+lực\s+nước|đổ\s+dầu|"
-    r"hiện\s+chữ|làm\s+mờ)\b",
+    r"khóa\s+bảng\s+điều\s+khiển|đèn\s+báo|đèn\s+trạng\s+thái|đèn\s+nguồn|"
+    r"áp\s+lực\s+nước|đổ\s+dầu|hiện\s+chữ|làm\s+mờ|"
+    r"modem|wan|lan|ssid|firmware|mesh|cổng\s+mạng)\b",
     re.IGNORECASE | re.UNICODE,
 )
 _PROGRAMMING_RE = re.compile(
@@ -171,8 +174,9 @@ _WARRANTY_RIGHTS_RE = re.compile(
 _CLEAR_MANUAL_ACTION_RE = re.compile(
     r"\b(?:cách\s+(?:giặt|vệ\s+sinh|xả\s+nước|bật|tắt|kết\s+nối|"
     r"chỉnh|điều\s+chỉnh|sử\s+dụng|dùng|nấu|hấp|nướng|làm\s+sạch|"
-    r"tháo|lắp|reset|chọn|đặt|cài)|hướng\s+dẫn|vệ\s+sinh|chế\s+độ|"
-    r"sử\s+dụng|cài\s+đặt|tháo|giữ\s+ấm|chỉnh\s+nhiệt\s+độ|"
+    r"tháo|lắp|reset|chọn|đặt|cài|thiết\s+lập|cấu\s+hình|đổi\s+mật\s+khẩu)|"
+    r"hướng\s+dẫn|vệ\s+sinh|chế\s+độ|sử\s+dụng|cài\s+đặt|thiết\s+lập|"
+    r"cấu\s+hình|setup|tháo|giữ\s+ấm|chỉnh\s+nhiệt\s+độ|"
     r"tiết\s+kiệm\s+điện)\b",
     re.IGNORECASE | re.UNICODE,
 )
@@ -205,7 +209,9 @@ _STRONG_TROUBLE_SIGNAL_RE = re.compile(
     r"\b(?:không\s+chạy|không\s+hoạt\s+động|dừng\s+đột\s+ngột|kêu|rung|"
     r"lạch\s+cạch|tự\s+tắt|tự\s+ngắt|không\s+lên\s+nguồn|mất\s+nguồn|"
     r"chảy\s+nước|rò\s+nước|không\s+xả|không\s+vắt|không\s+lạnh|"
-    r"không\s+nóng|chập|rò\s+điện)\b",
+    r"không\s+nóng|chập|rò\s+điện|mất\s+mạng|không\s+có\s+mạng|rớt\s+mạng|"
+    r"mất\s+kết\s+nối|không\s+kết\s+nối\s+được|không\s+vào\s+được\s+mạng|"
+    r"không\s+phát\s+wi[-\s]?fi|đèn\s+đỏ|đèn\s+cam)\b",
     re.IGNORECASE | re.UNICODE,
 )
 _LOI_HOMOGRAPH_RE = re.compile(
@@ -379,7 +385,10 @@ _INTENT_RULES: dict[IntentType, tuple[tuple[re.Pattern[str], float], ...]] = {
                 r"bị\s+gì|nguyên\s+nhân|tự\s+ngắt|tự\s+tắt|lúc\s+chạy\s+lúc\s+không|"
                 r"tiếng\s+kêu\s+lạ|không\s+phản\s+hồi|vẫn\s+không\s+(?:thay\s+đổi|được)|"
                 r"do\s+nguồn\s+điện|nhấp\s+nháy(?:\s+đèn)?|bị\s+lỗi\s+đó|"
-                r"sửa\s+(?:lỗi|thế\s+nào)|giờ\s+xử\s+lý\s+sao|màn\s+hình\s+bị\s+mờ)\b",
+                r"sửa\s+(?:lỗi|thế\s+nào)|giờ\s+xử\s+lý\s+sao|màn\s+hình\s+bị\s+mờ|"
+                r"mất\s+mạng|không\s+có\s+mạng|rớt\s+mạng|mất\s+kết\s+nối|"
+                r"không\s+kết\s+nối\s+được|không\s+vào\s+được\s+mạng|"
+                r"không\s+phát\s+wi[-\s]?fi|đèn\s+đỏ|đèn\s+cam|mạng\s+chậm)\b",
                 re.IGNORECASE | re.UNICODE,
             ),
             0.86,
@@ -394,6 +403,9 @@ _INTENT_RULES: dict[IntentType, tuple[tuple[re.Pattern[str], float], ...]] = {
                 r"vệ\s+sinh|chế\s+độ|nướng|(?<!nồi\s)chiên|làm\s+sữa\s+chua|"
                 r"thời\s+gian\s+nấu|giữ\s+ấm|cài\s+đặt|sử\s+dụng|thao\s+tác|tháo|khay|"
                 r"hẹn\s+giờ|reset|lắp\s+đặt|manual|sách\s+hướng\s+dẫn|"
+                r"thiết\s+lập|cấu\s+hình|setup|config|đổi\s+mật\s+khẩu|"
+                r"cập\s+nhật\s+firmware|"
+                r"kết\s+nối\s+(?:wi[-\s]?fi|mạng|internet|modem|router|app|ứng\s+dụng)|"
                 r"chỉnh\s+nhiệt\s+độ|tiết\s+kiệm\s+điện)\b",
                 re.IGNORECASE | re.UNICODE,
             ),
@@ -558,6 +570,7 @@ def classify_intent(  # noqa: C901
         _PRODUCT_TYPE_RE.search(rule_text)
         or _PRODUCT_TYPE_RE_FOLDED.search(folded_rule_text)
         or _ACCENTED_PRODUCT_TYPE_RE.search(rule_text)
+        or detect_query_category(rule_text) is not None
     )
     has_technical_signal = bool(
         _TECHNICAL_SIGNAL_RE.search(rule_text)
