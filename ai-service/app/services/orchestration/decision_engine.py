@@ -53,11 +53,19 @@ class DecisionResult(BaseModel):
 
 
 def _confirmed_entities(state: QueryState, entity_type: str) -> list[str]:
-    return [
-        e.canonical_value
-        for e in state.resolved_entities
-        if e.entity_type == entity_type and e.is_confirmed and e.canonical_value
-    ]
+    values: list[str] = []
+    seen: set[str] = set()
+    for entity in state.resolved_entities:
+        if (
+            entity.entity_type == entity_type
+            and entity.is_confirmed
+            and entity.canonical_value
+        ):
+            key = entity.canonical_value.casefold()
+            if key not in seen:
+                seen.add(key)
+                values.append(entity.canonical_value)
+    return values
 
 
 _CONCRETE_ISSUE_RE = re.compile(

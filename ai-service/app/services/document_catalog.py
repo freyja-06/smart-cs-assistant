@@ -92,6 +92,41 @@ _PREFIX_SLASH_MODEL_RE = re.compile(
 _SUFFIX_SLASH_MODEL_RE = re.compile(
     r"^([A-Za-z]{1,5}\d{2,}[A-Za-z0-9-]*)/([A-Za-z0-9]{1,4})$"
 )
+_UNIT_OR_SPEC_TOKEN_RE = re.compile(
+    r"^(?:\d+[a-z]{1,4}|(?:wifi|usb|hdmi|wpa|ipv|gen|ver|rev|page|trang)\d+[a-z]?)$",
+    re.IGNORECASE,
+)
+_HYPHENATED_MODEL_ALIAS_RE = re.compile(
+    r"(?<![A-Za-z0-9])([A-Za-z]{1,4}-[A-Za-z0-9]*\d[A-Za-z0-9]*(?:-[A-Za-z0-9]{1,4})?)(?![A-Za-z0-9])"
+)
+
+
+def _is_model_alias_token(token: str) -> bool:
+    cleaned = token.strip()
+    if len(cleaned) < 4:
+        return False
+    has_alpha = any(ch.isalpha() for ch in cleaned)
+    has_digit = any(ch.isdigit() for ch in cleaned)
+    if not (has_alpha and has_digit):
+        return False
+    if _UNIT_OR_SPEC_TOKEN_RE.fullmatch(cleaned):
+        return False
+    return True
+
+
+def extract_metadata_model_aliases(text: str | None) -> list[str]:
+    """Extract distinctive model/series tokens from product name or file name."""
+    if not text or not text.strip():
+        return []
+    aliases: list[str] = []
+    for match in _HYPHENATED_MODEL_ALIAS_RE.finditer(text):
+        token = match.group(1)
+        if _is_model_alias_token(token):
+            aliases.append(token.casefold())
+    for chunk in re.split(r"[^A-Za-z0-9]+", text):
+        if _is_model_alias_token(chunk):
+            aliases.append(chunk.casefold())
+    return list(dict.fromkeys(aliases))
 
 
 def extract_model_subcodes(model_code: str) -> list[str]:
@@ -127,6 +162,7 @@ class CatalogMemoryIndex:
     models_set: frozenset[str] = field(default_factory=frozenset)
     models_casefold_map: dict[str, str] = field(default_factory=dict)
     model_subcodes_map: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    product_names_map: dict[str, tuple[str, ...]] = field(default_factory=dict)
     entries_by_brand: dict[str, tuple[DocumentCatalogEntry, ...]] = field(
         default_factory=dict
     )
@@ -149,6 +185,7 @@ class CatalogMemoryIndex:
         brands_casefold: dict[str, str] = {}
         models_casefold: dict[str, str] = {}
         subcodes_bucket: dict[str, list[str]] = {}
+        product_names_bucket: dict[str, list[str]] = {}
         by_brand: dict[str, list[DocumentCatalogEntry]] = {}
         by_model: dict[str, list[DocumentCatalogEntry]] = {}
         by_id: dict[str, DocumentCatalogEntry] = {}
@@ -167,10 +204,24 @@ class CatalogMemoryIndex:
                 model_key = model.casefold()
                 canonical_model = models_casefold.setdefault(model_key, model)
                 by_model.setdefault(canonical_model.casefold(), []).append(entry)
-                for sub in extract_model_subcodes(canonical_model):
+                subcodes = [
+                    *extract_model_subcodes(canonical_model),
+                    *extract_metadata_model_aliases(entry.product_name),
+                    *extract_metadata_model_aliases(entry.normalized_file_name),
+                ]
+                for sub in dict.fromkeys(subcodes):
+                    if sub == model_key:
+                        continue
                     bucket = subcodes_bucket.setdefault(sub, [])
                     if canonical_model not in bucket:
                         bucket.append(canonical_model)
+                product_name = (entry.product_name or "").strip()
+                if product_name and product_name.casefold() != model_key:
+                    name_bucket = product_names_bucket.setdefault(
+                        product_name.casefold(), []
+                    )
+                    if canonical_model not in name_bucket:
+                        name_bucket.append(canonical_model)
 
         return cls(
             version=snapshot.version,
@@ -179,6 +230,7 @@ class CatalogMemoryIndex:
             models_set=frozenset(models_casefold.values()),
             models_casefold_map=models_casefold,
             model_subcodes_map={k: tuple(v) for k, v in subcodes_bucket.items()},
+            product_names_map={k: tuple(v) for k, v in product_names_bucket.items()},
             entries_by_brand={k: tuple(v) for k, v in by_brand.items()},
             entries_by_model={k: tuple(v) for k, v in by_model.items()},
             entries_by_id=by_id,
@@ -416,6 +468,8 @@ class DocumentCatalogCache:
             for entry in entries
             if needle in entry.file_name.casefold()
             or needle in (entry.brand or "").casefold()
+            or needle in (entry.product_name or "").casefold()
+            or needle in (entry.product_model or "").casefold()
             or needle in (entry.category or "").casefold()
             or any(needle in section.casefold() for section in entry.section_titles)
         ]

@@ -33,20 +33,44 @@ _ALL_BRANDS_MARKERS_FOLDED: tuple[str, ...] = tuple(
 )
 
 
-def normalize_brand(query: str) -> str | None:
+def normalize_brand(
+    query: str, catalog_index: CatalogMemoryIndex | None = None
+) -> str | None:
+    if catalog_index is not None and catalog_index.brands_casefold_map:
+        sorted_brands = sorted(
+            catalog_index.brands_casefold_map.values(),
+            key=lambda brand: (-len(brand), brand.casefold()),
+        )
+        for canonical in sorted_brands:
+            parts = [
+                part for part in re.split(r"[\s-]+", canonical.strip()) if part.strip()
+            ]
+            if not parts:
+                continue
+            escaped = r"[\s-]*".join(re.escape(part) for part in parts)
+            if re.search(
+                rf"(?<![A-Za-z0-9]){escaped}(?![A-Za-z0-9])",
+                query,
+                flags=re.IGNORECASE | re.UNICODE,
+            ):
+                return canonical
     for token in re.findall(r"[^\W_]+", query.casefold(), flags=re.UNICODE):
         if token in DEFAULT_BRAND_ALIASES:
             return DEFAULT_BRAND_ALIASES[token]
     return None
 
 
-def is_all_brands_query(query: str) -> bool:
+def is_all_brands_query(
+    query: str, catalog_index: CatalogMemoryIndex | None = None
+) -> bool:
     normalized = " ".join(query.casefold().split())
     folded = strip_vietnamese_diacritics(normalized)
     markers = (*ALL_BRANDS_MARKERS, *_ALL_BRANDS_MARKERS_FOLDED)
     if not any(marker in normalized or marker in folded for marker in markers):
         return False
-    brand = normalize_brand(query) or normalize_brand(folded)
+    brand = normalize_brand(query, catalog_index=catalog_index) or normalize_brand(
+        folded, catalog_index=catalog_index
+    )
     if brand and not any(
         marker in normalized or marker in folded
         for marker in ("tất cả", "mọi", "tat ca", "moi")

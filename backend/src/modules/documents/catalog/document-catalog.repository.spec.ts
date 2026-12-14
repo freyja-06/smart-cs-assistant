@@ -13,6 +13,7 @@ describe('DocumentCatalogRepository', () => {
         doc_status: 'completed',
         created_at: new Date('2026-11-20T00:00:00Z'),
         product_model: 'T2310VBTN',
+        product_name: 'Máy giặt lồng đứng LG Inverter 10kg T2310VBTN',
         manufacturer: 'LG',
         category: 'Washing Machine',
         chunk_model: null,
@@ -91,6 +92,7 @@ describe('DocumentCatalogRepository', () => {
 
     expect(sql).toContain('knowledge_documents');
     expect(sql).toContain('LEFT JOIN products');
+    expect(sql).toContain('products.name AS product_name');
     expect(sql).toContain('FROM document_chunks');
     expect(sql).toContain('COUNT(document_chunks.id)');
     expect(sql).toContain('FILTER (WHERE document_chunks.embedding IS NOT NULL)');
@@ -103,6 +105,7 @@ describe('DocumentCatalogRepository', () => {
     expect(readyDoc?.total_chunks).toBe(3);
     expect(readyDoc?.indexed_chunks).toBe(3);
     expect(readyDoc?.product_model).toBe('T2310VBTN');
+    expect(readyDoc?.product_name).toBe('Máy giặt lồng đứng LG Inverter 10kg T2310VBTN');
     expect(readyDoc?.section_titles).toEqual(['Error Codes', 'Troubleshooting']);
 
     const zeroDoc = result.rows.find((item) => item.document_id === 'doc-zero-chunks');

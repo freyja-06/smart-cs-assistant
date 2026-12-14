@@ -13,6 +13,7 @@ describe('DocumentCatalogService', () => {
         doc_status: 'completed',
         created_at: new Date('2026-11-20T00:00:00Z'),
         product_model: 'T2310VBTN',
+        product_name: 'Máy giặt lồng đứng LG Inverter 10kg T2310VBTN',
         manufacturer: 'LG',
         category: 'Washing Machine',
         section_titles: ['Troubleshooting'],
@@ -118,11 +119,13 @@ describe('DocumentCatalogService', () => {
     expect(readyEntry?.retrieval_ready).toBe(true);
     expect(readyEntry?.normalized_file_name).toBe('lg washer manual');
     expect(readyEntry?.brand).toBe('LG');
+    expect(readyEntry?.product_name).toBe('Máy giặt lồng đứng LG Inverter 10kg T2310VBTN');
 
     const zeroEntry = snapshot.entries.find(
       (entry) => entry.document_id === 'doc-completed-zero-chunks',
     );
     expect(zeroEntry?.retrieval_ready).toBe(false);
+    expect(zeroEntry?.product_name).toBeNull();
 
     const partialEntry = snapshot.entries.find(
       (entry) => entry.document_id === 'doc-completed-partial',

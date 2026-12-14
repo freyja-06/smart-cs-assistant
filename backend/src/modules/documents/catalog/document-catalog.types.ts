@@ -8,6 +8,7 @@ export interface DocumentCatalogEntry {
   manufacturer: string | null;
   brand: string | null;
   product_model: string | null;
+  product_name?: string | null;
   category: string | null;
   section_titles: string[];
   total_chunks: number;
@@ -60,6 +61,7 @@ export interface CatalogCorpusRow {
   doc_status: DocumentCatalogStatus;
   created_at: Date | string;
   product_model: string | null;
+  product_name?: string | null;
   manufacturer: string | null;
   category: string | null;
   section_titles: string[];

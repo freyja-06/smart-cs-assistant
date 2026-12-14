@@ -28,6 +28,7 @@ import { DocumentParserService } from './document-parser.service.js';
 import { ChunkingService } from './chunking.service.js';
 import { parseSseStream } from '../../common/sse.js';
 import { DocumentCatalogRefreshService } from './catalog/document-catalog-refresh.service.js';
+import { normalizeUploadedFileName } from './documents.multer.js';
 
 export const INTERRUPTED_BY_RESTART_MESSAGE =
   'Processing was interrupted by a server restart. Please upload the file again.';
@@ -115,7 +116,7 @@ export class DocumentsService implements OnApplicationBootstrap {
       }
 
       const document = this.documentRepository.create({
-        fileName: file.originalname,
+        fileName: normalizeUploadedFileName(file.originalname),
         filePath: file.path,
         status: DocumentStatus.PENDING,
         progress: 0,

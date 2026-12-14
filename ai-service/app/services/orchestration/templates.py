@@ -52,7 +52,7 @@ def _invalid_response(state: QueryState) -> str:
 def _safe_response() -> str:
     return (
         "Mình không thể hỗ trợ yêu cầu này. Mình chỉ trả lời các câu hỏi kỹ thuật "
-        "và bảo hành thiết bị gia dụng dựa trên tài liệu chính thức, đồng thời "
+        "và bảo hành thiết bị dựa trên tài liệu chính thức, đồng thời "
         "không thực hiện yêu cầu bỏ qua quy tắc an toàn hoặc truy xuất dữ liệu "
         "nội bộ. Bạn có thể hỏi lại về hướng dẫn sử dụng, mã lỗi hoặc bảo hành."
     )
@@ -72,7 +72,7 @@ def _direct_response(state: QueryState) -> str:
 
 def _ood_response() -> str:
     return (
-        "Câu hỏi này nằm ngoài phạm vi hỗ trợ kỹ thuật và bảo hành thiết bị gia dụng "
+        "Câu hỏi này nằm ngoài phạm vi hỗ trợ kỹ thuật và bảo hành thiết bị "
         "của mình. Bạn vui lòng hỏi lại về hướng dẫn sử dụng, mã lỗi, thông số kỹ thuật "
         "hoặc chính sách bảo hành của thiết bị."
     )

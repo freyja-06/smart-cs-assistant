@@ -63,6 +63,10 @@ export class DocumentCatalogEntryDto implements DocumentCatalogEntry {
 
   @IsOptional()
   @IsString()
+  product_name?: string | null;
+
+  @IsOptional()
+  @IsString()
   category!: string | null;
 
   @IsArray()
